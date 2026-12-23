@@ -78,8 +78,8 @@ and no resolver compatibility claim should be inferred from their results.
 
 - Unmodified gojq v0.12.21 CLI for amd64 and arm64, functionally exercised on
   Linux native and full-system arm64 Linux respectively.
-- Offline Hugo render fixture with checksums; accepted both-ISA Hugo binaries
-  will render into the result directory and must emit the exact proof marker.
+- Unmodified Hugo v0.173.0 for amd64 and arm64 renders the offline fixture into
+  the result directory and must emit both certified proof markers.
 - Unmodified `mattn/go-sqlite3` v1.14.33 database proof for amd64 and arm64,
   functionally exercised on Linux native and full-system arm64 Linux.
 
@@ -87,8 +87,8 @@ Fresh amd64 runtime proof is included. Current arm64 runtime and syscall
 artifacts remain excluded until same-SHA full-system Linux receipts arrive.
 The provisional soak artifact was excluded after its owner retracted it.
 Superseded SQLite diagnostics remain historical evidence outside this kit and
-are not executed. Real CLI and corrected SQLite pairs are owner-certified;
-Hugo binaries are added only after both per-ISA functional receipts arrive.
+are not executed. Real CLI, corrected SQLite, and Hugo pairs are
+owner-certified with actual per-ISA functional receipts.
 `manifest.tsv` records exact hashes, provenance, and prior execution
 environments.
 

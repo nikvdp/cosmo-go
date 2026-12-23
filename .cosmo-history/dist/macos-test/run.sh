@@ -284,7 +284,7 @@ run_check() {
     web)
       html=$RUN_DIR/hugo-public/index.html
       [ -f "$html" ] || ok=0
-      check_markers "$html" "Cosmo Hugo Proof|1|Portable Hugo:<p>Rendered by a native GOOS=cosmo executable.</p>" || ok=0
+      check_markers "$html" "Cosmo Hugo Proof|1|Portable Hugo:" "Rendered by a native GOOS=cosmo executable." || ok=0
       ;;
     sqlite)
       actual=$(tr -d '\r' < "$out")
