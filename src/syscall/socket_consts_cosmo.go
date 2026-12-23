@@ -8,6 +8,19 @@ package syscall
 
 import _ "unsafe"
 
+//go:cgo_import_static __hostos
+//go:linkname socketHostOS __hostos
+var socketHostOS int32
+
+const (
+	hostLinux   = 1
+	hostWindows = 4
+	hostXNU     = 8
+	hostOpenBSD = 16
+	hostFreeBSD = 32
+	hostNetBSD  = 64
+)
+
 // Cosmopolitan resolves these public C variables to the native host's values
 // at process startup. Go continues to expose its fixed Linux/Cosmopolitan ABI
 // constants and translates only at the libc boundary.
@@ -225,6 +238,17 @@ func socketFamilyToHost(family int) int {
 		return int(hostAFINET6)
 	}
 	return family
+}
+func socketFamilyFromHost(family uint16) uint16 {
+	if family == uint16(hostAFINET6) {
+		return AF_INET6
+	}
+	return family
+}
+
+func socketHostIsLinux() bool { return socketHostOS&hostLinux != 0 }
+func socketHostIsBSD() bool {
+	return socketHostOS&(hostXNU|hostOpenBSD|hostFreeBSD|hostNetBSD) != 0
 }
 
 func socketTypeToHost(typ int) int {

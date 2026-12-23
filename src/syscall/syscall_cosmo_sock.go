@@ -56,8 +56,9 @@ func (sa *SockaddrUnix) sockaddr() (unsafe.Pointer, _Socklen, error) {
 		return nil, 0, EINVAL
 	}
 	if sa.Name[0] == '@' || sa.Name[0] == 0 {
-		// Abstract Unix sockets only exist on Linux. Libcosmo's other hosts
-		// reject them while translating the Linux-shaped sockaddr.
+		if !socketHostIsLinux() {
+			return nil, 0, EINVAL
+		}
 		sa.raw.Path[0] = 0
 	} else {
 		sa.raw.Path[0] = int8(sa.Name[0])
@@ -72,12 +73,16 @@ func (sa *SockaddrUnix) sockaddr() (unsafe.Pointer, _Socklen, error) {
 }
 
 func anyToSockaddr(rsa *RawSockaddrAny) (Sockaddr, error) {
-	switch rsa.Addr.Family {
+	family := socketFamilyFromHost(rsa.Addr.Family)
+	switch family {
 	case AF_UNIX:
 		pp := (*RawSockaddrUnix)(unsafe.Pointer(rsa))
 		sa := new(SockaddrUnix)
 		n := 0
 		if pp.Path[0] == 0 {
+			if !socketHostIsLinux() {
+				return sa, nil
+			}
 			sa.Name = "@"
 			n = 1
 		}
