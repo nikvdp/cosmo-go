@@ -77,7 +77,7 @@ func xRegInitCPU() {
 		// Fall back to the fixed xRegsNoXSAVEC layout.
 		return
 	}
-	if GOOS == "darwin" && cpu.X86.HasAVX512 {
+	if targetGOOS == "darwin" && cpu.X86.HasAVX512 {
 		// darwin enables AVX-512 state per thread, on first use (see
 		// go.dev/issue/49233). An XSAVE area saved on a thread with
 		// AVX-512 enabled includes the AVX-512 components, and XRSTOR of

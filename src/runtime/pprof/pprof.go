@@ -80,6 +80,7 @@ import (
 	"cmp"
 	"fmt"
 	"internal/abi"
+	"internal/goos"
 	"internal/profilerecord"
 	"io"
 	"runtime"
@@ -956,7 +957,7 @@ func profileWriter(w io.Writer) {
 	b := newProfileBuilder(w)
 	var err error
 	for {
-		if runtime.GOOS == "darwin" || runtime.GOOS == "ios" {
+		if goos.GOOS == "darwin" || goos.GOOS == "ios" {
 			// see runtime_pprof_readProfile
 			time.Sleep(100 * time.Millisecond)
 		}

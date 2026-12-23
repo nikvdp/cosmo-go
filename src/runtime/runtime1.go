@@ -73,7 +73,7 @@ func args(c int32, v **byte) {
 }
 
 func goargs() {
-	if GOOS == "windows" {
+	if targetGOOS == "windows" {
 		return
 	}
 	argslice = make([]string, argc)
@@ -399,7 +399,7 @@ func parseRuntimeDebugVars(godebug string) {
 	debug.cgocheck = 1
 	debug.invalidptr = 1
 	debug.adaptivestackstart = 1 // set this to 0 to turn larger initial goroutine stacks off
-	if GOOS == "linux" {
+	if targetGOOS == "linux" {
 		// On Linux, MADV_FREE is faster than MADV_DONTNEED,
 		// but doesn't affect many of the statistics that
 		// MADV_DONTNEED does until the memory is actually
@@ -587,7 +587,7 @@ func setTraceback(level string) {
 	case "crash":
 		t = 2<<tracebackShift | tracebackAll | tracebackCrash
 	case "wer":
-		if GOOS == "windows" {
+		if targetGOOS == "windows" {
 			t = 2<<tracebackShift | tracebackAll | tracebackCrash
 			enableWER()
 			break

@@ -7,6 +7,7 @@
 package os
 
 import (
+	"internal/goos"
 	"io/fs"
 	"runtime"
 	"slices"
@@ -108,7 +109,7 @@ func rootChtimes(r *Root, name string, atime time.Time, mtime time.Time) error {
 
 func rootMkdir(r *Root, name string, perm FileMode) error {
 	flags := uint(doInRootCreatingDirectory)
-	switch runtime.GOOS {
+	switch goos.GOOS {
 	case "linux", "windows", "openbsd":
 		// These platforms do not follow "symlink" on "mkdir symlink/".
 		// (POSIX.1-2024 4.16 says that the trailing slash should cause
@@ -184,7 +185,7 @@ func rootMkdirAll(r *Root, fullname string, perm FileMode) error {
 		return struct{}{}, &PathError{Op: "mkdirat", Err: err}
 	}
 	flags := uint(doInRootCreatingDirectory)
-	switch runtime.GOOS {
+	switch goos.GOOS {
 	case "linux", "windows", "openbsd":
 		flags |= doInRootNoHandleTerminalSlash // see rootMkdir
 	}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"internal/bytealg"
 	"internal/godebug"
+	"internal/goos"
 	"internal/stringslite"
 	"io/fs"
 	"os"
@@ -139,7 +140,7 @@ func initConfVal() {
 	}
 
 	// The remaining checks are specific to Unix systems.
-	switch runtime.GOOS {
+	switch goos.GOOS {
 	case "plan9", "windows", "js", "wasip1":
 		return
 	}
@@ -156,7 +157,7 @@ func initConfVal() {
 
 	// OpenBSD apparently lets you override the location of resolv.conf
 	// with ASR_CONFIG. If we notice that, defer to libc.
-	if runtime.GOOS == "openbsd" && os.Getenv("ASR_CONFIG") != "" {
+	if goos.GOOS == "openbsd" && os.Getenv("ASR_CONFIG") != "" {
 		confVal.preferCgo = true
 		return
 	}
@@ -165,7 +166,7 @@ func initConfVal() {
 // goosPrefersCgo reports whether the GOOS value passed in prefers
 // the cgo resolver.
 func goosPrefersCgo() bool {
-	switch runtime.GOOS {
+	switch goos.GOOS {
 	// Cosmopolitan uses one executable on hosts with materially different DNS
 	// configuration mechanisms. Its libc resolver handles those differences.
 	case "cosmo":
@@ -203,7 +204,7 @@ func (c *conf) mustUseGoResolver(r *Resolver) bool {
 		return true
 	}
 
-	if runtime.GOOS == "plan9" {
+	if goos.GOOS == "plan9" {
 		// TODO(bradfitz): for now we only permit use of the PreferGo
 		// implementation when there's a non-nil Resolver with a
 		// non-nil Dialer. This is a sign that the code is trying

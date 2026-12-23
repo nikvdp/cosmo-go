@@ -24,6 +24,7 @@ package cgi
 import (
 	"bufio"
 	"fmt"
+	"internal/goos"
 	"io"
 	"log"
 	"net"
@@ -34,7 +35,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 
@@ -44,7 +44,7 @@ import (
 var trailingPort = regexp.MustCompile(`:([0-9]+)$`)
 
 var osDefaultInheritEnv = func() []string {
-	switch runtime.GOOS {
+	switch goos.GOOS {
 	case "darwin", "ios":
 		return []string{"DYLD_LIBRARY_PATH"}
 	case "cosmo":

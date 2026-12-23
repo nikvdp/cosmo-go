@@ -7,10 +7,10 @@
 package poll
 
 import (
+	"internal/goos"
 	"internal/strconv"
 	"internal/syscall/unix"
 	"io"
-	"runtime"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -720,7 +720,7 @@ func (fd *FD) WaitWrite() error {
 // so the caller can retry.
 // See https://github.com/golang/go/issues/73919.
 func (fd *FD) waitWrite(try int) error {
-	mayBeDarwin := runtime.GOOS == "darwin" || runtime.GOOS == "ios" || runtime.GOOS == "cosmo"
+	mayBeDarwin := goos.GOOS == "darwin" || goos.GOOS == "ios" || goos.GOOS == "cosmo"
 	if fd.IsStream || fd.isFile || (!mayBeDarwin && !fd.Unbound) {
 		return fd.pd.waitWrite(fd.isFile)
 	}

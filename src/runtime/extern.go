@@ -380,10 +380,12 @@ func Version() string {
 	return buildVersion
 }
 
-// GOOS is the running program's operating system target:
-// one of darwin, freebsd, linux, and so on.
-// To view possible combinations of GOOS and GOARCH, run "go tool dist list".
-const GOOS string = goos.GOOS
+// GOOS identifies the operating-system compatibility personality exposed to
+// programs. A cosmo binary reports linux because it supports Linux source and
+// API conventions while remaining a distinct cosmo build target internally.
+const GOOS string = compatibilityGOOS
+
+const targetGOOS = goos.GOOS
 
 // GOARCH is the running program's architecture target:
 // one of 386, amd64, arm, s390x, and so on.

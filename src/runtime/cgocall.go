@@ -154,7 +154,7 @@ var ncgocall uint64 // number of cgo calls in total for dead m
 //go:linkname cgocall
 //go:nosplit
 func cgocall(fn, arg unsafe.Pointer) int32 {
-	if !iscgo && GOOS != "solaris" && GOOS != "illumos" && GOOS != "windows" {
+	if !iscgo && targetGOOS != "solaris" && targetGOOS != "illumos" && targetGOOS != "windows" {
 		throw("cgocall unavailable")
 	}
 
@@ -186,7 +186,7 @@ func cgocall(fn, arg unsafe.Pointer) int32 {
 	// "system call", run the Go code (which may grow the stack),
 	// and then re-enter the "system call" reusing the PC and SP
 	// saved by entersyscall here.
-	if GOOS == "windows" && mp.syncIOWorker && sched.npidle.Load() == 0 {
+	if targetGOOS == "windows" && mp.syncIOWorker && sched.npidle.Load() == 0 {
 		// Synchronous pipe I/O may need a peer goroutine to make progress.
 		// If no other P is idle, release ours now instead of waiting for
 		// sysmon to retake it. Otherwise, let a short call keep its P.

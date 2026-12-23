@@ -200,7 +200,7 @@ retry:
 		return nil, 0
 	case p&(align-1) == 0:
 		return unsafe.Pointer(p), size + align
-	case GOOS == "windows" || GOOS == "cosmo":
+	case targetGOOS == "windows" || targetGOOS == "cosmo":
 		// On Windows, which may also be the host of a cosmo
 		// program, we can't release pieces of a
 		// reservation, so we release the whole thing and

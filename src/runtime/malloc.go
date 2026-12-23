@@ -530,7 +530,7 @@ func mallocinit() {
 			topBits := (randHeapAddrBits - logHeapArenaBytes)
 			randHeapBase = nextHeapRandBits(topBits) << (randHeapAddrBits - topBits)
 			randHeapBase = alignUp(randHeapBase, heapArenaBytes)
-			if GOOS == "aix" {
+			if targetGOOS == "aix" {
 				randHeapBase += arenaBaseOffset
 			}
 			randHeapBasePrefix = byte(randHeapBase >> (randHeapAddrBits - 8))
@@ -568,18 +568,18 @@ func mallocinit() {
 				}
 			case randomizeHeapBase:
 				prefix := uintptr(randHeapBasePrefix+byte(i)) << (randHeapAddrBits - 8)
-				if GOOS == "aix" {
+				if targetGOOS == "aix" {
 					p = arenaBaseOffset + (prefix | ((randHeapBase - arenaBaseOffset) & randHeapBasePrefixMask))
 				} else {
 					p = prefix | (randHeapBase & randHeapBasePrefixMask)
 				}
-			case GOARCH == "arm64" && GOOS == "ios":
+			case GOARCH == "arm64" && targetGOOS == "ios":
 				p = uintptr(i)<<40 | uintptrMask&(0x0013<<28)
 			case GOARCH == "arm64":
 				p = uintptr(i)<<40 | uintptrMask&(0x0040<<32)
 			case GOARCH == "riscv64" && vmaSize == 39:
 				p = uintptr(i)<<32 | uintptrMask&(0x0013<<28)
-			case GOOS == "aix":
+			case targetGOOS == "aix":
 				if i == 0 {
 					// We don't use addresses directly after 0x0A00000000000000
 					// to avoid collisions with others mmaps done by non-go programs.
@@ -993,7 +993,7 @@ const doubleCheckMalloc = false
 // mallocgc implementation: none of the sanitizers should be enabled. The tables used to select
 // the size-specialized malloc function do not compile properly on plan9, so
 // size-specialized malloc is also disabled on plan9.
-const sizeSpecializedMallocEnabled = GOOS != "plan9" && !asanenabled && !raceenabled && !msanenabled && !valgrindenabled
+const sizeSpecializedMallocEnabled = targetGOOS != "plan9" && !asanenabled && !raceenabled && !msanenabled && !valgrindenabled
 
 // runtimeFreegcEnabled is the set of conditions where we enable the runtime.freegc
 // implementation and the corresponding allocation-related changes: the experiment must be

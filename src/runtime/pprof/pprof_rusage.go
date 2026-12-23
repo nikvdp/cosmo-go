@@ -8,15 +8,15 @@ package pprof
 
 import (
 	"fmt"
+	"internal/goos"
 	"io"
-	"runtime"
 	"syscall"
 )
 
 // Adds MaxRSS to platforms that are supported.
 func addMaxRSS(w io.Writer) {
 	var rssToBytes uintptr
-	switch runtime.GOOS {
+	switch goos.GOOS {
 	case "aix", "android", "cosmo", "dragonfly", "freebsd", "linux", "netbsd", "openbsd":
 		rssToBytes = 1024
 	case "darwin", "ios":

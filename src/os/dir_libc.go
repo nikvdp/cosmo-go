@@ -8,6 +8,7 @@ package os
 
 import (
 	"errors"
+	"internal/goos"
 	"internal/syscall/unix"
 	"io"
 	"runtime"
@@ -77,7 +78,7 @@ func (f *File) readdir(n int, mode readdirMode) (names []string, dirents []DirEn
 		//
 		// On cosmo the host may be Linux, where some file systems
 		// return valid files with zero inodes, so check below.
-		if dirent.Ino == 0 && runtime.GOOS != "cosmo" {
+		if dirent.Ino == 0 && goos.GOOS != "cosmo" {
 			continue
 		}
 		name := (*[len(syscall.Dirent{}.Name)]byte)(unsafe.Pointer(&dirent.Name))[:]

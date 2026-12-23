@@ -1762,7 +1762,7 @@ func canpanic() bool {
 		releasem(mp)
 		return false
 	}
-	if GOOS == "windows" && mp.libcallsp != 0 {
+	if targetGOOS == "windows" && mp.libcallsp != 0 {
 		releasem(mp)
 		return false
 	}

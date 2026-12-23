@@ -263,7 +263,7 @@ func runtime_pprof_readProfile() ([]uint64, []unsafe.Pointer, bool) {
 	log := cpuprof.log
 	unlock(&cpuprof.lock)
 	readMode := profBufBlocking
-	if GOOS == "darwin" || GOOS == "ios" || GOOS == "cosmo" {
+	if targetGOOS == "darwin" || targetGOOS == "ios" || targetGOOS == "cosmo" {
 		readMode = profBufNonBlocking // For #61768; on Darwin and Cosmopolitan notes are not async-signal-safe.  See sigNoteSetup in os_darwin.go.
 	}
 	data, tags, eof := log.read(readMode)

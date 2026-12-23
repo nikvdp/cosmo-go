@@ -8,6 +8,7 @@ package syscall
 
 import (
 	"internal/abi"
+	"internal/goos"
 	"runtime"
 	"unsafe"
 )
@@ -99,7 +100,7 @@ func forkAndExecInChild(argv0 *byte, argv, envv []*byte, chroot, dir *byte, attr
 
 	// Enable tracing if requested.
 	if sys.Ptrace {
-		if runtime.GOOS == "cosmo" || runtime.GOOS == "ios" {
+		if goos.GOOS == "cosmo" || goos.GOOS == "ios" {
 			err1 = ENOSYS
 			goto childerror
 		}
@@ -191,7 +192,7 @@ func forkAndExecInChild(argv0 *byte, argv, envv []*byte, chroot, dir *byte, attr
 	// Pass 1: look for fd[i] < i and move those up above len(fd)
 	// so that pass 2 won't stomp on an fd it needs later.
 	if pipe < nextfd {
-		if runtime.GOOS == "openbsd" {
+		if goos.GOOS == "openbsd" {
 			_, _, err1 = rawSyscall(dupTrampoline, uintptr(pipe), uintptr(nextfd), O_CLOEXEC)
 		} else {
 			_, _, err1 = rawSyscall(dupTrampoline, uintptr(pipe), uintptr(nextfd), 0)
@@ -211,7 +212,7 @@ func forkAndExecInChild(argv0 *byte, argv, envv []*byte, chroot, dir *byte, attr
 			if nextfd == pipe { // don't stomp on pipe
 				nextfd++
 			}
-			if runtime.GOOS == "openbsd" {
+			if goos.GOOS == "openbsd" {
 				_, _, err1 = rawSyscall(dupTrampoline, uintptr(fd[i]), uintptr(nextfd), O_CLOEXEC)
 			} else {
 				_, _, err1 = rawSyscall(dupTrampoline, uintptr(fd[i]), uintptr(nextfd), 0)

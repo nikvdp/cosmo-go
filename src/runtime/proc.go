@@ -229,7 +229,7 @@ func main() {
 			throw("_cgo_pthread_key_created missing")
 		}
 
-		if GOOS != "windows" {
+		if targetGOOS != "windows" {
 			if _cgo_thread_start == nil && (!goexperiment.RuntimeCgoPurego || cgoThreadStart == nil) {
 				throw("_cgo_thread_start missing")
 			}
@@ -672,7 +672,7 @@ func switchToCrashStack(fn func()) {
 // Disable crash stack on Windows for now. Apparently, throwing an exception
 // on a non-system-allocated crash stack causes EXCEPTION_STACK_OVERFLOW and
 // hangs the process (see issue 63938).
-const crashStackImplemented = GOOS != "windows"
+const crashStackImplemented = targetGOOS != "windows"
 
 //go:noescape
 func switchToCrashStack0(fn func()) // in assembly
@@ -821,7 +821,7 @@ func cpuinit(env string) {
 func getGodebugEarly() (string, bool) {
 	const prefix = "GODEBUG="
 	var env string
-	switch GOOS {
+	switch targetGOOS {
 	case "aix", "darwin", "ios", "dragonfly", "freebsd", "netbsd", "openbsd", "illumos", "solaris", "linux":
 		// Similar to goenv_unix but extracts the environment value for
 		// GODEBUG directly.
@@ -1061,7 +1061,7 @@ func mcommoninit(mp *m, id int64) {
 	unlock(&sched.lock)
 
 	// Allocate memory to hold a cgo traceback if the cgo call crashes.
-	if iscgo || GOOS == "solaris" || GOOS == "illumos" || GOOS == "windows" {
+	if iscgo || targetGOOS == "solaris" || targetGOOS == "illumos" || targetGOOS == "windows" {
 		mp.cgoCallers = new(cgoCallers)
 	}
 	mProfStackInit(mp)
@@ -1135,7 +1135,7 @@ func (mp *m) hasCgoOnStack() bool {
 
 // osHasLowResTimer indicates that the platform's internal timer system has a low resolution,
 // typically on the order of 1 ms or more.
-const osHasLowResTimer = GOOS == "windows" || GOOS == "openbsd" || GOOS == "netbsd" || GOOS == "plan9" || GOOS == "cosmo"
+const osHasLowResTimer = targetGOOS == "windows" || targetGOOS == "openbsd" || targetGOOS == "netbsd" || targetGOOS == "plan9" || targetGOOS == "cosmo"
 
 // Mark gp ready to run.
 func ready(gp *g, traceskip int, next bool) {
@@ -1894,7 +1894,7 @@ func startTheWorldWithSema(now int64, w worldStop) int64 {
 // usesLibcall indicates whether this runtime performs system calls
 // via libcall.
 func usesLibcall() bool {
-	switch GOOS {
+	switch targetGOOS {
 	case "aix", "cosmo", "darwin", "illumos", "ios", "openbsd", "solaris", "windows":
 		return true
 	}
@@ -1904,7 +1904,7 @@ func usesLibcall() bool {
 // mStackIsSystemAllocated indicates whether this runtime starts on a
 // system-allocated stack.
 func mStackIsSystemAllocated() bool {
-	switch GOOS {
+	switch targetGOOS {
 	case "aix", "cosmo", "darwin", "plan9", "illumos", "ios", "openbsd", "solaris", "windows":
 		return true
 	}
@@ -2026,7 +2026,7 @@ func mstartm0() {
 	// Create an extra M for callbacks on threads not created by Go.
 	// An extra M is also needed on Windows for callbacks created by
 	// syscall.NewCallback. See issue #6751 for details.
-	if (iscgo || GOOS == "windows") && !cgoHasExtraM {
+	if (iscgo || targetGOOS == "windows") && !cgoHasExtraM {
 		cgoHasExtraM = true
 		newextram()
 	}
@@ -2148,14 +2148,14 @@ found:
 	checkdead()
 	unlock(&sched.lock)
 
-	if GOOS == "darwin" || GOOS == "ios" {
+	if targetGOOS == "darwin" || targetGOOS == "ios" {
 		// Make sure pendingPreemptSignals is correct when an M exits.
 		// For #41702.
 		if mp.signalPending.Load() != 0 {
 			pendingPreemptSignals.Add(-1)
 		}
 	}
-	if GOOS == "cosmo" && mp.signalPending.Swap(0) != 0 {
+	if targetGOOS == "cosmo" && mp.signalPending.Swap(0) != 0 {
 		// As above. The swap keeps signalM from also subtracting this signal.
 		pendingPreemptSignals.Add(-1)
 	}
@@ -2482,7 +2482,7 @@ func allocm(pp *p, fn func(), id int64) *m {
 //
 //go:nosplit
 func needm(signal bool) {
-	if (iscgo || GOOS == "windows") && !cgoHasExtraM {
+	if (iscgo || targetGOOS == "windows") && !cgoHasExtraM {
 		// Can happen if C/C++ code calls Go from a global ctor.
 		// Can also happen on Windows if a global ctor uses a
 		// callback created by syscall.NewCallback. See issue #6751
@@ -2784,7 +2784,7 @@ func dropm() {
 //go:nosplit
 //go:nowritebarrierrec
 func bindm() {
-	if GOOS == "windows" || GOOS == "plan9" {
+	if targetGOOS == "windows" || targetGOOS == "plan9" {
 		fatal("bindm in unexpected GOOS")
 	}
 	g := getg()
@@ -2967,7 +2967,7 @@ func newm(fn func(), pp *p, id int64) {
 	mp := allocm(pp, fn, id)
 	mp.nextp.set(pp)
 	mp.sigmask = initSigmask
-	if gp := getg(); gp != nil && gp.m != nil && (gp.m.lockedExt != 0 || gp.m.incgo) && GOOS != "plan9" {
+	if gp := getg(); gp != nil && gp.m != nil && (gp.m.lockedExt != 0 || gp.m.incgo) && targetGOOS != "plan9" {
 		// We're on a locked M or a thread that may have been
 		// started by C. The kernel state of this thread may
 		// be strange (the user may have locked it for that
@@ -4132,7 +4132,7 @@ func wakeNetPoller(when int64) {
 	} else {
 		// There are no threads in the network poller, try to get
 		// one there so it can handle new timers.
-		if GOOS != "plan9" { // Temporary workaround - see issue #42303.
+		if targetGOOS != "plan9" { // Temporary workaround - see issue #42303.
 			wakep()
 		}
 	}
@@ -4677,7 +4677,7 @@ func gdestroy(gp *g) {
 
 		// Return to mstart, which will release the P and exit
 		// the thread.
-		if GOOS != "plan9" { // See golang.org/issue/22227.
+		if targetGOOS != "plan9" { // See golang.org/issue/22227.
 			gogo(&mp.g0.sched)
 		} else {
 			// Clear lockedExt on plan9 since we may end up re-using
@@ -5397,7 +5397,7 @@ func syscall_runtime_BeforeExec() {
 
 	// On Darwin, wait for all pending preemption signals to
 	// be received. See issue #41702.
-	if GOOS == "darwin" || GOOS == "ios" || GOOS == "cosmo" {
+	if targetGOOS == "darwin" || targetGOOS == "ios" || targetGOOS == "cosmo" {
 		for pendingPreemptSignals.Load() > 0 {
 			osyield()
 		}
@@ -5773,7 +5773,7 @@ func dolockOSThread() {
 //
 //go:nosplit
 func LockOSThread() {
-	if atomic.Load(&newmHandoff.haveTemplateThread) == 0 && GOOS != "plan9" {
+	if atomic.Load(&newmHandoff.haveTemplateThread) == 0 && targetGOOS != "plan9" {
 		// If we need to start a new thread from the locked
 		// thread, we need the template thread. Start it now
 		// while we're in a known-good state.
@@ -5922,7 +5922,7 @@ func sigprof(pc, sp, lr uintptr, gp *g, mp *m) {
 				return
 			}
 		}
-		if GOARCH == "arm" && goarm < 7 && GOOS == "linux" && pc&0xffff0000 == 0xffff0000 {
+		if GOARCH == "arm" && goarm < 7 && targetGOOS == "linux" && pc&0xffff0000 == 0xffff0000 {
 			// internal/runtime/atomic functions call into kernel
 			// helpers on arm < 7. See
 			// internal/runtime/atomic/sys_linux_arm.s.

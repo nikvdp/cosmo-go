@@ -449,7 +449,7 @@ func raceinit() (gctx, pctx uintptr) {
 	lockInit(&raceFiniLock, lockRankRaceFini)
 
 	// On most machines, cgo is required to initialize libc, which is used by race runtime.
-	if !iscgo && GOOS != "darwin" {
+	if !iscgo && targetGOOS != "darwin" {
 		throw("raceinit: race build must use cgo")
 	}
 

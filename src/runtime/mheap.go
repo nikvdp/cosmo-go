@@ -52,7 +52,7 @@ const (
 	// physPageAlignedStacks indicates whether stack allocations must be
 	// physical page aligned. This is a requirement for MAP_STACK on
 	// OpenBSD.
-	physPageAlignedStacks = GOOS == "openbsd"
+	physPageAlignedStacks = targetGOOS == "openbsd"
 )
 
 // Main malloc heap.

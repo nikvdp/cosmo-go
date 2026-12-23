@@ -7,6 +7,7 @@
 package runtime_test
 
 import (
+	"internal/goos"
 	"io"
 	"net"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"syscall"
 	"testing"
 	"time"
@@ -22,8 +24,25 @@ import (
 const cosmoTestChild = "GO_RUNTIME_COSMO_TEST_CHILD"
 
 func TestCosmoPlatform(t *testing.T) {
-	if runtime.GOOS != "cosmo" {
-		t.Fatalf("runtime.GOOS = %q, want cosmo", runtime.GOOS)
+	if runtime.GOOS != "linux" {
+		t.Fatalf("runtime.GOOS = %q, want linux", runtime.GOOS)
+	}
+	if goos.GOOS != "cosmo" {
+		t.Fatalf("internal/goos.GOOS = %q, want cosmo", goos.GOOS)
+	}
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		t.Fatal("runtime/debug.ReadBuildInfo returned no build information")
+	}
+	buildGOOS := ""
+	for _, setting := range info.Settings {
+		if setting.Key == "GOOS" {
+			buildGOOS = setting.Value
+			break
+		}
+	}
+	if buildGOOS != "cosmo" {
+		t.Fatalf("build info GOOS = %q, want cosmo", buildGOOS)
 	}
 	if os.Getenv(cosmoTestChild) == "1" {
 		os.Exit(23)

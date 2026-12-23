@@ -109,7 +109,7 @@ Send:
 			break Send
 		case sigReceiving:
 			if sig.state.CompareAndSwap(sigReceiving, sigIdle) {
-				if GOOS == "darwin" || GOOS == "ios" || GOOS == "cosmo" {
+				if targetGOOS == "darwin" || targetGOOS == "ios" || targetGOOS == "cosmo" {
 					sigNoteWakeup(&sig.note)
 					break Send
 				}
@@ -145,7 +145,7 @@ func signal_recv() uint32 {
 				throw("signal_recv: inconsistent state")
 			case sigIdle:
 				if sig.state.CompareAndSwap(sigIdle, sigReceiving) {
-					if GOOS == "darwin" || GOOS == "ios" || GOOS == "cosmo" {
+					if targetGOOS == "darwin" || targetGOOS == "ios" || targetGOOS == "cosmo" {
 						sigNoteSleep(&sig.note)
 						break Receive
 					}
@@ -201,7 +201,7 @@ func signal_enable(s uint32) {
 	if !sig.inuse {
 		// This is the first call to signal_enable. Initialize.
 		sig.inuse = true // enable reception of signals; cannot disable
-		if GOOS == "darwin" || GOOS == "ios" || GOOS == "cosmo" {
+		if targetGOOS == "darwin" || targetGOOS == "ios" || targetGOOS == "cosmo" {
 			sigNoteSetup(&sig.note)
 		} else {
 			noteclear(&sig.note)

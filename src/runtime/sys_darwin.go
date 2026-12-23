@@ -167,7 +167,7 @@ func pthread_kill_trampoline()
 //
 //go:nosplit
 func osinit_hack() {
-	if GOOS == "darwin" { // not ios
+	if targetGOOS == "darwin" { // not ios
 		libcCall(unsafe.Pointer(abi.FuncPCABI0(osinit_hack_trampoline)), nil)
 	}
 	return

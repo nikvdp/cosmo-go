@@ -108,7 +108,7 @@ func getGCMaskOnDemand(t *_type) *byte {
 	// in read-only memory currently.
 	addr := unsafe.Pointer(t.GCData)
 
-	if GOOS == "aix" {
+	if targetGOOS == "aix" {
 		addr = add(addr, firstmoduledata.data-aixStaticDataBase)
 	}
 

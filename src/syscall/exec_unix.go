@@ -11,7 +11,7 @@ package syscall
 import (
 	errorspkg "errors"
 	"internal/bytealg"
-	"runtime"
+	"internal/goos"
 	"sync"
 	"unsafe"
 )
@@ -170,7 +170,7 @@ func forkExecCommon(argv0 string, argv []string, attr *ProcAttr, hook forkExecHo
 		return 0, err
 	}
 
-	if (runtime.GOOS == "freebsd" || runtime.GOOS == "dragonfly") && len(argv) > 0 && len(argv[0]) > len(argv0) {
+	if (goos.GOOS == "freebsd" || goos.GOOS == "dragonfly") && len(argv) > 0 && len(argv[0]) > len(argv0) {
 		argvp[0] = argv0p
 	}
 
@@ -300,7 +300,7 @@ func Exec(argv0 string, argv []string, envv []string) (err error) {
 	}
 
 	var err1 error
-	switch runtime.GOOS {
+	switch goos.GOOS {
 	case "aix", "cosmo", "darwin", "illumos", "ios", "openbsd", "solaris":
 		// RawSyscall should never be used on these platforms.
 		err1 = execveLibc(argv0p, &argvp[0], &envvp[0])

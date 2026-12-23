@@ -645,7 +645,7 @@ func moduledataverify1(datap *moduledata) {
 			for j := 0; j <= i; j++ {
 				println("\t", hex(datap.ftab[j].entryoff), funcname(funcInfo{(*_func)(unsafe.Pointer(&datap.pclntable[datap.ftab[j].funcoff])), datap}))
 			}
-			if GOOS == "aix" && isarchive {
+			if targetGOOS == "aix" && isarchive {
 				println("-Wl,-bnoobjreorder is mandatory on aix/ppc64 with c-archive")
 			}
 			throw("invalid runtime symbol table")

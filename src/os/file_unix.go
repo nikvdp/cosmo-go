@@ -7,6 +7,7 @@
 package os
 
 import (
+	"internal/goos"
 	"internal/poll"
 	"internal/syscall/unix"
 	"io/fs"
@@ -162,7 +163,7 @@ func newFile(fd int, name string, kind newFileKind, nonBlocking bool) *File {
 	// If the fd was passed to us via any path other than OpenFile, we assume
 	// those callers know what they were doing, so we skip this check.
 	if kind == kindOpenFile {
-		switch runtime.GOOS {
+		switch goos.GOOS {
 		case "cosmo", "darwin", "ios", "dragonfly", "freebsd", "netbsd", "openbsd":
 			var st syscall.Stat_t
 			err := ignoringEINTR(func() error {
@@ -180,7 +181,7 @@ func newFile(fd int, name string, kind newFileKind, nonBlocking bool) *File {
 			// on Darwin, kqueue does not work properly with fifos:
 			// closing the last writer does not cause a kqueue event
 			// for any readers. See issue #24164.
-			if (runtime.GOOS == "darwin" || runtime.GOOS == "ios") && typ == syscall.S_IFIFO {
+			if (goos.GOOS == "darwin" || goos.GOOS == "ios") && typ == syscall.S_IFIFO {
 				pollable = false
 			}
 		}
@@ -389,7 +390,7 @@ func tempDir() string {
 	if dir := cosmoTempDir(); dir != "" {
 		return dir
 	}
-	if runtime.GOOS == "android" {
+	if goos.GOOS == "android" {
 		return "/data/local/tmp"
 	}
 	return "/tmp"
@@ -428,7 +429,7 @@ func readlink(name string) (string, error) {
 			return fixCount(syscall.Readlink(name, b))
 		})
 		// buffer too small
-		if (runtime.GOOS == "aix" || runtime.GOOS == "wasip1") && err == syscall.ERANGE {
+		if (goos.GOOS == "aix" || goos.GOOS == "wasip1") && err == syscall.ERANGE {
 			continue
 		}
 		if err != nil {
