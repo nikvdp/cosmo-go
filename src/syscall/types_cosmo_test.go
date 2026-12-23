@@ -4,9 +4,10 @@
 
 //go:build cosmo
 
-package syscall
+package syscall_test
 
 import (
+	. "syscall"
 	"testing"
 	"unsafe"
 )
