@@ -30,6 +30,18 @@ TEXT ·libc_GetProgramExecutableName_trampoline(SB),NOSPLIT,$0-0
 	JMP GetProgramExecutableName(SB)
 TEXT ·libc_writev_trampoline(SB),NOSPLIT,$0-0
 	JMP writev(SB)
+TEXT ·libc_getpwnam_r_trampoline(SB),NOSPLIT,$0-0
+	JMP getpwnam_r(SB)
+TEXT ·libc_getpwuid_r_trampoline(SB),NOSPLIT,$0-0
+	JMP getpwuid_r(SB)
+TEXT ·libc_getgrnam_r_trampoline(SB),NOSPLIT,$0-0
+	JMP getgrnam_r(SB)
+TEXT ·libc_getgrgid_r_trampoline(SB),NOSPLIT,$0-0
+	JMP getgrgid_r(SB)
+TEXT ·libc_sysconf_trampoline(SB),NOSPLIT,$0-0
+	JMP sysconf(SB)
+TEXT ·libc_getgrouplist_trampoline(SB),NOSPLIT,$0-0
+	JMP getgrouplist(SB)
 TEXT ·libc_sysctl_trampoline(SB),NOSPLIT,$0-0
 	JMP sysctl(SB)
 TEXT ·libc_GetAdaptersAddresses_trampoline(SB),NOSPLIT,$0-0
