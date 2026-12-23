@@ -2,7 +2,7 @@
 set -eu
 
 usage() {
-  echo 'usage: acceptance/clean-input source|prepare|build|diagnose|test SOURCE ORIGIN COMMIT WORKDIR RECEIPT MODULE [arm64]' >&2
+  echo 'usage: acceptance/clean-input source|prepare|build|diagnose|test SOURCE ORIGIN COMMIT WORKDIR RECEIPT MODULE [amd64|arm64]' >&2
   exit 2
 }
 
@@ -20,11 +20,13 @@ workdir_arg=$5
 receipt_arg=$6
 expected_module=$7
 goarch=${8-}
-case "$goarch" in ''|arm64) ;; *) die "unsupported acceptance GOARCH: $goarch" ;; esac
+case "$goarch" in ''|amd64|arm64) ;; *) die "unsupported acceptance GOARCH: $goarch" ;; esac
 case "$mode" in
   source|prepare|build|diagnose|test) ;;
   *) usage ;;
 esac
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+fat_inspector=$script_dir/fat-ape.py
 
 source=$(CDPATH= cd -- "$source_arg" 2>/dev/null && pwd -P) || die "source is not a directory: $source_arg"
 [ -d "$source/.git" ] || die "source is not a Git checkout: $source"
@@ -90,7 +92,7 @@ tree=$(git -C "$source" rev-parse 'HEAD^{tree}')
   printf 'target_request\t%s\n' "$(case "$goarch" in '') echo default-unset ;; *) echo thin-$goarch ;; esac)"
   case "$mode:$goarch" in
     diagnose:*) printf 'proof_class\tdiagnostic-only\n' ;;
-    *:arm64) printf 'proof_class\tthin-diagnostic-only\n' ;;
+    *:amd64|*:arm64) printf 'proof_class\tthin-diagnostic-only\n' ;;
     *) printf 'proof_class\tpending-dual-cpu-inspection\n' ;;
   esac
   printf 'go.mod.sha256\t%s\n' "$(sha256sum "$source/go.mod" | awk '{print $1}')"
@@ -103,8 +105,10 @@ tree=$(git -C "$source" rev-parse 'HEAD^{tree}')
 git -C "$source" ls-tree -r --full-tree HEAD >"$receipt/tree.txt"
 case "$mode:$goarch" in
   test:) printf '%s\n' 'GOOS=cosmo go test -c' >"$receipt/build-command.txt" ;;
+  test:amd64) printf '%s\n' 'GOOS=cosmo GOARCH=amd64 go test -c' >"$receipt/build-command.txt" ;;
   test:arm64) printf '%s\n' 'GOOS=cosmo GOARCH=arm64 go test -c' >"$receipt/build-command.txt" ;;
   *:) printf '%s\n' 'GOOS=cosmo go build' >"$receipt/build-command.txt" ;;
+  *:amd64) printf '%s\n' 'GOOS=cosmo GOARCH=amd64 go build' >"$receipt/build-command.txt" ;;
   *:arm64) printf '%s\n' 'GOOS=cosmo GOARCH=arm64 go build' >"$receipt/build-command.txt" ;;
 esac
 [ "$mode" != source ] || {
@@ -191,8 +195,10 @@ if [ -f "$source/go.sum" ]; then before_sum=$(sha256sum "$source/go.sum"); else 
   cd -- "$workdir"
   case "$mode:$goarch" in
     test:) env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo go test -c ;;
+    test:amd64) env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo GOARCH=amd64 go test -c ;;
     test:arm64) env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo GOARCH=arm64 go test -c ;;
     *:) env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo go build ;;
+    *:amd64) env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo GOARCH=amd64 go build ;;
     *:arm64) env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo GOARCH=arm64 go build ;;
   esac
 )
@@ -244,6 +250,15 @@ if [ -n "$untracked" ]; then
   [ "$(sha256sum "$artifact" | awk '{print $1}')" = "$artifact_sha" ] || die 'preserved artifact bytes changed during move'
   printf '%s  artifact\n' "$artifact_sha" >"$receipt/artifact.sha256"
   printf '%s\n' artifact >"$receipt/artifact-path.txt"
+  inspection_status=0
+  python3 "$fat_inspector" "$artifact" >"$receipt/artifact-inspection.json" || inspection_status=$?
+  printf '%s\n' "$inspection_status" >"$receipt/artifact-inspection.status"
+  case "$mode:$goarch:$inspection_status" in
+    diagnose:*|*:amd64:1|*:arm64:1) ;;
+    *::0) ;;
+    *::*) die 'default GOARCH-unset artifact is not a verified dual-CPU APE' ;;
+    *) die "unexpected artifact inspection result: $inspection_status" ;;
+  esac
 fi
 [ -z "$(git -C "$source" status --porcelain=v1 --untracked-files=all)" ] || die 'source checkout is not pristine after preserving the standard build output'
 (
