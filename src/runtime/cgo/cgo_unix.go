@@ -294,6 +294,13 @@ func cgoThreadStackSize(attr *pthreadAttr) uintptr {
 		asmcgocall(uintptr(libc_pthread_attr_setstacksize), uintptr(unsafe.Pointer(attr)), size, 0, 0, 0, 0)
 		return size
 	}
+	if goos.IsCosmo != 0 {
+		// libcosmo's default stack size is only 80 KB.
+		// Use the default size of macOS threads instead.
+		const size = 512 << 10
+		asmcgocall(uintptr(libc_pthread_attr_setstacksize), uintptr(unsafe.Pointer(attr)), size, 0, 0, 0, 0)
+		return size
+	}
 	var size uintptr
 	asmcgocall(uintptr(libc_pthread_attr_getstacksize), uintptr(unsafe.Pointer(attr)), uintptr(unsafe.Pointer(&size)), 0, 0, 0, 0)
 	if goos.IsSolaris|goos.IsIllumos != 0 && size == 0 {
@@ -324,7 +331,7 @@ func cgoGetStackBound() (uintptr, uintptr) {
 		tsanReleaseNoG()
 		return high - size, high
 
-	case goos.IsLinux|goos.IsAndroid|goos.IsSolaris|goos.IsIllumos != 0:
+	case goos.IsLinux|goos.IsAndroid|goos.IsCosmo|goos.IsSolaris|goos.IsIllumos != 0:
 		var attr pthreadAttr
 		var addr, size uintptr
 		// Use if/else rather than overwriting a default so that
@@ -417,14 +424,14 @@ var _cgoThreadStart = cgoThreadStart
 //go:norace
 //go:nocheckptr
 func cgoBlockSigs(oset *sigset) {
-	asmcgocall(uintptr(libc_pthread_sigmask), _SIG_SETMASK, uintptr(unsafe.Pointer(&fullSigset)), uintptr(unsafe.Pointer(oset)), 0, 0, 0)
+	asmcgocall(uintptr(libc_pthread_sigmask), uintptr(_SIG_SETMASK), uintptr(unsafe.Pointer(&fullSigset)), uintptr(unsafe.Pointer(oset)), 0, 0, 0)
 }
 
 //go:nosplit
 //go:norace
 //go:nocheckptr
 func cgoRestoreSigs(oset *sigset) {
-	asmcgocall(uintptr(libc_pthread_sigmask), _SIG_SETMASK, uintptr(unsafe.Pointer(oset)), 0, 0, 0, 0)
+	asmcgocall(uintptr(libc_pthread_sigmask), uintptr(_SIG_SETMASK), uintptr(unsafe.Pointer(oset)), 0, 0, 0, 0)
 }
 
 //go:nosplit
@@ -506,6 +513,18 @@ func threadentry(v unsafe.Pointer) {
 			sp    uintptr
 			size  uintptr
 			flags int32
+		}{flags: _SS_DISABLE}
+		asmcgocallNoG(uintptr(libc_sigaltstack), uintptr(unsafe.Pointer(&ss)), 0, 0, 0, 0, 0)
+	}
+	if goos.IsCosmo != 0 {
+		// Likewise when the host is NetBSD. Linux and Windows hosts reject
+		// this value of SS_DISABLE, but there new threads start without a
+		// signal stack. Note that libcosmo's stack_t has flags before size.
+		const _SS_DISABLE = 4
+		ss := struct {
+			sp    uintptr
+			flags int32
+			size  uintptr
 		}{flags: _SS_DISABLE}
 		asmcgocallNoG(uintptr(libc_sigaltstack), uintptr(unsafe.Pointer(&ss)), 0, 0, 0, 0, 0)
 	}

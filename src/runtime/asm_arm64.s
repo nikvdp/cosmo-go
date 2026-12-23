@@ -109,6 +109,9 @@ TEXT runtime·rt0_go(SB),NOSPLIT|TOPFRAME,$0
 	BL	·tlsinit(SB)
 	ADD	$32, RSP
 #endif
+#ifdef GOOS_cosmo
+	BL	runtime·tlsinit(SB)
+#endif
 
 	// create istack out of the given (operating system) stack.
 	// _cgo_init may update stackguard.

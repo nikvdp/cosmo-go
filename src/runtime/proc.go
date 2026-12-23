@@ -1135,7 +1135,7 @@ func (mp *m) hasCgoOnStack() bool {
 
 // osHasLowResTimer indicates that the platform's internal timer system has a low resolution,
 // typically on the order of 1 ms or more.
-const osHasLowResTimer = GOOS == "windows" || GOOS == "openbsd" || GOOS == "netbsd" || GOOS == "plan9"
+const osHasLowResTimer = GOOS == "windows" || GOOS == "openbsd" || GOOS == "netbsd" || GOOS == "plan9" || GOOS == "cosmo"
 
 // Mark gp ready to run.
 func ready(gp *g, traceskip int, next bool) {
@@ -1895,7 +1895,7 @@ func startTheWorldWithSema(now int64, w worldStop) int64 {
 // via libcall.
 func usesLibcall() bool {
 	switch GOOS {
-	case "aix", "darwin", "illumos", "ios", "openbsd", "solaris", "windows":
+	case "aix", "cosmo", "darwin", "illumos", "ios", "openbsd", "solaris", "windows":
 		return true
 	}
 	return false
@@ -1905,7 +1905,7 @@ func usesLibcall() bool {
 // system-allocated stack.
 func mStackIsSystemAllocated() bool {
 	switch GOOS {
-	case "aix", "darwin", "plan9", "illumos", "ios", "openbsd", "solaris", "windows":
+	case "aix", "cosmo", "darwin", "plan9", "illumos", "ios", "openbsd", "solaris", "windows":
 		return true
 	}
 	return false
