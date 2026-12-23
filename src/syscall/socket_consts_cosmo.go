@@ -80,6 +80,7 @@ var hostSOAcceptconn int64
 //go:cgo_import_static SO_BROADCAST
 //go:linkname hostSOBroadcast SO_BROADCAST
 var hostSOBroadcast int64
+
 //go:cgo_import_static SO_DEBUG
 //go:linkname hostSODebug SO_DEBUG
 var hostSODebug int64
@@ -219,7 +220,6 @@ var hostSIOCGIFINDEX uint64
 //go:cgo_import_static SIOCGIFHWADDR
 //go:linkname hostSIOCGIFHWADDR SIOCGIFHWADDR
 var hostSIOCGIFHWADDR uint64
-
 
 func socketFamilyToHost(family int) int {
 	if family == AF_INET6 {
@@ -385,4 +385,3 @@ func ioctlToHost(req uintptr) uintptr {
 	}
 	return req
 }
-
