@@ -21,14 +21,14 @@ TEXT ·libc_symlinkat_trampoline(SB),NOSPLIT,$0-0
 	JMP	symlinkat(SB)
 TEXT ·libc_unlinkat_trampoline(SB),NOSPLIT,$0-0
 	JMP	unlinkat(SB)
+TEXT ·libc___getcwd_trampoline(SB),NOSPLIT,$0-0
+	JMP	__getcwd(SB)
 TEXT ·libc_fstatat_trampoline(SB),NOSPLIT,$0-0
 	JMP	fstatat(SB)
 TEXT ·libc_utimensat_trampoline(SB),NOSPLIT,$0-0
 	JMP	utimensat(SB)
 TEXT ·libc_pipe2_trampoline(SB),NOSPLIT,$0-0
 	JMP	pipe2(SB)
-TEXT ·libc_getcwd_trampoline(SB),NOSPLIT,$0-0
-	JMP	getcwd(SB)
 TEXT ·libc_getgroups_trampoline(SB),NOSPLIT,$0-0
 	JMP	getgroups(SB)
 TEXT ·libc_chdir_trampoline(SB),NOSPLIT,$0-0
