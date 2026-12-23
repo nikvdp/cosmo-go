@@ -49,10 +49,20 @@ func TestCosmoPlatform(t *testing.T) {
 	}
 
 	t.Run("SchedulerAndStack", testCosmoSchedulerAndStack)
+	t.Run("Arm64MediatedSyscall", testCosmoArm64MediatedSyscall)
 	t.Run("Signal", testCosmoSignal)
 	t.Run("Filesystem", testCosmoFilesystem)
 	t.Run("LoopbackTCP", testCosmoLoopbackTCP)
 	t.Run("Process", testCosmoProcess)
+}
+
+func testCosmoArm64MediatedSyscall(t *testing.T) {
+	if runtime.GOARCH != "arm64" {
+		t.Skip("arm64 only")
+	}
+	if got := runTestProg(t, "testprog", "CosmoArm64MediatedSyscall"); got != "OK\n" {
+		t.Fatalf("mediated syscall probe output = %q, want %q", got, "OK\n")
+	}
 }
 
 //go:noinline
