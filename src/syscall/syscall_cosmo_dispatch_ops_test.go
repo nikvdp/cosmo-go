@@ -317,7 +317,14 @@ func TestCosmoNumericTimeAndLimits(t *testing.T) {
 		}
 		start := time.Now()
 		ts = syscall.Timespec{Nsec: 2e6}
-		must(t, call, "nanosleep", syscall.SYS_NANOSLEEP, addr(&ts), 0)
+		for { // a signal may interrupt the sleep, which stores the time left
+			_, errno := call(syscall.SYS_NANOSLEEP, addr(&ts), addr(&ts))
+			if errno == 0 {
+				break
+			} else if errno != syscall.EINTR {
+				t.Fatalf("nanosleep: %v", errno)
+			}
+		}
 		if d := time.Since(start); d < 2*time.Millisecond {
 			t.Errorf("nanosleep returned after %v; want at least 2ms", d)
 		}
