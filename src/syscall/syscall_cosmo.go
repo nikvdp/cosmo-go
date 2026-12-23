@@ -1,0 +1,229 @@
+// Copyright 2026 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+//go:build cosmo
+
+// Cosmopolitan libc calls used by package syscall. This file is also input to
+// mksyscall.pl, which generates the call bodies and static libc imports.
+package syscall
+
+import (
+	"internal/abi"
+	"unsafe"
+)
+
+func init() { execveLibc = execve }
+
+func syscall(fn, a1, a2, a3 uintptr) (r1, r2 uintptr, err Errno)
+func syscallX(fn, a1, a2, a3 uintptr) (r1, r2 uintptr, err Errno)
+func syscall6(fn, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno)
+func syscall6X(fn, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno)
+func rawSyscall(fn, a1, a2, a3 uintptr) (r1, r2 uintptr, err Errno)
+func rawSyscall6(fn, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno)
+func rawSyscall6X(fn, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno)
+func syscallPtr(fn, a1, a2, a3 uintptr) (r1, r2 uintptr, err Errno)
+
+func Syscall(trap, a1, a2, a3 uintptr) (r1, r2 uintptr, err Errno)              { return 0, 0, ENOSYS }
+func Syscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) { return 0, 0, ENOSYS }
+func RawSyscall(trap, a1, a2, a3 uintptr) (r1, r2 uintptr, err Errno)           { return 0, 0, ENOSYS }
+func RawSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) {
+	return 0, 0, ENOSYS
+}
+
+func Access(path string, mode uint32) error       { return faccessat(atFDCWD, path, mode) }
+func Chown(path string, uid, gid int) error       { return fchownat(atFDCWD, path, uid, gid, 0) }
+func Creat(path string, mode uint32) (int, error) { return Open(path, O_CREAT|O_WRONLY|O_TRUNC, mode) }
+func Link(oldpath, newpath string) error          { return Linkat(atFDCWD, oldpath, atFDCWD, newpath, 0) }
+func Lchown(path string, uid, gid int) error {
+	return fchownat(atFDCWD, path, uid, gid, atSymlinkNofollow)
+}
+func Mkdir(path string, mode uint32) error { return Mkdirat(atFDCWD, path, mode) }
+func Open(path string, flags int, mode uint32) (int, error) {
+	return openat(atFDCWD, path, flags, mode)
+}
+func Readlink(path string, buf []byte) (int, error) { return readlinkat(atFDCWD, path, buf) }
+func Rename(oldpath, newpath string) error          { return Renameat(atFDCWD, oldpath, atFDCWD, newpath) }
+func Rmdir(path string) error                       { return unlinkat(atFDCWD, path, atRemovedir) }
+func Symlink(oldpath, newpath string) error         { return symlinkat(oldpath, atFDCWD, newpath) }
+func Unlink(path string) error                      { return unlinkat(atFDCWD, path, 0) }
+
+const (
+	atFDCWD           = -100
+	atSymlinkNofollow = 0x100
+	atRemovedir       = 0x200
+)
+
+func Pipe(p []int) error { return Pipe2(p, 0) }
+func Pipe2(p []int, flags int) error {
+	if len(p) != 2 {
+		return EINVAL
+	}
+	var pp [2]_C_int
+	if err := pipe2(&pp, flags); err != nil {
+		return err
+	}
+	p[0], p[1] = int(pp[0]), int(pp[1])
+	return nil
+}
+
+func Getwd() (string, error) {
+	var buf [PathMax]byte
+	n, err := getcwd(buf[:])
+	if err != nil {
+		return "", err
+	}
+	if n < 1 || n > len(buf) {
+		return "", EINVAL
+	}
+	if buf[n-1] == 0 {
+		n--
+	}
+	return string(buf[:n]), nil
+}
+
+const ImplementsGetwd = true
+
+func Getgroups() ([]int, error) {
+	n, err := getgroups(0, nil)
+	if err != nil || n == 0 {
+		return nil, err
+	}
+	if n < 0 || n > 1<<20 {
+		return nil, EINVAL
+	}
+	a := make([]_Gid_t, n)
+	n, err = getgroups(n, &a[0])
+	if err != nil {
+		return nil, err
+	}
+	g := make([]int, n)
+	for i := range g {
+		g[i] = int(a[i])
+	}
+	return g, nil
+}
+
+func ReadDirent(fd int, buf []byte) (int, error) { return getdents(fd, buf) }
+func direntIno(buf []byte) (uint64, bool) {
+	return readInt(buf, unsafe.Offsetof(Dirent{}.Ino), unsafe.Sizeof(Dirent{}.Ino))
+}
+func direntReclen(buf []byte) (uint64, bool) {
+	return readInt(buf, unsafe.Offsetof(Dirent{}.Reclen), unsafe.Sizeof(Dirent{}.Reclen))
+}
+func direntNamlen(buf []byte) (uint64, bool) { return 0, false }
+
+func UtimesNano(path string, ts []Timespec) error {
+	if len(ts) != 2 {
+		return EINVAL
+	}
+	return utimensat(atFDCWD, path, (*[2]Timespec)(unsafe.Pointer(&ts[0])), 0)
+}
+
+func Mmap(fd int, offset int64, length int, prot, flags int) ([]byte, error) {
+	return mapper.Mmap(fd, offset, length, prot, flags)
+}
+func Munmap(b []byte) error { return mapper.Munmap(b) }
+
+var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmap, munmap: munmap}
+
+//sys faccessat(dirfd int, path string, mode uint32) (err error)
+//sys fchmodat(dirfd int, path string, mode uint32) (err error)
+//sys fchownat(dirfd int, path string, uid int, gid int, flags int) (err error)
+//sys Linkat(olddirfd int, oldpath string, newdirfd int, newpath string, flags int) (err error)
+//sys Mkdirat(dirfd int, path string, mode uint32) (err error)
+//sys openat(dirfd int, path string, flags int, mode uint32) (fd int, err error)
+//sys readlinkat(dirfd int, path string, buf []byte) (n int, err error)
+//sys Renameat(olddirfd int, oldpath string, newdirfd int, newpath string) (err error)
+//sys symlinkat(oldpath string, newdirfd int, newpath string) (err error)
+//sys unlinkat(dirfd int, path string, flags int) (err error)
+//sys utimensat(dirfd int, path string, times *[2]Timespec, flag int) (err error)
+//sysnb pipe2(p *[2]_C_int, flags int) (err error)
+//sys getcwd(buf []byte) (n int, err error)
+//sys getgroups(n int, list *_Gid_t) (nn int, err error)
+//sys getdents(fd int, buf []byte) (n int, err error) = sys_getdents
+//sys Chdir(path string) (err error)
+//sys Chmod(path string, mode uint32) (err error) = chmod
+//sys Close(fd int) (err error)
+//sys Dup(fd int) (nfd int, err error)
+//sys Fchdir(fd int) (err error)
+//sys Fchmod(fd int, mode uint32) (err error)
+//sys Fchown(fd int, uid int, gid int) (err error)
+//sys Fstat(fd int, stat *Stat_t) (err error)
+//sys Fsync(fd int) (err error)
+//sys Ftruncate(fd int, length int64) (err error)
+//sysnb Getegid() (egid int)
+//sysnb Geteuid() (euid int)
+//sysnb Getgid() (gid int)
+//sysnb Getpid() (pid int)
+//sysnb Getppid() (ppid int)
+//sysnb Getuid() (uid int)
+//sys Getrlimit(which int, lim *Rlimit) (err error)
+//sys Kill(pid int, signum Signal) (err error)
+//sys Lstat(path string, stat *Stat_t) (err error)
+//sys Nanosleep(time *Timespec, leftover *Timespec) (err error)
+//sys pread(fd int, p []byte, offset int64) (n int, err error)
+//sys pwrite(fd int, p []byte, offset int64) (n int, err error)
+//sys Seek(fd int, offset int64, whence int) (newoffset int64, err error) = lseek
+//sys Stat(path string, stat *Stat_t) (err error)
+//sys Truncate(path string, length int64) (err error)
+//sys Utimes(path string, times *[2]Timeval) (err error) = utimes
+//sys Umask(mask int) (oldmask int)
+//sys write(fd int, p []byte) (n int, err error)
+//sys mmap(addr uintptr, length uintptr, prot int, flags int, fd int, offset int64) (xaddr uintptr, err error)
+//sys read(fd int, p []byte) (n int, err error)
+//sys readlen(fd int, buf *byte, nbuf int) (n int, err error) = read
+//sys sendfile(outfd int, infd int, offset *int64, count int) (written int, err error)
+//sysnb ioctlExec(fd int, req uintptr, arg uintptr) (err error) = ioctl
+//sys munmap(addr uintptr, length uintptr) (err error)
+//sysnb fork() (pid int, err error)
+//sysnb execve(path *byte, argv **byte, envp **byte) (err error)
+//sysnb ptrace(request int, pid int, addr uintptr, data uintptr) (err error)
+//sysnb setsid() (pid int, err error)
+//sysnb setpgid(pid int, pgid int) (err error)
+//sysnb chroot(path string) (err error)
+//sysnb setgroups(ngid int, gid *_Gid_t) (err error)
+//sysnb setgid(gid int) (err error)
+//sysnb setuid(uid int) (err error)
+//sysnb dup2(oldfd int, newfd int) (err error)
+//sysnb fcntl(fd int, cmd int, arg int) (val int, err error)
+//sysnb setrlimit(which int, lim *Rlimit) (err error)
+//sysnb exit(code int) (err error) = _exit
+//sys wait4(pid int, wstatus *_C_int, options int, rusage *Rusage) (wpid int, err error)
+
+var dupTrampoline = abi.FuncPCABI0(libc_dup2_trampoline)
+
+type WaitStatus uint32
+
+func (w WaitStatus) Exited() bool { return w&0x7f == 0 }
+func (w WaitStatus) ExitStatus() int {
+	if !w.Exited() {
+		return -1
+	}
+	return int(w>>8) & 0xff
+}
+func (w WaitStatus) Signaled() bool { return w&0x7f != 0x7f && w&0x7f != 0 }
+func (w WaitStatus) Signal() Signal {
+	if !w.Signaled() {
+		return -1
+	}
+	return Signal(w & 0x7f)
+}
+func (w WaitStatus) CoreDump() bool  { return w.Signaled() && w&0x80 != 0 }
+func (w WaitStatus) Stopped() bool   { return w&0xff == 0x7f }
+func (w WaitStatus) Continued() bool { return w == 0xffff }
+func (w WaitStatus) StopSignal() Signal {
+	if !w.Stopped() {
+		return -1
+	}
+	return Signal(w>>8) & 0xff
+}
+func (w WaitStatus) TrapCause() int { return -1 }
+func Wait4(pid int, wstatus *WaitStatus, options int, rusage *Rusage) (int, error) {
+	var s _C_int
+	p, err := wait4(pid, &s, options, rusage)
+	if wstatus != nil {
+		*wstatus = WaitStatus(s)
+	}
+	return p, err
+}

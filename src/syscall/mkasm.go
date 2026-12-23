@@ -57,6 +57,10 @@ func main() {
 			if goos == "openbsd" && arch == "ppc64" {
 				fmt.Fprintf(&out, "\tCALL\t%s(SB)\n", fn)
 				fmt.Fprintf(&out, "\tRET\n")
+			} else if goos == "cosmo" {
+				// libcosmo is linked statically with cgo_import_static,
+				// which does not rename, so jump to the C name itself.
+				fmt.Fprintf(&out, "\tJMP\t%s(SB)\n", strings.TrimPrefix(fn, "libc_"))
 			} else {
 				fmt.Fprintf(&out, "\tJMP\t%s(SB)\n", fn)
 			}

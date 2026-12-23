@@ -122,6 +122,14 @@ aix_ppc64)
 	mksyscall="./mksyscall_libc.pl -aix"
 	mktypes="GOARCH=$GOARCH go tool cgo -godefs"
 	;;
+cosmo_amd64 | cosmo_arm64)
+	# The errno, signal and type tables are the same on every host and
+	# are maintained by hand in syscall_cosmo.go and types_cosmo.go.
+	GOOSARCH_in="syscall_cosmo_sock.go syscall_cosmo_$GOARCH.go"
+	mkerrors=
+	mksyscall="./mksyscall.pl -cosmo"
+	mkasm="go run mkasm.go"
+	;;
 darwin_amd64)
 	mkerrors="$mkerrors -m64"
 	mksyscall="./mksyscall.pl -darwin"

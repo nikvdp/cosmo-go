@@ -29,6 +29,7 @@ my $darwin = 0;
 my $openbsd = 0;
 my $netbsd = 0;
 my $dragonfly = 0;
+my $cosmo = 0;
 my $arm = 0; # 64-bit value should use (even, odd)-pair
 my $libc = 0;
 my $tags = "";  # build tags
@@ -62,6 +63,11 @@ if($ARGV[0] eq "-netbsd") {
 }
 if($ARGV[0] eq "-dragonfly") {
 	$dragonfly = 1;
+	shift;
+}
+if($ARGV[0] eq "-cosmo") {
+	$cosmo = 1;
+	$libc = 1;
 	shift;
 }
 if($ARGV[0] eq "-arm") {
@@ -125,7 +131,7 @@ while(<>) {
 	# Line must be of the form
 	#	func Open(path string, mode int, perm int) (fd int, errno error)
 	# Split into name, in params, out params.
-	if(!/^\/\/sys(nb)? (\w+)\(([^()]*)\)\s*(?:\(([^()]+)\))?\s*(?:=\s*((?i)_?SYS_[A-Z0-9_]+))?$/) {
+	if(!/^\/\/sys(nb)? (\w+)\(([^()]*)\)\s*(?:\(([^()]+)\))?\s*(?:=\s*((?i)_?SYS_[A-Z0-9_]+|[A-Za-z_][A-Za-z0-9_]*))?$/) {
 		print STDERR "$ARGV:$.: malformed //sys declaration\n";
 		$errors = 1;
 		next;
@@ -266,7 +272,7 @@ while(<>) {
 		print STDERR "$ARGV:$.: too many arguments to system call\n";
 	}
 
-	if ($darwin || ($openbsd && $libc)) {
+	if ($darwin || $cosmo || ($openbsd && $libc)) {
 		# Use extended versions for calls that generate a 64-bit result.
 		my ($name, $type) = parseparam($out[0]);
 		if ($type eq "int64" || ($type eq "uintptr" && $_32bit eq "")) {
@@ -288,9 +294,13 @@ while(<>) {
 	}
 	if($libc) {
 		if($funcname eq "") {
-			$sysname = substr $sysname, 4;
-			$sysname =~ y/A-Z/a-z/;
-			$funcname = "libc_$sysname";
+			if ($cosmo && $sysname !~ /^(?i)_?SYS_/) {
+				$funcname = "libc_$sysname";
+			} else {
+				$sysname = substr $sysname, 4;
+				$sysname =~ y/A-Z/a-z/;
+				$funcname = "libc_$sysname";
+			}
 		}
 		$sysname = "abi.FuncPCABI0(${funcname}_trampoline)";
 	}
@@ -367,13 +377,18 @@ while(<>) {
 			$trampolines{$funcname} = 1;
 			# The assembly trampoline that jumps to the libc routine.
 			$text .= "func ${funcname}_trampoline()\n\n";
-			# Tell the linker that funcname can be found in libSystem using varname without the libc_ prefix.
 			my $basename = substr $funcname, 5;
-			my $libc = "libc.so";
-			if ($darwin) {
-				$libc = "/usr/lib/libSystem.B.dylib";
+			if ($cosmo) {
+				# Cosmopolitan libc is a static archive.
+				$text .= "//go:cgo_import_static $basename\n\n";
+			} else {
+				# Tell the linker that funcname can be found in libSystem using varname without the libc_ prefix.
+				my $libc = "libc.so";
+				if ($darwin) {
+					$libc = "/usr/lib/libSystem.B.dylib";
+				}
+				$text .= "//go:cgo_import_dynamic $funcname $basename \"$libc\"\n\n";
 			}
-			$text .= "//go:cgo_import_dynamic $funcname $basename \"$libc\"\n\n";
 		}
 	}
 }
