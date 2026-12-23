@@ -2,7 +2,7 @@
 set -eu
 
 usage() {
-  echo 'usage: acceptance/clean-input source|prepare|build|test SOURCE ORIGIN COMMIT WORKDIR RECEIPT MODULE [GOARCH]' >&2
+  echo 'usage: acceptance/clean-input source|prepare|build|diagnose|test SOURCE ORIGIN COMMIT WORKDIR RECEIPT MODULE [arm64]' >&2
   exit 2
 }
 
@@ -22,7 +22,7 @@ expected_module=$7
 goarch=${8-}
 case "$goarch" in ''|arm64) ;; *) die "unsupported acceptance GOARCH: $goarch" ;; esac
 case "$mode" in
-  source|prepare|build|test) ;;
+  source|prepare|build|diagnose|test) ;;
   *) usage ;;
 esac
 
@@ -45,12 +45,19 @@ receipt_final=$receipt_parent/$(basename -- "$receipt_arg")
 receipt=$receipt_final.tmp.$$
 [ ! -e "$receipt" ] || die "temporary receipt path already exists: $receipt"
 cleanup() {
-  # Downloaded module trees are intentionally read-only. Make only this fresh
-  # private receipt removable; never touch source, shared caches or prior output.
-  chmod -R u+w -- "$receipt" 2>/dev/null || true
-  rm -rf -- "$receipt"
+  status=$?
+  [ -d "$receipt" ] || return
+  printf 'incomplete\n' >"$receipt/state"
+  printf '%s\n' "$status" >"$receipt/exit-status"
+  incomplete=$receipt_final.incomplete
+  [ ! -e "$incomplete" ] || incomplete=$incomplete.$$
+  mv -- "$receipt" "$incomplete"
+  printf 'clean-input: preserved incomplete receipt: %s\n' "$incomplete" >&2
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 actual_origin=$(git -C "$source" remote get-url origin 2>/dev/null) || die 'origin remote is missing'
 [ "$actual_origin" = "$expected_origin" ] || die "origin is $actual_origin, expected $expected_origin"
@@ -80,7 +87,12 @@ tree=$(git -C "$source" rev-parse 'HEAD^{tree}')
   printf 'tree\t%s\n' "$tree"
   printf 'module\t%s\n' "$actual_module"
   printf 'workdir\t%s\n' "$workdir_arg"
-  printf 'goarch\t%s\n' "${goarch:-default}"
+  printf 'target\t%s\n' "${goarch:+thin-$goarch}${goarch:-fat-amd64-arm64}"
+  case "$mode:$goarch" in
+    diagnose:*) printf 'proof_class\tdiagnostic-only\n' ;;
+    *:arm64) printf 'proof_class\tthin-diagnostic-only\n' ;;
+    *) printf 'proof_class\tfat-dual-cpu-acceptance\n' ;;
+  esac
   printf 'go.mod.sha256\t%s\n' "$(sha256sum "$source/go.mod" | awk '{print $1}')"
   if [ -f "$source/go.sum" ]; then
     printf 'go.sum.sha256\t%s\n' "$(sha256sum "$source/go.sum" | awk '{print $1}')"
@@ -239,6 +251,7 @@ fi
   env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" go list -m -json all
 ) >"$receipt/modules.json"
 find "$receipt/modcache/cache/download" -type f -name '*.ziphash' -print0 2>/dev/null | sort -z | xargs -0 -r sha256sum >"$receipt/module-ziphashes.sha256"
+printf 'complete\n' >"$receipt/state"
 mv -- "$receipt" "$receipt_final"
 trap - EXIT HUP INT TERM
 printf '%s\n' "$receipt_final"
