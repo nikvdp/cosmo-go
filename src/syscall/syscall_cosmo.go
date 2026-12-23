@@ -323,6 +323,8 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sysnb chroot(path string) (err error)
 //sysnb setgroups(ngid int, gid *_Gid_t) (err error)
 //sysnb setgid(gid int) (err error)
+//sys tcgetattr(fd int, termios *Termios) (err error)
+//sys tcsetattr(fd int, action int, termios *Termios) (err error)
 //sysnb setuid(uid int) (err error)
 //sysnb dup2(oldfd int, newfd int) (err error)
 //sysnb fcntlHost(fd int, cmd int, arg uintptr) (val int, err error) = fcntl
