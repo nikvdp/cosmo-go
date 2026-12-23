@@ -70,6 +70,15 @@ type Winsize struct {
 	Ypixel uint16
 }
 
+type Utsname struct {
+	Sysname    [150]int8
+	Nodename   [150]int8
+	Release    [150]int8
+	Version    [150]int8
+	Machine    [150]int8
+	Domainname [150]int8
+}
+
 type Iovec struct {
 	Base *byte
 	Len  uint64

@@ -27,6 +27,8 @@ TEXT ·libc_fstatat_trampoline(SB),NOSPLIT,$0-0
 	JMP	fstatat(SB)
 TEXT ·libc_utimensat_trampoline(SB),NOSPLIT,$0-0
 	JMP	utimensat(SB)
+TEXT ·libc_sys_mkfifo_trampoline(SB),NOSPLIT,$0-0
+	JMP	sys_mkfifo(SB)
 TEXT ·libc_pipe2_trampoline(SB),NOSPLIT,$0-0
 	JMP	pipe2(SB)
 TEXT ·libc_getgroups_trampoline(SB),NOSPLIT,$0-0
@@ -87,6 +89,8 @@ TEXT ·libc_pread_trampoline(SB),NOSPLIT,$0-0
 	JMP	pread(SB)
 TEXT ·libc_madvise_trampoline(SB),NOSPLIT,$0-0
 	JMP	madvise(SB)
+TEXT ·libc_uname_trampoline(SB),NOSPLIT,$0-0
+	JMP	uname(SB)
 TEXT ·libc_mlock_trampoline(SB),NOSPLIT,$0-0
 	JMP	mlock(SB)
 TEXT ·libc_msync_trampoline(SB),NOSPLIT,$0-0
@@ -185,7 +189,3 @@ TEXT ·libc_getpeername_trampoline(SB),NOSPLIT,$0-0
 	JMP	getpeername(SB)
 TEXT ·libc_getsockname_trampoline(SB),NOSPLIT,$0-0
 	JMP	getsockname(SB)
-TEXT ·libc___sys_getpeername_trampoline(SB),NOSPLIT,$0-0
-	JMP	__sys_getpeername(SB)
-TEXT ·libc___sys_getsockname_trampoline(SB),NOSPLIT,$0-0
-	JMP	__sys_getsockname(SB)
