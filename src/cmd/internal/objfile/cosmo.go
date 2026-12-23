@@ -6,7 +6,9 @@ package objfile
 
 import (
 	"archive/zip"
+	"bytes"
 	"debug/dwarf"
+	"debug/elf"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -14,9 +16,11 @@ import (
 )
 
 const (
+	cosmoAPEMagic          = "MZqFpD='"
 	cosmoSymbolsMagic      = 0x544d5953 // SYMT
 	cosmoSymbolsABI        = 1
 	cosmoSymbolsHeaderSize = 72
+	maxCosmoSymbolsSize    = 256 << 20
 )
 
 type cosmoFile struct {
@@ -26,8 +30,8 @@ type cosmoFile struct {
 
 func openCosmo(r io.ReaderAt) (rawFile, error) {
 	s, ok := r.(interface{ Stat() (os.FileInfo, error) })
-	if !ok {
-		return nil, errors.New("not a file")
+	if !ok || !isCosmoAPE(r) {
+		return nil, errors.New("not a Cosmopolitan APE")
 	}
 	fi, err := s.Stat()
 	if err != nil {
@@ -37,34 +41,77 @@ func openCosmo(r io.ReaderAt) (rawFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	var symtab *zip.File
+	var arch string
+	hasCosmoMarker := false
 	for _, f := range zr.File {
-		var arch string
 		switch f.Name {
+		case ".cosmo":
+			hasCosmoMarker = true
 		case ".symtab.amd64":
-			arch = "amd64"
+			symtab, arch = f, "amd64"
 		case ".symtab.arm64":
-			arch = "arm64"
-		default:
-			continue
+			symtab, arch = f, "arm64"
 		}
-		rc, err := f.Open()
-		if err != nil {
-			return nil, err
-		}
-		data, readErr := io.ReadAll(rc)
-		closeErr := rc.Close()
-		if readErr != nil {
-			return nil, readErr
-		}
-		if closeErr != nil {
-			return nil, closeErr
-		}
-		if err := validCosmoSymbols(data); err != nil {
-			return nil, err
-		}
-		return &cosmoFile{data: data, goArch: arch}, nil
 	}
-	return nil, errors.New("Cosmopolitan symbol table not found")
+	if !hasCosmoMarker || symtab == nil {
+		return nil, errors.New("Cosmopolitan symbol table not found")
+	}
+	if symtab.UncompressedSize64 > maxCosmoSymbolsSize {
+		return nil, errors.New("Cosmopolitan symbol table is too large")
+	}
+	rc, err := symtab.Open()
+	if err != nil {
+		return nil, err
+	}
+	data, readErr := io.ReadAll(io.LimitReader(rc, maxCosmoSymbolsSize+1))
+	closeErr := rc.Close()
+	if readErr != nil {
+		return nil, readErr
+	}
+	if closeErr != nil {
+		return nil, closeErr
+	}
+	if uint64(len(data)) != symtab.UncompressedSize64 {
+		return nil, errors.New("corrupt Cosmopolitan symbol table")
+	}
+	if err := validCosmoSymbols(data); err != nil {
+		return nil, err
+	}
+	return &cosmoFile{data: data, goArch: arch}, nil
+}
+
+func isCosmoAPE(r io.ReaderAt) bool {
+	const scanSize = 1 << 20
+	buf := make([]byte, scanSize)
+	n, err := r.ReadAt(buf, 0)
+	if err != nil && err != io.EOF {
+		return false
+	}
+	buf = buf[:n]
+	if !bytes.HasPrefix(buf, []byte(cosmoAPEMagic)) {
+		return false
+	}
+	for len(buf) >= 64 {
+		i := bytes.Index(buf, []byte("\x7fELF"))
+		if i < 0 || i+64 > len(buf) {
+			return false
+		}
+		h := buf[i:]
+		machine := elf.Machine(binary.LittleEndian.Uint16(h[18:20]))
+		phoff := binary.LittleEndian.Uint64(h[32:40])
+		phentsize := binary.LittleEndian.Uint16(h[54:56])
+		phnum := binary.LittleEndian.Uint16(h[56:58])
+		if h[4] == byte(elf.ELFCLASS64) && h[5] == byte(elf.ELFDATA2LSB) &&
+			elf.Type(binary.LittleEndian.Uint16(h[16:18])) == elf.ET_EXEC &&
+			(machine == elf.EM_X86_64 || machine == elf.EM_AARCH64) &&
+			phoff >= 64 && phentsize == 56 && phnum > 0 && phnum <= 128 &&
+			phoff+uint64(phentsize)*uint64(phnum) <= uint64(len(h)) {
+			return true
+		}
+		buf = h[4:]
+	}
+	return false
 }
 
 func validCosmoSymbols(data []byte) error {

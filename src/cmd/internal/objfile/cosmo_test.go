@@ -6,6 +6,7 @@ package objfile
 
 import (
 	"archive/zip"
+	"debug/elf"
 	"encoding/binary"
 	"os"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 func TestCosmoSymbols(t *testing.T) {
 	const name = "main.main"
+	const elfOffset = 64
 	data := make([]byte, cosmoSymbolsHeaderSize+8+4+1+len(name)+1)
 	binary.LittleEndian.PutUint32(data, cosmoSymbolsMagic)
 	binary.LittleEndian.PutUint32(data[4:], cosmoSymbolsABI)
@@ -32,10 +34,26 @@ func TestCosmoSymbols(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	header := make([]byte, elfOffset+64)
+	copy(header, cosmoAPEMagic)
+	copy(header[elfOffset:], "\x7fELF")
+	header[elfOffset+4] = byte(elf.ELFCLASS64)
+	header[elfOffset+5] = byte(elf.ELFDATA2LSB)
+	binary.LittleEndian.PutUint16(header[elfOffset+16:], uint16(elf.ET_EXEC))
+	binary.LittleEndian.PutUint16(header[elfOffset+18:], uint16(elf.EM_X86_64))
+	binary.LittleEndian.PutUint64(header[elfOffset+32:], 64)
+	binary.LittleEndian.PutUint16(header[elfOffset+54:], 56)
+	binary.LittleEndian.PutUint16(header[elfOffset+56:], 1)
+	if _, err := f.Write(header); err != nil {
+		t.Fatal(err)
+	}
 	zw := zip.NewWriter(f)
 	w, err := zw.Create(".symtab.amd64")
 	if err == nil {
 		_, err = w.Write(data)
+	}
+	if err == nil {
+		_, err = zw.Create(".cosmo")
 	}
 	if err == nil {
 		err = zw.Close()
@@ -64,5 +82,29 @@ func TestCosmoSymbols(t *testing.T) {
 	}
 	if got := obj.GOARCH(); got != "amd64" {
 		t.Fatalf("GOARCH = %q, want amd64", got)
+	}
+}
+
+func TestCosmoSymbolsRequireAPE(t *testing.T) {
+	path := t.TempDir() + "/symbols.zip"
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	if _, err = zw.Create(".symtab.amd64"); err == nil {
+		_, err = zw.Create(".cosmo")
+	}
+	if err == nil {
+		err = zw.Close()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(path); err == nil {
+		t.Fatal("Open accepted a ZIP asset as a Cosmopolitan executable")
 	}
 }
