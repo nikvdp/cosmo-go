@@ -1,0 +1,68 @@
+// Copyright 2026 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package objfile
+
+import (
+	"archive/zip"
+	"encoding/binary"
+	"os"
+	"testing"
+)
+
+func TestCosmoSymbols(t *testing.T) {
+	const name = "main.main"
+	data := make([]byte, cosmoSymbolsHeaderSize+8+4+1+len(name)+1)
+	binary.LittleEndian.PutUint32(data, cosmoSymbolsMagic)
+	binary.LittleEndian.PutUint32(data[4:], cosmoSymbolsABI)
+	binary.LittleEndian.PutUint64(data[8:], 1)
+	binary.LittleEndian.PutUint64(data[16:], uint64(len(data)))
+	binary.LittleEndian.PutUint32(data[cosmoSymbolsHeaderSize:], 0x1234)
+	binary.LittleEndian.PutUint32(data[cosmoSymbolsHeaderSize+4:], 0x1243)
+	names := cosmoSymbolsHeaderSize + 8
+	nameBase := names + 4
+	binary.LittleEndian.PutUint32(data[64:], uint32(names))
+	binary.LittleEndian.PutUint32(data[68:], uint32(nameBase))
+	binary.LittleEndian.PutUint32(data[names:], 1)
+	copy(data[nameBase+1:], name)
+
+	path := t.TempDir() + "/test.com"
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	w, err := zw.Create(".symtab.amd64")
+	if err == nil {
+		_, err = w.Write(data)
+	}
+	if err == nil {
+		err = zw.Close()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	obj, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer obj.Close()
+	syms, err := obj.Symbols()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(syms) != 1 {
+		t.Fatalf("got %d symbols, want 1", len(syms))
+	}
+	if got := syms[0]; got.Name != name || got.Addr != 0x1234 || got.Size != 16 {
+		t.Fatalf("got %#v, want %s at %#x size %d", got, name, 0x1234, 16)
+	}
+	if got := obj.GOARCH(); got != "amd64" {
+		t.Fatalf("GOARCH = %q, want amd64", got)
+	}
+}

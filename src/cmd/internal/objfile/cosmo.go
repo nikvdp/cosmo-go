@@ -1,0 +1,135 @@
+// Copyright 2026 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package objfile
+
+import (
+	"archive/zip"
+	"debug/dwarf"
+	"encoding/binary"
+	"errors"
+	"io"
+	"os"
+)
+
+const (
+	cosmoSymbolsMagic      = 0x544d5953 // SYMT
+	cosmoSymbolsABI        = 1
+	cosmoSymbolsHeaderSize = 72
+)
+
+type cosmoFile struct {
+	data   []byte
+	goArch string
+}
+
+func openCosmo(r io.ReaderAt) (rawFile, error) {
+	s, ok := r.(interface{ Stat() (os.FileInfo, error) })
+	if !ok {
+		return nil, errors.New("not a file")
+	}
+	fi, err := s.Stat()
+	if err != nil {
+		return nil, err
+	}
+	zr, err := zip.NewReader(r, fi.Size())
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range zr.File {
+		var arch string
+		switch f.Name {
+		case ".symtab.amd64":
+			arch = "amd64"
+		case ".symtab.arm64":
+			arch = "arm64"
+		default:
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil, err
+		}
+		data, readErr := io.ReadAll(rc)
+		closeErr := rc.Close()
+		if readErr != nil {
+			return nil, readErr
+		}
+		if closeErr != nil {
+			return nil, closeErr
+		}
+		if err := validCosmoSymbols(data); err != nil {
+			return nil, err
+		}
+		return &cosmoFile{data: data, goArch: arch}, nil
+	}
+	return nil, errors.New("Cosmopolitan symbol table not found")
+}
+
+func validCosmoSymbols(data []byte) error {
+	if len(data) < cosmoSymbolsHeaderSize {
+		return errors.New("short Cosmopolitan symbol table")
+	}
+	if binary.LittleEndian.Uint32(data) != cosmoSymbolsMagic || binary.LittleEndian.Uint32(data[4:]) != cosmoSymbolsABI {
+		return errors.New("invalid Cosmopolitan symbol table")
+	}
+	count := binary.LittleEndian.Uint64(data[8:])
+	size := binary.LittleEndian.Uint64(data[16:])
+	names := uint64(binary.LittleEndian.Uint32(data[64:]))
+	nameBase := uint64(binary.LittleEndian.Uint32(data[68:]))
+	if size != uint64(len(data)) || count > (size-cosmoSymbolsHeaderSize)/8 || names < cosmoSymbolsHeaderSize+count*8 || names > size || count > (size-names)/4 || nameBase < names+count*4 || nameBase >= size {
+		return errors.New("corrupt Cosmopolitan symbol table")
+	}
+	return nil
+}
+
+func (f *cosmoFile) symbols() ([]Sym, error) {
+	count := binary.LittleEndian.Uint64(f.data[8:])
+	addrBase := binary.LittleEndian.Uint64(f.data[40:])
+	names := uint64(binary.LittleEndian.Uint32(f.data[64:]))
+	nameBase := uint64(binary.LittleEndian.Uint32(f.data[68:]))
+	syms := make([]Sym, 0, count)
+	for i := uint64(0); i < count; i++ {
+		off := cosmoSymbolsHeaderSize + i*8
+		x := binary.LittleEndian.Uint32(f.data[off:])
+		y := binary.LittleEndian.Uint32(f.data[off+4:])
+		nameOff := uint64(binary.LittleEndian.Uint32(f.data[names+i*4:]))
+		start := nameBase + nameOff
+		if start >= uint64(len(f.data)) || y < x {
+			return nil, errors.New("corrupt Cosmopolitan symbol table")
+		}
+		end := start
+		for end < uint64(len(f.data)) && f.data[end] != 0 {
+			end++
+		}
+		if end == uint64(len(f.data)) {
+			return nil, errors.New("corrupt Cosmopolitan symbol table")
+		}
+		syms = append(syms, Sym{
+			Name: string(f.data[start:end]),
+			Addr: addrBase + uint64(x),
+			Size: int64(y-x) + 1,
+			Code: '?',
+		})
+	}
+	return syms, nil
+}
+
+func (f *cosmoFile) pcln() (uint64, []byte, error) {
+	return 0, nil, errors.New("pcln table not available in Cosmopolitan symbol archive")
+}
+
+func (f *cosmoFile) text() (uint64, []byte, error) {
+	return 0, nil, errors.New("text not available in Cosmopolitan symbol archive")
+}
+
+func (f *cosmoFile) goarch() string { return f.goArch }
+
+func (f *cosmoFile) loadAddress() (uint64, error) {
+	return binary.LittleEndian.Uint64(f.data[40:]), nil
+}
+
+func (f *cosmoFile) dwarf() (*dwarf.Data, error) {
+	return nil, errors.New("DWARF not available in Cosmopolitan symbol archive")
+}
