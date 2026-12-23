@@ -122,9 +122,20 @@ verify_manifest() {
     VERIFIED=$((VERIFIED + 1))
   done < "$MANIFEST"
 }
+verify_required_classes() {
+  wanted=$1
+  for required in smoke runtime syscall cgocore cli web sqlite; do
+    if ! awk -F "$TAB" -v id="$required" -v arch="$wanted" 'NR > 1 && $1 == id && $2 == arch { found=1 } END { exit !found }' "$MANIFEST"; then
+      echo "VERIFY FAIL required class $required/$wanted: no eligible artifact" | tee -a "$REPORT" >&2
+      FAILURES=$((FAILURES + 1))
+    fi
+  done
+}
 
 if [ "$VERIFY_ONLY" -eq 1 ]; then
   verify_manifest all
+  verify_required_classes amd64
+  verify_required_classes arm64
   echo "verified=$VERIFIED failures=$FAILURES" >> "$REPORT"
   echo "report=$REPORT"
   [ "$FAILURES" -eq 0 ]
@@ -132,6 +143,7 @@ if [ "$VERIFY_ONLY" -eq 1 ]; then
 fi
 
 verify_manifest "$ARCH"
+verify_required_classes "$ARCH"
 if [ "$FAILURES" -ne 0 ]; then
   echo "pre-execution verification failed; no binaries were launched" >> "$REPORT"
   echo "report=$REPORT"
@@ -184,6 +196,8 @@ run_check() {
     case "$kind" in
       smoke) run_program "$binary" "$@" < "$ROOT/fixtures/smoke.stdin" ;;
       plain) run_program "$binary" "$@" ;;
+      cli) printf '%s\n' '[{"name":"gamma","n":3},{"name":"alpha","n":1},{"name":"beta","n":2}]' | run_program "$binary" -c '{sum: map(.n)|add, names: map(.name)|sort}' ;;
+      sqlite) run_program "$binary" "$RUN_DIR/sqlite.db" ;;
       *) echo "unknown check kind: $kind" >&2; exit 125 ;;
     esac
   ) >"$out" 2>"$err" || rc=$?
@@ -216,6 +230,15 @@ run_check() {
     syscall)
       check_markers "$out" "--- PASS: TestDirent" "--- PASS: TestDirentRepeat" "--- PASS: TestCosmoStructLayouts" "PASS" || ok=0
       ;;
+    cli)
+      [ "$(tr -d '\r' < "$out")" = '{"names":["alpha","beta","gamma"],"sum":6}' ] || ok=0
+      [ ! -s "$err" ] || ok=0
+      ;;
+    sqlite)
+      check_markers "$out" "SQLITE" "PASS" "cosmo/$ARCH" || ok=0
+      [ ! -s "$err" ] || ok=0
+      [ -s "$RUN_DIR/sqlite.db" ] || ok=0
+      ;;
   esac
 
   if [ "$ok" -eq 1 ]; then
@@ -227,16 +250,22 @@ run_check() {
 }
 
 SMOKE=$ROOT/bin/$ARCH/smoke.com
+CGO=$ROOT/bin/$ARCH/cgocore.com
+RUNTIME_TEST=$ROOT/bin/$ARCH/runtime.test
+SYSCALL_TEST=$ROOT/bin/$ARCH/syscall.test
+CLI=$ROOT/bin/$ARCH/cli.com
+WEB=$ROOT/bin/$ARCH/web.com
+SQLITE=$ROOT/bin/$ARCH/sqlite.com
+
 run_check smoke-default smoke "$SMOKE" alpha beta
 run_check smoke-rights smoke "$SMOKE" alpha beta --rights
 run_check smoke-selfexec smoke "$SMOKE" alpha beta --selfexec
-
-CGO=$ROOT/bin/$ARCH/cgocore.com
-if [ -x "$CGO" ]; then run_check cgocore plain "$CGO"; fi
-RUNTIME_TEST=$ROOT/bin/$ARCH/runtime.test
-if [ -x "$RUNTIME_TEST" ]; then run_check runtime plain "$RUNTIME_TEST" -test.run '^TestCosmoPlatform$' -test.v; fi
-SYSCALL_TEST=$ROOT/bin/$ARCH/syscall.test
-if [ -x "$SYSCALL_TEST" ]; then run_check syscall plain "$SYSCALL_TEST" -test.run '^(TestDirent|TestDirentRepeat|TestCosmoStructLayouts)$' -test.v; fi
+run_check cgocore plain "$CGO"
+run_check runtime plain "$RUNTIME_TEST" -test.run '^TestCosmoPlatform$' -test.v
+run_check syscall plain "$SYSCALL_TEST" -test.run '^(TestDirent|TestDirentRepeat|TestCosmoStructLayouts)$' -test.v
+run_check cli cli "$CLI"
+run_check web web "$WEB"
+run_check sqlite sqlite "$SQLITE"
 
 {
   echo "selected_arch=$ARCH"

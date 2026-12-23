@@ -32,6 +32,10 @@ For a relocated copy, run the script from anywhere; it resolves all paths from
 its own directory. `MACOS_TEST_RESULTS_DIR=/writable/path` changes only the
 results location.
 
+The final kit requires `smoke`, `runtime`, `syscall`, `cgocore`, `cli`, `web`,
+and `sqlite` entries for both amd64 and arm64. A missing class is a verification
+failure; the runner never reports a partial architecture as passing.
+
 ## Apple Silicon APE prerequisite
 
 The ARM64 artifact carries the official Cosmopolitan 5.1.0 Apple loader source.
