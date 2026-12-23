@@ -34,7 +34,6 @@ import (
 //go:cgo_import_static getresgid
 //go:cgo_import_static umask
 //go:cgo_import_static sync
-//go:cgo_import_static _Exit1
 
 func cosmoLinuxSyscall()
 func cosmoLinuxSyscallTrampoline()

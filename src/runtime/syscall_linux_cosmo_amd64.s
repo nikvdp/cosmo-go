@@ -67,7 +67,7 @@ TEXT runtime·cosmoLinuxSyscallTrampoline(SB),NOSPLIT|NOFRAME,$0
 	CMPQ	AX, $39
 	JE	getpid_call
 	CMPQ	AX, $60
-	JE	exit_thread_call
+	JE	unsupported	// Per-thread exit is unsafe without runtime teardown.
 	CMPQ	AX, $95
 	JE	umask_call
 	CMPQ	AX, $102
@@ -151,12 +151,6 @@ sync_call:
 	CALL	sync(SB)
 	XORL	AX, AX
 	JMP	store_result
-exit_thread_call:
-	TESTL	$1, __hostos(SB)	// _HOSTLINUX
-	JZ	unsupported
-	MOVL	8(BX), DI
-	CALL	_Exit1(SB)
-	MOVQ	$0, 0	// _Exit1 must not return.
 exit_group_call:
 	MOVL	8(BX), DI
 	CALL	_Exit(SB)

@@ -85,7 +85,7 @@ TEXT runtime·cosmoLinuxSyscallTrampoline(SB),NOSPLIT,$16
 	CMP	$81, R8
 	BEQ	sync_call
 	CMP	$93, R8
-	BEQ	exit_thread_call
+	BEQ	unsupported	// Per-thread exit is unsafe without runtime teardown.
 	CMP	$94, R8
 	BEQ	exit_group_call
 	CMP	$148, R8
@@ -169,13 +169,6 @@ sync_call:
 	BL	sync(SB)
 	MOVD	$0, R0
 	JMP	store_result
-exit_thread_call:
-	MOVW	__hostos(SB), R0
-	TBZ	$0, R0, unsupported	// _HOSTLINUX
-	MOVW	8(R19), R0
-	BL	_Exit1(SB)
-	MOVD	$0, R1
-	MOVD	R1, (R1)	// _Exit1 must not return.
 exit_group_call:
 	MOVW	8(R19), R0
 	BL	_Exit(SB)
