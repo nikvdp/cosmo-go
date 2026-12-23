@@ -1,0 +1,113 @@
+From 74ebf03ac6a2039c57299bfedcd7706ec9e430a1 Mon Sep 17 00:00:00 2001
+From: Nik V <github@nikvdp.com>
+Date: Wed, 23 Dec 2026 12:02:20 +0700
+Subject: [PATCH] unix: add cosmo memory mapping API
+
+---
+ unix/mmap_cosmo_test.go | 30 ++++++++++++++++++++++
+ unix/syscall_cosmo.go   | 56 +++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 86 insertions(+)
+ create mode 100644 unix/mmap_cosmo_test.go
+ create mode 100644 unix/syscall_cosmo.go
+
+diff --git a/unix/mmap_cosmo_test.go b/unix/mmap_cosmo_test.go
+new file mode 100644
+index 0000000..ccb9268
+--- /dev/null
++++ b/unix/mmap_cosmo_test.go
+@@ -0,0 +1,30 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build cosmo
++
++package unix_test
++
++import (
++	"testing"
++
++	"golang.org/x/sys/unix"
++)
++
++func TestMmap(t *testing.T) {
++	b, err := unix.Mmap(-1, 0, unix.Getpagesize(), unix.PROT_NONE, unix.MAP_ANON|unix.MAP_PRIVATE)
++	if err != nil {
++		t.Fatalf("Mmap: %v", err)
++	}
++	if err := unix.Mprotect(b, unix.PROT_READ|unix.PROT_WRITE); err != nil {
++		t.Fatalf("Mprotect: %v", err)
++	}
++	b[0] = 42
++	if b[0] != 42 {
++		t.Fatalf("mapped byte = %d, want 42", b[0])
++	}
++	if err := unix.Munmap(b); err != nil {
++		t.Fatalf("Munmap: %v", err)
++	}
++}
+diff --git a/unix/syscall_cosmo.go b/unix/syscall_cosmo.go
+new file mode 100644
+index 0000000..21bf14e
+--- /dev/null
++++ b/unix/syscall_cosmo.go
+@@ -0,0 +1,56 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build cosmo
++
++package unix
++
++import "syscall"
++
++type Signal = syscall.Signal
++type Errno = syscall.Errno
++type SysProcAttr = syscall.SysProcAttr
++
++const (
++	PROT_NONE  = syscall.PROT_NONE
++	PROT_READ  = syscall.PROT_READ
++	PROT_WRITE = syscall.PROT_WRITE
++	PROT_EXEC  = syscall.PROT_EXEC
++
++	MAP_SHARED    = syscall.MAP_SHARED
++	MAP_PRIVATE   = syscall.MAP_PRIVATE
++	MAP_FIXED     = syscall.MAP_FIXED
++	MAP_ANON      = syscall.MAP_ANON
++	MAP_ANONYMOUS = syscall.MAP_ANONYMOUS
++)
++
++const (
++	EPERM  = syscall.EPERM
++	ENOENT = syscall.ENOENT
++	EINTR  = syscall.EINTR
++	EIO    = syscall.EIO
++	EBADF  = syscall.EBADF
++	EAGAIN = syscall.EAGAIN
++	ENOMEM = syscall.ENOMEM
++	EACCES = syscall.EACCES
++	EFAULT = syscall.EFAULT
++	EINVAL = syscall.EINVAL
++	ENOSYS = syscall.ENOSYS
++)
++
++func Getpagesize() int {
++	return syscall.Getpagesize()
++}
++
++func Mmap(fd int, offset int64, length int, prot int, flags int) ([]byte, error) {
++	return syscall.Mmap(fd, offset, length, prot, flags)
++}
++
++func Munmap(b []byte) error {
++	return syscall.Munmap(b)
++}
++
++func Mprotect(b []byte, prot int) error {
++	return syscall.Mprotect(b, prot)
++}
+-- 
+2.53.0
+
