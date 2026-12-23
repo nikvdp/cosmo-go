@@ -97,6 +97,25 @@ sha256_file() {
 FAILURES=0
 VERIFIED=0
 TAB=$(printf '\t')
+manifest_fail() {
+  echo "VERIFY FAIL manifest: $1" | tee -a "$REPORT" >&2
+  FAILURES=$((FAILURES + 1))
+}
+
+verify_manifest_shape() {
+  awk -F "$TAB" '
+    NR == 1 { if (NF != 8) bad=1; next }
+    NF != 8 { bad=1 }
+    $1 !~ /^(smoke|runtime|syscall|cgocore|cli|web|sqlite)$/ { bad=1 }
+    $2 !~ /^(amd64|arm64)$/ { bad=1 }
+    $3 !~ /^bin\/(amd64|arm64)\/[A-Za-z0-9._-]+$/ { bad=1 }
+    $4 !~ /^[0-9a-f]{64}$/ { bad=1 }
+    $5 !~ /^[1-9][0-9]*$/ { bad=1 }
+    $3 in path { bad=1 } { path[$3]=1 }
+    ($1 SUBSEP $2) in class { bad=1 } { class[$1 SUBSEP $2]=1 }
+    END { exit bad }
+  ' "$MANIFEST" || manifest_fail "invalid fields or duplicate class/path"
+}
 verify_manifest() {
   wanted=$1
   while IFS="$TAB" read -r id arch rel expected bytes source provenance executed_on; do
@@ -105,6 +124,12 @@ verify_manifest() {
     file=$ROOT/$rel
     if [ ! -f "$file" ]; then
       echo "VERIFY FAIL $id/$arch: missing $rel" | tee -a "$REPORT" >&2
+      FAILURES=$((FAILURES + 1))
+      continue
+    fi
+    actual_bytes=$(wc -c < "$file" | tr -d ' ')
+    if [ "$actual_bytes" != "$bytes" ]; then
+      echo "VERIFY FAIL $id/$arch: expected $bytes bytes got $actual_bytes" | tee -a "$REPORT" >&2
       FAILURES=$((FAILURES + 1))
       continue
     fi
@@ -132,6 +157,7 @@ verify_required_classes() {
   done
 }
 
+verify_manifest_shape
 if [ "$VERIFY_ONLY" -eq 1 ]; then
   verify_manifest all
   verify_required_classes amd64
