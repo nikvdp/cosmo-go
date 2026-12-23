@@ -119,23 +119,55 @@ func recvmsgRaw(fd int, p, oob []byte, flags int, rsa *RawSockaddrAny) (n, oobn,
 		iov.SetLen(len(p))
 	}
 	var dummy byte
+	if len(oob) > 0 && socketHostOS&hostWindows != 0 {
+		return 0, 0, 0, EOPNOTSUPP
+	}
+	var hostOOB []byte
 	if len(oob) > 0 {
 		if len(p) == 0 {
 			iov.Base = &dummy
 			iov.SetLen(1)
 		}
-		msg.Control = &oob[0]
-		msg.SetControllen(len(oob))
+		hostOOB = oob
+		if socketHostIsBSD() {
+			hostOOB = make([]byte, len(oob))
+		}
+		msg.Control = &hostOOB[0]
+		msg.SetControllen(len(hostOOB))
 	}
 	msg.Iov, msg.Iovlen = &iov, 1
-	n, err = recvmsgHost(fd, &msg, msgFlagsToHost(flags))
-	if err == nil {
-		oobn, recvflags = int(msg.Controllen), msgFlagsFromHost(int(msg.Flags))
+	cloexec := flags&MSG_CMSG_CLOEXEC != 0
+	hostFlags := msgFlagsToHost(flags)
+	if socketHostIsBSD() {
+		hostFlags = msgFlagsToHost(flags &^ MSG_CMSG_CLOEXEC)
+	}
+	n, err = recvmsgHost(fd, &msg, hostFlags)
+	if err != nil {
+		return
+	}
+	recvflags = msgFlagsFromHost(int(msg.Flags))
+	if len(oob) > 0 {
+		if msg.Controllen > uint64(len(hostOOB)) {
+			msg.Controllen = uint64(len(hostOOB))
+			recvflags |= MSG_CTRUNC
+		}
+		if socketHostIsBSD() {
+			oobn, hostExtra, convErr := cmsgFromHost(oob, hostOOB[:msg.Controllen], cloexec)
+			recvflags |= hostExtra
+			if convErr != nil {
+				err = convErr
+			}
+		} else {
+			oobn = int(msg.Controllen)
+		}
 	}
 	return
 }
 
 func sendmsgN(fd int, p, oob []byte, ptr unsafe.Pointer, salen _Socklen, flags int) (n int, err error) {
+	if len(oob) > 0 && socketHostOS&hostWindows != 0 {
+		return 0, EOPNOTSUPP
+	}
 	var msg Msghdr
 	msg.Name, msg.Namelen = (*byte)(ptr), uint32(salen)
 	var iov Iovec
@@ -149,8 +181,12 @@ func sendmsgN(fd int, p, oob []byte, ptr unsafe.Pointer, salen _Socklen, flags i
 			iov.Base = &dummy
 			iov.SetLen(1)
 		}
-		msg.Control = &oob[0]
-		msg.SetControllen(len(oob))
+		hostOOB, convErr := cmsgToHost(oob)
+		if convErr != nil {
+			return 0, convErr
+		}
+		msg.Control = &hostOOB[0]
+		msg.SetControllen(len(hostOOB))
 	}
 	msg.Iov, msg.Iovlen = &iov, 1
 	n, err = sendmsgHost(fd, &msg, msgFlagsToHost(flags))
