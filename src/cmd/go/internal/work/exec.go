@@ -3288,7 +3288,13 @@ func (b *Builder) gccSupportsFlag(compiler []string, flag string) bool {
 		cmdArgs = append(cmdArgs, "-c")
 	}
 
-	cmdArgs = append(cmdArgs, "-x", "c", "-", "-o", tmp)
+	if cfg.Goos == "cosmo" {
+		// Cosmopolitan's compiler driver does not support source from stdin.
+		// Probe flags with the existing trivial C source instead.
+		cmdArgs = append(cmdArgs, "-x", "c", filepath.Join(cfg.GOROOT, "src", "runtime", "cgo", "gcc_empty.c"), "-o", tmp)
+	} else {
+		cmdArgs = append(cmdArgs, "-x", "c", "-", "-o", tmp)
+	}
 
 	if cfg.BuildN {
 		sh.ShowCmd(b.WorkDir, "%s || true", joinUnambiguously(cmdArgs))
