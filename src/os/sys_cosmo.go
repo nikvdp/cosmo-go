@@ -4,17 +4,17 @@
 
 package os
 
-import _ "unsafe" // for linkname
+import "internal/syscall/unix"
 
-func hostname() (name string, err error) {
-	name, err = gethostname()
-	if err != nil {
+func hostname() (string, error) {
+	var buf [256]byte
+	if err := unix.GetHostname(buf[:]); err != nil {
 		return "", NewSyscallError("gethostname", err)
 	}
-	return name, nil
+	for i, b := range buf {
+		if b == 0 {
+			return string(buf[:i]), nil
+		}
+	}
+	return string(buf[:]), nil
 }
-
-// Implemented in package syscall.
-//
-//go:linkname gethostname syscall.gethostname
-func gethostname() (name string, err error)

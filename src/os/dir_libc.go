@@ -8,6 +8,7 @@ package os
 
 import (
 	"errors"
+	"internal/syscall/unix"
 	"io"
 	"runtime"
 	"syscall"
@@ -23,7 +24,7 @@ func (d *dirInfo) close() {
 	if d.dir == 0 {
 		return
 	}
-	closedir(d.dir)
+	unix.Closedir(d.dir)
 	d.dir = 0
 }
 
@@ -56,7 +57,7 @@ func (f *File) readdir(n int, mode readdirMode) (names []string, dirents []DirEn
 	var dirent syscall.Dirent
 	var entptr *syscall.Dirent
 	for len(names)+len(dirents)+len(infos) < size || n == -1 {
-		if errno := readdir_r(d.dir, &dirent, &entptr); errno != 0 {
+		if errno := unix.ReaddirR(d.dir, &dirent, &entptr); errno != 0 {
 			if errno == syscall.EINTR {
 				continue
 			}
@@ -154,11 +155,3 @@ func dtToType(typ uint8) FileMode {
 	}
 	return ^FileMode(0)
 }
-
-// Implemented in package syscall.
-
-//go:linkname closedir syscall.closedir
-func closedir(dir uintptr) (err error)
-
-//go:linkname readdir_r syscall.readdir_r
-func readdir_r(dir uintptr, entry *syscall.Dirent, result **syscall.Dirent) (res syscall.Errno)

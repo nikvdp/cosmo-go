@@ -2,14 +2,11 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build cosmo || darwin
+//go:build darwin
 
 package poll
 
-import (
-	"syscall"
-	_ "unsafe" // for go:linkname
-)
+import "syscall"
 
 // OpenDir returns a pointer to a DIR structure suitable for
 // ReadDir. In case of an error, the name of the failed
@@ -35,7 +32,7 @@ func (fd *FD) OpenDir() (uintptr, string, error) {
 	return dir, "", nil
 }
 
-// Implemented in package syscall.
+// Implemented in syscall/syscall_darwin.go.
 //
 //go:linkname fdopendir syscall.fdopendir
 func fdopendir(fd int) (dir uintptr, err error)
