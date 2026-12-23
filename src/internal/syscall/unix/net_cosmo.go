@@ -29,14 +29,14 @@ const (
 )
 
 type Addrinfo struct {
-	Flags int32
-	Family int32
-	Socktype int32
-	Protocol int32
-	Addrlen uint32
+	Flags     int32
+	Family    int32
+	Socktype  int32
+	Protocol  int32
+	Addrlen   uint32
+	Addr      *syscall.RawSockaddr
 	Canonname *byte
-	Addr *syscall.RawSockaddr
-	Next *Addrinfo
+	Next      *Addrinfo
 }
 
 //go:cgo_import_static getaddrinfo
