@@ -386,12 +386,8 @@ func tempDir() string {
 	if dir := Getenv("TMPDIR"); dir != "" {
 		return dir
 	}
-	if runtime.GOOS == "cosmo" && unix.HostIsWindows() {
-		for _, name := range [...]string{"TMP", "TEMP", "USERPROFILE", "WINDIR"} {
-			if dir := Getenv(name); dir != "" {
-				return dir
-			}
-		}
+	if dir := cosmoTempDir(); dir != "" {
+		return dir
 	}
 	if runtime.GOOS == "android" {
 		return "/data/local/tmp"
