@@ -1,0 +1,39 @@
+diff --git a/terminal_check_cosmo_test.go b/terminal_check_cosmo_test.go
+new file mode 100644
+index 0000000..aba2d34
+--- /dev/null
++++ b/terminal_check_cosmo_test.go
+@@ -0,0 +1,23 @@
++//go:build cosmo
++
++package logrus
++
++import (
++	"os"
++	"testing"
++)
++
++func TestCosmoTerminal(t *testing.T) {
++	if isTerminal(int(os.Stdin.Fd())) {
++		return
++	}
++	r, w, err := os.Pipe()
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer r.Close()
++	defer w.Close()
++	if isTerminal(int(r.Fd())) {
++		t.Fatal("pipe reported as terminal")
++	}
++}
+diff --git a/terminal_check_unix.go b/terminal_check_unix.go
+index b161506..5e463b5 100644
+--- a/terminal_check_unix.go
++++ b/terminal_check_unix.go
+@@ -1,4 +1,4 @@
+-//go:build (linux || aix || zos) && !tinygo
++//go:build (linux || aix || cosmo || zos) && !tinygo
+ 
+ package logrus
+ 

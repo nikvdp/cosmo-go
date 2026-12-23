@@ -1,0 +1,77 @@
+diff --git a/term.go b/term.go
+index ea5db93..fb6c310 100644
+--- a/term.go
++++ b/term.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-// +build aix darwin dragonfly freebsd linux,!appengine netbsd openbsd os400 solaris
++// +build aix cosmo darwin dragonfly freebsd linux,!appengine netbsd openbsd os400 solaris
+ 
+ // Package terminal provides support functions for dealing with terminals, as
+ // commonly found on UNIX systems.
+diff --git a/term_nosyscall6.go b/term_nosyscall6.go
+index df92339..076775d 100644
+--- a/term_nosyscall6.go
++++ b/term_nosyscall6.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-// +build aix os400 solaris
++// +build aix cosmo os400 solaris
+ 
+ package readline
+ 
+diff --git a/terminal_cosmo_test.go b/terminal_cosmo_test.go
+new file mode 100644
+index 0000000..9640a43
+--- /dev/null
++++ b/terminal_cosmo_test.go
+@@ -0,0 +1,35 @@
++//go:build cosmo
++
++package readline
++
++import (
++	"os"
++	"testing"
++)
++
++func TestCosmoTerminal(t *testing.T) {
++	if IsTerminal(GetStdin()) {
++		_, _, err := GetSize(GetStdin())
++		if err != nil {
++			t.Fatal(err)
++		}
++		state, err := MakeRaw(GetStdin())
++		if err != nil {
++			t.Fatal(err)
++		}
++		if err := restoreTerm(GetStdin(), state); err != nil {
++			t.Fatal(err)
++		}
++		return
++	}
++
++	r, w, err := os.Pipe()
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer r.Close()
++	defer w.Close()
++	if IsTerminal(int(r.Fd())) {
++		t.Fatal("pipe reported as terminal")
++	}
++}
+diff --git a/utils_unix.go b/utils_unix.go
+index fc49492..94c35f5 100644
+--- a/utils_unix.go
++++ b/utils_unix.go
+@@ -1,4 +1,4 @@
+-// +build aix darwin dragonfly freebsd linux,!appengine netbsd openbsd os400 solaris
++// +build aix cosmo darwin dragonfly freebsd linux,!appengine netbsd openbsd os400 solaris
+ 
+ package readline
+ 
