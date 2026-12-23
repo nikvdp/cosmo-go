@@ -12,9 +12,12 @@ case "$output" in
   *) echo "OUTPUT must be an absolute go.work path under ~/.cache/cosmo-go/production/ecosystem/workspaces/" >&2; exit 2 ;;
 esac
 
+go_version=$(awk '$1 == "go" { print $2; exit }' "$app/go.mod")
+[ -n "$go_version" ] || { echo "APP_DIR/go.mod has no go directive: $app" >&2; exit 2; }
+
 mkdir -p "$(dirname "$output")"
 {
-  echo 'go 1.26.0'
+  printf 'go %s\n' "$go_version"
   echo
   printf 'use %s\n' "$app"
   for replacement do
