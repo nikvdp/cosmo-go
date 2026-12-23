@@ -85,6 +85,14 @@ TEXT ·libc_nanosleep_trampoline(SB),NOSPLIT,$0-0
 	JMP	nanosleep(SB)
 TEXT ·libc_pread_trampoline(SB),NOSPLIT,$0-0
 	JMP	pread(SB)
+TEXT ·libc_madvise_trampoline(SB),NOSPLIT,$0-0
+	JMP	madvise(SB)
+TEXT ·libc_mlock_trampoline(SB),NOSPLIT,$0-0
+	JMP	mlock(SB)
+TEXT ·libc_msync_trampoline(SB),NOSPLIT,$0-0
+	JMP	msync(SB)
+TEXT ·libc_munlock_trampoline(SB),NOSPLIT,$0-0
+	JMP	munlock(SB)
 TEXT ·libc_pwrite_trampoline(SB),NOSPLIT,$0-0
 	JMP	pwrite(SB)
 TEXT ·libc_mprotect_trampoline(SB),NOSPLIT,$0-0

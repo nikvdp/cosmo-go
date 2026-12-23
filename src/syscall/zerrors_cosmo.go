@@ -62,6 +62,7 @@ const (
 
 	MADV_NORMAL = 0
 	MADV_RANDOM = 1
+	MS_SYNC     = 4
 
 	RLIMIT_CPU    = 0
 	RLIMIT_FSIZE  = 1
