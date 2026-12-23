@@ -159,6 +159,18 @@ upgrade that separately installed loader using the Cosmopolitan SDK's
 documented procedure, then run the program again. The runtime check is
 intentional; the Go toolchain does not replace or modify user loader caches.
 
+On Windows hosts, Cosmopolitan programs use libcosmo's posix_spawn process
+path so Go's standard input, output, and error pipes close when the child
+executes. SysProcAttr features that libcosmo posix_spawn cannot represent,
+including Chroot, Credential, Ptrace, Setctty, Noctty, and Foreground, return
+ENOTSUP rather than being ignored. Cosmopolitan's _Exit encodes exit codes as
+POSIX wait statuses on Windows; this lets a Cosmopolitan parent report the
+same child ExitCode on every host, but a native Windows observer sees that
+encoded status (for example, exit code 23 is reported as 23<<8). Conversely,
+libcosmo 5.1 cannot unambiguously distinguish every ordinary exit code from a
+non-Cosmopolitan Windows child from an NT exception mapped to a Unix signal.
+That case is not supported by this port.
+
 The CXX_FOR_TARGET, CXX_FOR_${GOOS}_${GOARCH}, and CXX
 environment variables work in a similar way for C++ code.
 
