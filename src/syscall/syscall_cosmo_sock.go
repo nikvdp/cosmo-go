@@ -265,3 +265,32 @@ func setsockopt(fd, level, opt int, val unsafe.Pointer, n uintptr) error {
 func Ioctl(fd int, req int, arg uintptr) error {
 	return ioctlHost(fd, ioctlToHost(uintptr(req)), unsafe.Pointer(arg))
 }
+
+func IoctlGetTermios(fd int, req int) (*Termios, error) {
+	if req != TCGETS {
+		return nil, EINVAL
+	}
+	var value Termios
+	if err := tcgetattr(fd, &value); err != nil {
+		return nil, err
+	}
+	return &value, nil
+}
+
+func IoctlSetTermios(fd int, req int, value *Termios) error {
+	if req != TCSETSF || value == nil {
+		return EINVAL
+	}
+	return tcsetattr(fd, 2, value)
+}
+
+func IoctlGetWinsize(fd int, req int) (*Winsize, error) {
+	if req != TIOCGWINSZ {
+		return nil, EINVAL
+	}
+	var value Winsize
+	if err := ioctlHost(fd, uintptr(hostTIOCGWinsz), unsafe.Pointer(&value)); err != nil {
+		return nil, err
+	}
+	return &value, nil
+}
