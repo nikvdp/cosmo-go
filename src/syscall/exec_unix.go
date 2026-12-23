@@ -196,6 +196,15 @@ func forkExec(argv0 string, argv []string, attr *ProcAttr) (pid int, err error) 
 		return 0, errorspkg.New("Setctty set but Ctty not valid in child")
 	}
 
+	if runtime.GOOS == "cosmo" {
+		if pid, err1, ok := forkExecCosmoWindows(argv0p, argvp, envvp, chroot, dir, attr, sys); ok {
+			if err1 != 0 {
+				return 0, err1
+			}
+			return pid, nil
+		}
+	}
+
 	acquireForkLock()
 
 	// Allocate child status pipe close on exec.
