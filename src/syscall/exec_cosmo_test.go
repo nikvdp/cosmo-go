@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 )
 
@@ -57,5 +58,10 @@ func TestCosmoForkExec(t *testing.T) {
 	}
 	if got := stderr.String(); got != "child-stderr-ok\n" {
 		t.Errorf("child stderr = %q", got)
+	}
+
+	missing := filepath.Join(t.TempDir(), "missing")
+	if err := exec.Command(missing).Run(); err == nil {
+		t.Errorf("starting nonexistent executable %q succeeded", missing)
 	}
 }
