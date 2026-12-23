@@ -73,14 +73,15 @@ func TestCosmoTLS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to assemble cosmo TLS access: %v\n%s", err, out)
 	}
-	for _, want := range []string{"R_CALL __get_tls_rcx", "R_CALL __get_tls_r12"} {
+	for _, want := range []string{"R_CALL __get_tls_rcx", "R_CALL __get_tls_r12", "R_CALL __get_tls_r14"} {
 		if !bytes.Contains(out, []byte(want)) {
 			t.Errorf("cosmo TLS access is missing %s:\n%s", want, out)
 		}
 	}
-	// R12 needs a SIB byte, so it is encoded separately from CX.
-	if n := bytes.Count(out, []byte("R_TLS_LE")); n != 2 {
-		t.Errorf("cosmo TLS access has %d R_TLS_LE relocations, want 2:\n%s", n, out)
+	// The two explicit TLS accesses and the generated g reload after the
+	// ABI0 getter calls each need a relocation.
+	if n := bytes.Count(out, []byte("R_TLS_LE")); n != 3 {
+		t.Errorf("cosmo TLS access has %d R_TLS_LE relocations, want 3:\n%s", n, out)
 	}
 }
 
