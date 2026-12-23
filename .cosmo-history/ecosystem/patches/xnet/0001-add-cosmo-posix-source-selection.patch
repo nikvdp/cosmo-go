@@ -1,0 +1,67 @@
+From 6c079299322fd5f15f4a21187cb64b0440cecb75 Mon Sep 17 00:00:00 2001
+From: Nik V <github@nikvdp.com>
+Date: Wed, 23 Dec 2026 12:08:07 +0700
+Subject: [PATCH] net: enable portable commands and ICMP on cosmo
+
+---
+ http2/h2i/h2i.go     | 2 +-
+ icmp/helper_posix.go | 2 +-
+ icmp/listen_posix.go | 2 +-
+ icmp/listen_stub.go  | 2 +-
+ 4 files changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/http2/h2i/h2i.go b/http2/h2i/h2i.go
+index ee7020dd..fc033ff1 100644
+--- a/http2/h2i/h2i.go
++++ b/http2/h2i/h2i.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || dragonfly || freebsd || linux || netbsd || openbsd || solaris || windows
++//go:build aix || cosmo || darwin || dragonfly || freebsd || linux || netbsd || openbsd || solaris || windows
+ 
+ /*
+ The h2i command is an interactive HTTP/2 console.
+diff --git a/icmp/helper_posix.go b/icmp/helper_posix.go
+index f625483f..0374c2cc 100644
+--- a/icmp/helper_posix.go
++++ b/icmp/helper_posix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || dragonfly || freebsd || linux || netbsd || openbsd || solaris || windows
++//go:build aix || cosmo || darwin || dragonfly || freebsd || linux || netbsd || openbsd || solaris || windows
+ 
+ package icmp
+ 
+diff --git a/icmp/listen_posix.go b/icmp/listen_posix.go
+index b7cb15b7..20830978 100644
+--- a/icmp/listen_posix.go
++++ b/icmp/listen_posix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || dragonfly || freebsd || linux || netbsd || openbsd || solaris || windows
++//go:build aix || cosmo || darwin || dragonfly || freebsd || linux || netbsd || openbsd || solaris || windows
+ 
+ package icmp
+ 
+diff --git a/icmp/listen_stub.go b/icmp/listen_stub.go
+index 7b76be1c..a80a9b59 100644
+--- a/icmp/listen_stub.go
++++ b/icmp/listen_stub.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build !aix && !darwin && !dragonfly && !freebsd && !linux && !netbsd && !openbsd && !solaris && !windows
++//go:build !aix && !cosmo && !darwin && !dragonfly && !freebsd && !linux && !netbsd && !openbsd && !solaris && !windows
+ 
+ package icmp
+ 
+-- 
+2.53.0
+

@@ -1,0 +1,6 @@
+module golang.org/x/net
+version v0.64.0
+base 65c284c7f939c05cc59a39ffb1ce2d420c74c273
+final 6c079299322fd5f15f4a21187cb64b0440cecb75
+
+2254d8da037092c7f4a6403d2c7b432a494f65af20193d2fb26ce51934bcbd34  0001-add-cosmo-posix-source-selection.patch
