@@ -50,10 +50,13 @@ TEXT runtime·cosmoLinuxSyscall(SB),NOSPLIT,$400-0
 	MOVD	40(RSP), R0
 	MOVD	R0, 368(RSP)
 
+	// ABI0 arm64 reserves 0(RSP) for the saved link register. Outgoing
+	// arguments begin at 8(RSP); placing fn at 0(RSP) makes asmcgocall load the
+	// argument block as a code pointer after its own frame setup.
 	MOVD	$runtime·cosmoLinuxSyscallTrampoline(SB), R0
-	MOVD	R0, 0(RSP)
-	ADD	$304, RSP, R0
 	MOVD	R0, 8(RSP)
+	ADD	$304, RSP, R0
+	MOVD	R0, 16(RSP)
 	BL	runtime·asmcgocall(SB)
 
 	// Restore general and condition state, retaining only R0/R1 results.
