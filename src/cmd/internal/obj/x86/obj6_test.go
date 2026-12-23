@@ -73,7 +73,7 @@ func TestCosmoTLS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to assemble cosmo TLS access: %v\n%s", err, out)
 	}
-	for _, want := range []string{"R_CALL:__get_tls_rcx", "R_CALL:__get_tls_r12"} {
+	for _, want := range []string{"R_CALL __get_tls_rcx", "R_CALL __get_tls_r12"} {
 		if !bytes.Contains(out, []byte(want)) {
 			t.Errorf("cosmo TLS access is missing %s:\n%s", want, out)
 		}
