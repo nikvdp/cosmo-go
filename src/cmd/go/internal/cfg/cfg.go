@@ -30,8 +30,13 @@ import (
 
 // Global build parameters (used during package load)
 var (
-	Goos   = envOr("GOOS", build.Default.GOOS)
-	Goarch = envOr("GOARCH", build.Default.GOARCH)
+	Goos = envOr("GOOS", build.Default.GOOS)
+
+	// CosmoFat reports whether executables default to containing both of
+	// Cosmopolitan's architectures: GOOS is cosmo and the user has not
+	// chosen a GOARCH. Goarch is still a single real architecture, used by
+	// commands that do not write executables.
+	Goarch, CosmoFat = initGoarch()
 
 	ExeSuffix = exeSuffix()
 
@@ -40,6 +45,52 @@ var (
 	// It is equal to modload.Enabled, but not all packages can import modload.
 	ModulesEnabled bool
 )
+
+// CosmoEnv is an internal environment variable that the go command sets only
+// when it runs itself to build a two-architecture cosmo executable.
+// It is either "amd64", for the command that writes the executable, or the
+// directory in which to leave the arm64 ELF files. See work.PrepareCosmoFat.
+const CosmoEnv = "GOCOSMOFAT_INTERNAL"
+
+var cosmoInternal = os.Getenv(CosmoEnv)
+
+// CosmoArm64Dir is the directory in which to leave arm64 ELF files.
+// If it is set, this go command must not write any other output.
+var CosmoArm64Dir = initCosmoArm64Dir()
+
+func initCosmoArm64Dir() string {
+	if cosmoInternal == "amd64" {
+		return ""
+	}
+	return cosmoInternal
+}
+
+func initGoarch() (goarch string, fat bool) {
+	goarch = envOr("GOARCH", build.Default.GOARCH)
+	if Goos != "cosmo" {
+		return goarch, false
+	}
+	if cosmoInternal != "" {
+		return goarch, cosmoInternal == "amd64"
+	}
+	if os.Getenv("GOARCH") != "" || envCache.userGoarch {
+		return goarch, false
+	}
+	if goarch != "amd64" && goarch != "arm64" {
+		// The host's architecture is not one that cosmo supports.
+		goarch = "amd64"
+	}
+	return goarch, true
+}
+
+// ClearCosmoEnv removes the settings that the go command made in order to
+// run itself, so that they do not affect programs that it runs in turn.
+func ClearCosmoEnv() {
+	if cosmoInternal != "" {
+		os.Unsetenv(CosmoEnv)
+		os.Unsetenv("GOARCH")
+	}
+}
 
 func exeSuffix() string {
 	if Goos == "windows" {
@@ -208,6 +259,7 @@ func init() {
 func ForceHost() {
 	Goos = runtime.GOOS
 	Goarch = runtime.GOARCH
+	CosmoFat = false
 	ExeSuffix = exeSuffix()
 	GO386 = buildcfg.DefaultGO386
 	GOAMD64 = buildcfg.DefaultGOAMD64
@@ -332,6 +384,8 @@ var envCache struct {
 	once   sync.Once
 	m      map[string]string
 	goroot map[string]string
+
+	userGoarch bool // GOARCH is set in the user's file, not just in GOROOT/go.env
 }
 
 // EnvFile returns the name of the Go environment configuration file,
@@ -359,6 +413,7 @@ func initEnvCache() {
 	if file, _, _ := EnvFile(); file != "" {
 		readEnvFile(file, "user")
 	}
+	envCache.userGoarch = envCache.m["GOARCH"] != ""
 	goroot := findGOROOT(envCache.m["GOROOT"])
 	if goroot != "" {
 		readEnvFile(filepath.Join(goroot, "go.env"), "GOROOT")

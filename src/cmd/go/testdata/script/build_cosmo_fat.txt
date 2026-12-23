@@ -1,0 +1,123 @@
+# With GOOS=cosmo, executables contain both amd64 and arm64 code
+# unless the user chooses a GOARCH. These tests use -n because linking
+# for cosmo requires the Cosmopolitan SDK.
+
+[short] skip
+
+env GOOS=cosmo
+env GOARCH=
+env GOENV=$WORK/goenv
+
+# By default, link an arm64 ELF file and add it to the amd64 executable.
+go build -n -o prog$GOEXE ./cmd/a
+stderr -count=1 'link.* -apeelf '
+stderr -count=1 'link.* -apeadd='
+stderr 'mv .* prog'
+! exists prog$GOEXE
+
+# go env still reports a real architecture, and no change from the default.
+go env GOARCH
+stdout '^(amd64|arm64)$'
+go env -changed
+! stdout GOARCH
+
+# The arm64 build must not repeat -C: there is no cmd/cmd.
+go build -C cmd -n -o prog$GOEXE ./a
+stderr -count=1 'link.* -apeelf '
+stderr -count=1 'link.* -apeadd='
+
+# Each main package gets its own arm64 half.
+go build -n -o out/ ./cmd/a ./cmd/b
+stderr -count=2 'link.* -apeelf '
+stderr -count=2 'link.* -apeadd='
+
+# go install and saved test executables work the same way.
+go install -n ./cmd/a
+stderr -count=1 'link.* -apeadd='
+stderr 'mv .*[/\\]bin[/\\]cosmo[/\\]a'
+go test -c -n ./cmd/a
+stderr -count=1 'link.* -apeelf '
+stderr -count=1 'link.* -apeadd='
+
+# Packages that are not executables are built once.
+go build -n ./lib
+! stderr ' -apeelf '
+! stderr ' -apeadd='
+
+# An explicit GOARCH builds for only that architecture,
+# whether or not it is the host's.
+env GOARCH=amd64
+go build -n -o prog$GOEXE ./cmd/a
+stderr -count=1 'link(\.exe)? -o '
+! stderr ' -apeelf '
+! stderr ' -apeadd='
+go env -changed GOARCH
+stdout amd64
+env GOARCH=arm64
+go build -n -o prog$GOEXE ./cmd/a
+stderr -count=1 'link(\.exe)? -o '
+! stderr ' -apeelf '
+! stderr ' -apeadd='
+env GOARCH=
+
+# So does go env -w, until it is undone.
+go env -w GOARCH=amd64
+go build -n -o prog$GOEXE ./cmd/a
+! stderr ' -apeelf '
+! stderr ' -apeadd='
+go env -w GOARCH=arm64
+go build -n -o prog$GOEXE ./cmd/a
+! stderr ' -apeelf '
+! stderr ' -apeadd='
+go env -u GOARCH
+go build -n -o prog$GOEXE ./cmd/a
+stderr -count=1 'link.* -apeadd='
+
+# If the arm64 half does not compile, fail without writing or changing
+# the output, rather than falling back to one architecture.
+cp old prog$GOEXE
+! go build -o prog$GOEXE ./cmd/badarm64
+stderr 'undefined: missing'
+stderr 'building for cosmo/arm64 failed'
+cmp old prog$GOEXE
+
+# Other systems are not affected.
+env GOOS=linux
+go build -n -o prog$GOEXE ./cmd/a
+! stderr ' -apeelf '
+! stderr ' -apeadd='
+
+-- go.mod --
+module m
+
+go 1.26
+-- old --
+old
+-- lib/lib.go --
+package lib
+-- cmd/a/a.go --
+package main
+
+func main() {}
+-- cmd/a/a_test.go --
+package main
+
+import "testing"
+
+func Test(t *testing.T) {}
+-- cmd/b/b.go --
+package main
+
+func main() {}
+-- cmd/badarm64/main.go --
+package main
+
+func main() { f() }
+-- cmd/badarm64/f_amd64.go --
+package main
+
+func f() {}
+-- cmd/badarm64/f_arm64.go --
+package main
+
+func f() { missing() }

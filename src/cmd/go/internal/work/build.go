@@ -59,6 +59,10 @@ in the last two paragraphs. If the named output is an existing directory or
 ends with a slash or backslash, then any resulting executables
 will be written to that directory.
 
+When GOOS=cosmo and GOARCH is not set, build writes executables that contain
+both amd64 and arm64 code. Setting GOARCH, even to the architecture of the
+current system, builds for only that architecture.
+
 The build flags are shared by the build, clean, get, install, list, run,
 and test commands:
 
@@ -537,6 +541,7 @@ func runBuild(ctx context.Context, cmd *base.Command, args []string) {
 			if len(a.Deps) == 0 {
 				base.Fatalf("go: no main packages to build")
 			}
+			b.prepareCosmoFat(pkgs)
 			b.Do(ctx, a)
 			return
 		}
@@ -550,6 +555,7 @@ func runBuild(ctx context.Context, cmd *base.Command, args []string) {
 		p.Stale = true // must build - not up to date
 		p.StaleReason = "build -o flag in use"
 		a := b.AutoAction(moduleLoader, ModeInstall, depMode, p)
+		b.prepareCosmoFat(pkgs)
 		b.Do(ctx, a)
 		return
 	}
@@ -561,6 +567,7 @@ func runBuild(ctx context.Context, cmd *base.Command, args []string) {
 	if cfg.BuildBuildmode == "shared" {
 		a = b.buildmodeShared(moduleLoader, ModeBuild, depMode, args, pkgs, a)
 	}
+	b.prepareCosmoFat(pkgs)
 	b.Do(ctx, a)
 }
 
@@ -575,7 +582,8 @@ variable, which defaults to $GOPATH/bin or $HOME/go/bin if the GOPATH
 environment variable is not set. Executables in $GOROOT
 are installed in $GOROOT/bin or $GOTOOLDIR instead of $GOBIN.
 Cross compiled binaries are installed in $GOOS_$GOARCH subdirectories
-of the above.
+of the above, or in the cosmo subdirectory if they contain code for both
+cosmo architectures.
 
 If the arguments have version suffixes (like @latest or @v1.0.0), "go install"
 builds packages in module-aware mode, ignoring the go.mod file in the current
@@ -795,6 +803,7 @@ func InstallPackages(ld *modload.Loader, ctx context.Context, patterns []string,
 			base.Fatal(err)
 		}
 	}()
+	b.prepareCosmoFat(pkgs)
 
 	depMode := ModeBuild
 	a := &Action{Mode: "go install"}
@@ -830,6 +839,9 @@ func InstallPackages(ld *modload.Loader, ctx context.Context, patterns []string,
 
 	b.Do(ctx, a)
 	base.ExitIfErrors()
+	if cfg.CosmoArm64Dir != "" {
+		return // nothing was installed
+	}
 
 	// Success. If this command is 'go install' with no arguments
 	// and the current directory (the implicit argument) is a command,
@@ -908,10 +920,16 @@ func FindExecCmd() []string {
 		return ExecCmd
 	}
 	ExecCmd = []string{} // avoid work the second time
-	if cfg.Goos == runtime.GOOS && cfg.Goarch == runtime.GOARCH {
+	goarch := cfg.Goarch
+	if cfg.CosmoFat && runtime.GOARCH == "arm64" {
+		// The executable also contains code for this system,
+		// even if this command is building the amd64 half.
+		goarch = runtime.GOARCH
+	}
+	if cfg.Goos == runtime.GOOS && goarch == runtime.GOARCH {
 		return ExecCmd
 	}
-	path, err := pathcache.LookPath(fmt.Sprintf("go_%s_%s_exec", cfg.Goos, cfg.Goarch))
+	path, err := pathcache.LookPath(fmt.Sprintf("go_%s_%s_exec", cfg.Goos, goarch))
 	if err == nil {
 		ExecCmd = []string{path}
 	}

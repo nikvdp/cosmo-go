@@ -696,6 +696,10 @@ var defaultVetFlags = []string{
 	// "-waitgroup",
 }
 
+// cosmoFatTests lists the import paths of the test executables
+// to be written with code for both cosmo architectures.
+var cosmoFatTests []string
+
 func runTest(ctx context.Context, cmd *base.Command, args []string) {
 	moduleLoader := modload.NewLoader()
 	pkgArgs, testArgs = testFlags(args)
@@ -1177,6 +1181,12 @@ func runTest(ctx context.Context, cmd *base.Command, args []string) {
 		}
 	}
 
+	if cfg.CosmoArm64Dir != "" {
+		// The go command that started this one runs the tests.
+		root = &work.Action{Mode: "go test (arm64)", Deps: builds}
+	}
+	b.PrepareCosmoFat(cosmoFatTests)
+
 	b.Do(ctx, root)
 
 	if cfg.Experiment.VetFiles && cfg.DebugVetProfile != "" {
@@ -1286,6 +1296,10 @@ func builderTest(ld *modload.Loader, b *work.Builder, ctx context.Context, pkgOp
 	}
 
 	a := b.LinkAction(ld, work.ModeBuild, work.ModeBuild, pmain)
+	if cfg.CosmoFat && (testC || testO != "") {
+		pmain.Internal.CosmoFat = true
+		cosmoFatTests = append(cosmoFatTests, pmain.ImportPath)
+	}
 	a.Target = testDir + testBinary + cfg.ExeSuffix
 	if cfg.Goos == "windows" {
 		// There are many reserved words on Windows that,

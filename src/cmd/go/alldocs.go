@@ -103,6 +103,10 @@
 // ends with a slash or backslash, then any resulting executables
 // will be written to that directory.
 //
+// When GOOS=cosmo and GOARCH is not set, build writes executables that contain
+// both amd64 and arm64 code. Setting GOARCH, even to the architecture of the
+// current system, builds for only that architecture.
+//
 // The build flags are shared by the build, clean, get, install, list, run,
 // and test commands:
 //
@@ -780,7 +784,8 @@
 // environment variable is not set. Executables in $GOROOT
 // are installed in $GOROOT/bin or $GOTOOLDIR instead of $GOBIN.
 // Cross compiled binaries are installed in $GOOS_$GOARCH subdirectories
-// of the above.
+// of the above, or in the cosmo subdirectory if they contain code for both
+// cosmo architectures.
 //
 // If the arguments have version suffixes (like @latest or @v1.0.0), "go install"
 // builds packages in module-aware mode, ignoring the go.mod file in the current
@@ -2443,6 +2448,10 @@
 //	GOARCH
 //		The architecture, or processor, for which to compile code.
 //		Examples are amd64, 386, arm, ppc64.
+//		If GOOS=cosmo and GOARCH is not set, by the environment or by
+//		'go env -w', then 'go build', 'go install', and 'go test' with -c or -o
+//		write executables for both amd64 and arm64. Other commands, and
+//		'go env GOARCH', use a single architecture.
 //	GOAUTH
 //		Controls authentication for go-import and HTTPS module mirror interactions.
 //		See 'go help goauth'.

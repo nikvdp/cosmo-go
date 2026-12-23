@@ -749,6 +749,11 @@ func (gcToolchain) ld(b *Builder, root *Action, targetPath, importcfg, mainpkg s
 	if root.buildID != "" {
 		ldflags = append(ldflags, "-buildid="+root.buildID)
 	}
+	if cfg.CosmoArm64Dir != "" {
+		ldflags = append(ldflags, "-apeelf")
+	} else if root.Package.Internal.CosmoFat {
+		ldflags = append(ldflags, "-apeadd="+cosmoELF(b.cosmoArm64Dir(), root.Package.ImportPath))
+	}
 	ldflags = append(ldflags, forcedLdflags...)
 	ldflags = append(ldflags, root.Package.Internal.Ldflags...)
 	if err := checkBindingExternalLinker(root, ldBuildmode, cxx, compiler, ldflags); err != nil {

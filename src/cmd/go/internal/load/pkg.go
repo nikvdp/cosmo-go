@@ -234,6 +234,7 @@ type PackageInternal struct {
 	FuzzInstrument    bool                // package should be instrumented for fuzzing
 	Cover             CoverSetup          // coverage mode and other setup info of -cover is being applied to this package
 	OmitDebug         bool                // tell linker not to write debug information
+	CosmoFat          bool                // link both cosmo architectures into the executable
 	GobinSubdir       bool                // install target would be subdir of GOBIN
 	InternalImportOk  bool                // this package may be imported even though it is internal
 	BuildInfo         *debug.BuildInfo    // add this info to package main
@@ -1827,7 +1828,12 @@ func (p *Package) load(ld *modload.Loader, ctx context.Context, opts PackageOpts
 	if useBindir {
 		elem := p.DefaultExecName() + cfg.ExeSuffix
 		full := filepath.Join(cfg.BuildContext.GOOS+"_"+cfg.BuildContext.GOARCH, elem)
-		if cfg.BuildContext.GOOS != runtime.GOOS || cfg.BuildContext.GOARCH != runtime.GOARCH {
+		if cfg.CosmoFat {
+			// The executable is not specific to one GOARCH.
+			if cfg.BuildContext.GOOS != runtime.GOOS {
+				elem = filepath.Join(cfg.BuildContext.GOOS, elem)
+			}
+		} else if cfg.BuildContext.GOOS != runtime.GOOS || cfg.BuildContext.GOARCH != runtime.GOARCH {
 			// Install cross-compiled binaries to subdirectories of bin.
 			elem = full
 		}

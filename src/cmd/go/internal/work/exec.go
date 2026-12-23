@@ -2196,6 +2196,11 @@ func (b *Builder) linkActionID(a *Action) cache.ActionID {
 	if cfg.BuildTrimpath {
 		fmt.Fprintln(h, "trimpath")
 	}
+	if cfg.CosmoArm64Dir != "" {
+		fmt.Fprintln(h, "apeelf")
+	} else if p.Internal.CosmoFat {
+		fmt.Fprintf(h, "apeadd %s\n", b.fileHash(cosmoELF(b.cosmoArm64Dir(), p.ImportPath)))
+	}
 
 	// Toolchain-dependent configuration, shared with b.linkSharedActionID.
 	b.printLinkerConfig(h, p)
@@ -2273,7 +2278,13 @@ func (b *Builder) printLinkerConfig(h io.Writer, p *load.Package) {
 // link is the action for linking a single command.
 // Note that any new influence on this logic must be reported in b.linkActionID above as well.
 func (b *Builder) link(ctx context.Context, a *Action) (err error) {
-	if b.useCache(a, b.linkActionID(a), a.Package.Target, !b.IsCmdList) || b.IsCmdList {
+	target := a.Package.Target
+	if cfg.CosmoArm64Dir != "" {
+		// The target belongs to the go command that started this one,
+		// which needs the ELF file even if the target is up to date.
+		target = ""
+	}
+	if b.useCache(a, b.linkActionID(a), target, !b.IsCmdList) || b.IsCmdList {
 		return nil
 	}
 	defer b.flushOutput(a)
@@ -2310,6 +2321,9 @@ func (b *Builder) link(ctx context.Context, a *Action) (err error) {
 	}
 
 	a.built = a.Target
+	if cfg.CosmoArm64Dir != "" {
+		return sh.CopyFile(cosmoELF(cfg.CosmoArm64Dir, a.Package.ImportPath), a.built, 0666, false)
+	}
 	return nil
 }
 
@@ -2603,6 +2617,11 @@ func BuildInstallFunc(b *Builder, ctx context.Context, a *Action) (err error) {
 
 	a1 := a.Deps[0]
 	a.buildID = a1.buildID
+	if cfg.CosmoArm64Dir != "" {
+		// The go command that started this one does the installing.
+		a.built = a1.built
+		return nil
+	}
 	if a.json != nil {
 		a.json.BuildID = a.buildID
 	}
@@ -2689,6 +2708,12 @@ func BuildInstallFunc(b *Builder, ctx context.Context, a *Action) (err error) {
 		if _, err := os.Stat(debug); err == nil {
 			if err := sh.moveOrCopyFile(a.Target+".dbg", debug, 0666, false); err != nil {
 				return err
+			}
+			if a.Package.Internal.CosmoFat {
+				elf := cosmoELF(b.cosmoArm64Dir(), a.Package.ImportPath)
+				if err := sh.moveOrCopyFile(a.Target+".aarch64.elf", elf, 0666, false); err != nil {
+					return err
+				}
 			}
 		}
 	}

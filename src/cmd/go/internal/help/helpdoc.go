@@ -565,6 +565,10 @@ General-purpose environment variables:
 	GOARCH
 		The architecture, or processor, for which to compile code.
 		Examples are amd64, 386, arm, ppc64.
+		If GOOS=cosmo and GOARCH is not set, by the environment or by
+		'go env -w', then 'go build', 'go install', and 'go test' with -c or -o
+		write executables for both amd64 and arm64. Other commands, and
+		'go env GOARCH', use a single architecture.
 	GOAUTH
 		Controls authentication for go-import and HTTPS module mirror interactions.
 		See 'go help goauth'.

@@ -24,7 +24,7 @@ var coverMerge struct {
 // Using this function clears the profile in case it existed from a previous run,
 // or in case it doesn't exist and the test is going to fail to create it (or not run).
 func initCoverProfile() {
-	if testCoverProfile == "" || testC {
+	if testCoverProfile == "" || testC || cfg.CosmoArm64Dir != "" {
 		return
 	}
 	if !filepath.IsAbs(testCoverProfile) {
