@@ -6,7 +6,48 @@
 
 package syscall
 
-import "unsafe"
+import (
+	"internal/abi"
+	"unsafe"
+)
+
+func Flock(fd int, how int) (err error) {
+	if !hostIsWindows() {
+		return flockLibc(fd, how)
+	}
+	flags, e := flockWindowsFlags(how)
+	if e == 0 {
+		_, _, e = syscall(abi.FuncPCABI0(libc_flock_windows_trampoline), uintptr(fd), flags, 0)
+	}
+	if e != 0 {
+		err = errnoErr(e)
+	}
+	return
+}
+
+// flockWindowsFlags returns the flags that libc_flock_windows_trampoline
+// takes for the flock operation how.
+//
+//go:nosplit
+func flockWindowsFlags(how int) (uintptr, Errno) {
+	const (
+		failImmediately = 1 // LOCKFILE_FAIL_IMMEDIATELY
+		exclusiveLock   = 2 // LOCKFILE_EXCLUSIVE_LOCK
+	)
+	var flags uintptr
+	if how&LOCK_NB != 0 {
+		flags = failImmediately
+	}
+	switch how &^ LOCK_NB {
+	case LOCK_SH:
+		return flags, 0
+	case LOCK_EX:
+		return flags | exclusiveLock, 0
+	case LOCK_UN:
+		return ^uintptr(0), 0
+	}
+	return 0, EINVAL
+}
 
 func FcntlFlock(fd uintptr, cmd int, lk *Flock_t) error {
 	host := flockToHost(lk)

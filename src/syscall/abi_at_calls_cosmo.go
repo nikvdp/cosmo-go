@@ -94,8 +94,14 @@ func cosmoCallTruncate(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno)
 
 //go:nosplit
 func cosmoCallFlock(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+	if hostIsWindows() {
+		flags, e := flockWindowsFlags(int(a2))
+		if e != 0 {
+			return ^uintptr(0), 0, e
+		}
+		return rawSyscall(abi.FuncPCABI0(libc_flock_windows_trampoline), a1, flags, 0)
+	}
 	return rawSyscall(abi.FuncPCABI0(libc_flock_trampoline), a1, a2, 0)
-
 }
 
 //go:nosplit

@@ -234,6 +234,8 @@ func socketFamilyFromHost(family uint16) uint16 {
 	}
 	return family
 }
+
+//go:nosplit
 func hostIsWindows() bool { return socketHostOS&hostWindows != 0 }
 
 //go:nosplit
