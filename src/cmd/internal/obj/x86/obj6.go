@@ -1479,11 +1479,16 @@ func checkCosmoRawX86(ctxt *obj.Link, s *obj.LSym) {
 			p = p.Link
 			continue
 		}
-		for off := 0; off < len(code); {
+		for off, skipUntil := 0, -1; off < len(code); {
+			reachable := skipUntil < 0 || off >= skipUntil
+			if !reachable {
+				off = skipUntil
+				continue
+			}
 			inst, err := x86asm.Decode(code[off:], 64)
 			if err != nil || inst.Len == 0 {
 				pos := ctxt.PosTable.Pos(start.Pos)
-				ctxt.Diag("%s:%s: cosmo cannot verify raw executable bytes; use named assembly instructions", path.Base(pos.Filename()), pos.LineNumber())
+				ctxt.Diag("%s:%s: cosmo cannot verify reachable raw executable bytes; use named assembly instructions", path.Base(pos.Filename()), pos.LineNumber())
 				break
 			}
 			if inst.Op.String() == "SYSCALL" {
@@ -1491,15 +1496,24 @@ func checkCosmoRawX86(ctxt *obj.Link, s *obj.LSym) {
 				ctxt.Diag("%s:%s: raw SYSCALL encoding is unsafe on cosmo; use the SYSCALL instruction for portable mediation", path.Base(pos.Filename()), pos.LineNumber())
 				break
 			}
-			off += inst.Len
+			next := off + inst.Len
+			if inst.Op.String() == "JMP" {
+				if rel, ok := inst.Args[0].(x86asm.Rel); ok {
+					target := next + int(rel)
+					if target > next && target <= len(code) {
+						skipUntil = target
+					}
+				}
+			}
+			off = next
 		}
 	}
 }
 
 func cosmoUsesUnsupportedX86State(s *obj.LSym) bool {
 	for p := s.Func().Text; p != nil; p = p.Link {
-		name := p.As.String()
-		if strings.Contains(name, "X87") || strings.HasPrefix(name, "F") && !strings.HasPrefix(name, "FENCE") {
+		// The x87 opcode range is contiguous in the architecture enum.
+		if AF2XM1 <= p.As && p.As <= AFYL2XP1 {
 			return true
 		}
 		regs := []int16{p.From.Reg, p.From.Index, p.Reg, p.To.Reg, p.To.Index}

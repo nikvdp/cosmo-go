@@ -35,6 +35,7 @@ import (
 //go:cgo_import_static umask
 //go:cgo_import_static sync
 
+//go:linknamestd cosmoLinuxSyscall
 func cosmoLinuxSyscall()
 func cosmoLinuxSyscallTrampoline()
 

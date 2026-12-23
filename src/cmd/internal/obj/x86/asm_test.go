@@ -249,6 +249,41 @@ func TestCosmoSyscallMediation(t *testing.T) {
 	}
 }
 
+func TestCosmoLinuxNoErrorPattern(t *testing.T) {
+	ctxt := obj.Linknew(&Linkamd64)
+	ctxt.Headtype = objabi.Hcosmo
+	var diagnostics []string
+	ctxt.DiagFunc = func(format string, args ...any) {
+		diagnostics = append(diagnostics, fmt.Sprintf(format, args...))
+	}
+	s := ctxt.Lookup("noerror")
+	s.NewFuncInfo()
+	text := &obj.Prog{As: obj.ATEXT, From: obj.Addr{Sym: s}}
+	callEnter := &obj.Prog{As: obj.ACALL}
+	moves := []*obj.Prog{
+		{As: AMOVQ, From: obj.Addr{Type: obj.TYPE_MEM, Name: obj.NAME_PARAM, Offset: 8}, To: obj.Addr{Type: obj.TYPE_REG, Reg: REG_DI}},
+		{As: AMOVQ, From: obj.Addr{Type: obj.TYPE_MEM, Name: obj.NAME_PARAM, Offset: 16}, To: obj.Addr{Type: obj.TYPE_REG, Reg: REG_SI}},
+		{As: AMOVQ, From: obj.Addr{Type: obj.TYPE_MEM, Name: obj.NAME_PARAM, Offset: 24}, To: obj.Addr{Type: obj.TYPE_REG, Reg: REG_DX}},
+		{As: AMOVQ, From: obj.Addr{Type: obj.TYPE_CONST}, To: obj.Addr{Type: obj.TYPE_REG, Reg: REG_R10}},
+		{As: AMOVQ, From: obj.Addr{Type: obj.TYPE_CONST}, To: obj.Addr{Type: obj.TYPE_REG, Reg: REG_R8}},
+		{As: AMOVQ, From: obj.Addr{Type: obj.TYPE_CONST}, To: obj.Addr{Type: obj.TYPE_REG, Reg: REG_R9}},
+		{As: AMOVQ, From: obj.Addr{Type: obj.TYPE_MEM, Name: obj.NAME_PARAM}, To: obj.Addr{Type: obj.TYPE_REG, Reg: REG_AX}},
+	}
+	p := text
+	p.Link = callEnter
+	p = callEnter
+	for _, move := range moves {
+		p.Link = move
+		p = move
+	}
+	p.Link = &obj.Prog{As: ASYSCALL}
+	s.Func().Text = text
+	errorCheck(ctxt, s)
+	if len(diagnostics) != 0 {
+		t.Fatalf("standard Linux NoError pattern rejected: %q", diagnostics)
+	}
+}
+
 func TestCosmoRawSyscallEncoding(t *testing.T) {
 	ctxt := obj.Linknew(&Linkamd64)
 	ctxt.Headtype = objabi.Hcosmo
@@ -265,6 +300,33 @@ func TestCosmoRawSyscallEncoding(t *testing.T) {
 	errorCheck(ctxt, s)
 	if len(diagnostics) != 1 || !strings.Contains(diagnostics[0], "raw SYSCALL encoding") {
 		t.Fatalf("diagnostics = %q, want raw SYSCALL rejection", diagnostics)
+	}
+}
+
+func TestCosmoUnreachableRawMarkerBytes(t *testing.T) {
+	ctxt := obj.Linknew(&Linkamd64)
+	ctxt.Headtype = objabi.Hcosmo
+	var diagnostics []string
+	ctxt.DiagFunc = func(format string, args ...any) {
+		diagnostics = append(diagnostics, fmt.Sprintf(format, args...))
+	}
+	s := ctxt.Lookup("marker")
+	s.NewFuncInfo()
+	text := &obj.Prog{As: obj.ATEXT, From: obj.Addr{Sym: s}}
+	bytes := []byte{0xeb, 0x1d, 0xf4, 0x48, 0xf4, 0x4b, 0xf4,
+		0xb3, 0x32, 0xf5, 0x28, 0x13, 0xa3, 0xb4, 0x50,
+		0xd4, 0x41, 0xcc, 0x24, 0x85, 0xf0, 0x01, 0x45,
+		0x4e, 0x92, 0x10, 0x1b, 0x1d, 0x2f, 0x19, 0x50, 0xc3}
+	p := text
+	for _, b := range bytes {
+		q := &obj.Prog{As: ABYTE, From: obj.Addr{Type: obj.TYPE_CONST, Offset: int64(b)}}
+		p.Link = q
+		p = q
+	}
+	s.Func().Text = text
+	errorCheck(ctxt, s)
+	if len(diagnostics) != 0 {
+		t.Fatalf("unreachable raw marker rejected: %q", diagnostics)
 	}
 }
 
