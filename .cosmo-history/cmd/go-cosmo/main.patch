@@ -1,0 +1,12 @@
+--- a/src/cmd/go/main.go
++++ b/src/cmd/go/main.go
+@@ -103,6 +103,9 @@ func main() {
+ 		counter.Open() // Open the telemetry counter file so counters can be written to it.
+ 	}
+ 	handleChdirFlag()
++	if runCosmoIfRequested() {
++		return
++	}
+ 	toolchain.Select()
+ 
+ 	if !cmdIsGoTelemetryOff {
