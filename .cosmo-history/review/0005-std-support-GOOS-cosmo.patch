@@ -1,0 +1,1850 @@
+From 5968c595fa3e22ddc48186f043d9f32000de72fe Mon Sep 17 00:00:00 2001
+From: Nik V <github@nikvdp.com>
+Date: Wed, 23 Dec 2026 04:23:28 +0000
+Subject: [PATCH 5/6] std: support GOOS=cosmo
+
+Synthetic review commit generated from the native GOOS=cosmo source tree.
+
+Source-Commit: f33788b49e475237c53b2ea8d815ca6dc0736d06
+Base-Commit: e580d345730fd53d8e8a2c660a9b8b91a781632a
+---
+ src/archive/tar/stat_actime1.go               |   2 +-
+ src/crypto/internal/sysrand/rand_getrandom.go |   2 +-
+ src/crypto/x509/cert_pool.go                  |   5 +
+ src/crypto/x509/root_cosmo.go                 |  32 +++
+ src/crypto/x509/root_unix.go                  |   2 +-
+ src/internal/poll/fd_fsync_posix.go           |   2 +-
+ src/internal/poll/fd_opendir_cosmo.go         |  30 ++
+ ...d_opendir_darwin.go => fd_opendir_libc.go} |   7 +-
+ src/internal/poll/fd_readdirent.go            |  32 +++
+ src/internal/poll/fd_unix.go                  |   3 +-
+ src/internal/poll/fd_unixjs.go                |  23 --
+ src/internal/poll/fd_writev_cosmo.go          |  14 +
+ src/internal/poll/hook_cloexec.go             |   2 +-
+ src/internal/poll/iovec_unix.go               |   2 +-
+ src/internal/poll/sock_cloexec.go             |   2 +-
+ src/internal/testpty/pty_cgo.go               |   2 +-
+ src/internal/testpty/pty_none.go              |   2 +-
+ src/net/cgo_cosmo.go                          |  11 +
+ src/net/cgo_stub.go                           |   2 +-
+ src/net/cgo_unix.go                           |   2 +-
+ src/net/cgo_unix_cgo.go                       |   2 +-
+ src/net/cgo_unix_cgo_resn.go                  |   2 +-
+ src/net/cgo_unix_syscall_cosmo.go             |  99 +++++++
+ src/net/conf.go                               |   5 +
+ src/net/http/cgi/host.go                      |   3 +
+ src/net/interface_bsd_cosmo.go                |  79 +++++
+ src/net/interface_cosmo.go                    | 272 ++++++++++++++++++
+ src/net/interface_windows_cosmo.go            | 137 +++++++++
+ src/net/internal/socktest/sys_cloexec.go      |   2 +-
+ src/net/ipsock_posix.go                       |   2 +-
+ src/net/sock_cloexec.go                       |   2 +-
+ src/net/sock_stub.go                          |   2 +-
+ src/net/sockopt_cosmo.go                      |  43 +++
+ src/net/sockoptip4_bsdvar.go                  |   2 +-
+ src/net/tcpsockopt_unix.go                    |   2 +-
+ src/net/unixsock_readmsg_cloexec.go           |   2 +-
+ src/os/{dir_darwin.go => dir_libc.go}         |  24 +-
+ src/os/{eloop_netbsd.go => eloop_eftype.go}   |   3 +-
+ src/os/executable_cosmo.go                    |  21 ++
+ src/os/file_unix.go                           |  42 ++-
+ src/os/pipe2_unix.go                          |   2 +-
+ src/os/stat_cosmo.go                          |  48 ++++
+ src/os/statat_unix.go                         |   2 +-
+ src/os/sticky_bsd.go                          |   2 +-
+ src/os/sticky_notbsd.go                       |   2 +-
+ src/os/sys_cosmo.go                           |  20 ++
+ src/os/tempdir_cosmo.go                       |  20 ++
+ src/os/tempdir_notcosmo.go                    |   9 +
+ src/os/user/cgo_listgroups_unix.go            |   2 +-
+ src/os/user/cgo_lookup_cgo.go                 |   2 +-
+ src/os/user/cgo_lookup_cosmo.go               |  74 +++++
+ src/os/user/cgo_lookup_unix.go                |   2 +-
+ src/os/user/getgrouplist_cosmo.go             |  13 +
+ src/os/user/getgrouplist_unix.go              |   2 +-
+ src/os/user/listgroups_unix.go                |   2 +-
+ src/os/user/lookup_stubs.go                   |   2 +-
+ src/os/user/lookup_unix.go                    |   2 +-
+ src/os/wait_unimp.go                          |   4 +-
+ 58 files changed, 1039 insertions(+), 96 deletions(-)
+ create mode 100644 src/crypto/x509/root_cosmo.go
+ create mode 100644 src/internal/poll/fd_opendir_cosmo.go
+ rename src/internal/poll/{fd_opendir_darwin.go => fd_opendir_libc.go} (94%)
+ create mode 100644 src/internal/poll/fd_readdirent.go
+ create mode 100644 src/internal/poll/fd_writev_cosmo.go
+ create mode 100644 src/net/cgo_cosmo.go
+ create mode 100644 src/net/cgo_unix_syscall_cosmo.go
+ create mode 100644 src/net/interface_bsd_cosmo.go
+ create mode 100644 src/net/interface_cosmo.go
+ create mode 100644 src/net/interface_windows_cosmo.go
+ create mode 100644 src/net/sockopt_cosmo.go
+ rename src/os/{dir_darwin.go => dir_libc.go} (89%)
+ rename src/os/{eloop_netbsd.go => eloop_eftype.go} (83%)
+ create mode 100644 src/os/executable_cosmo.go
+ create mode 100644 src/os/stat_cosmo.go
+ create mode 100644 src/os/sys_cosmo.go
+ create mode 100644 src/os/tempdir_cosmo.go
+ create mode 100644 src/os/tempdir_notcosmo.go
+ create mode 100644 src/os/user/cgo_lookup_cosmo.go
+ create mode 100644 src/os/user/getgrouplist_cosmo.go
+
+diff --git a/src/archive/tar/stat_actime1.go b/src/archive/tar/stat_actime1.go
+index c4c2480feeb0c4db635a9b48d56bf2ef9cb910b7..984185be08f61f118738fa29eddd2b9e9c2be256 100644
+--- a/src/archive/tar/stat_actime1.go
++++ b/src/archive/tar/stat_actime1.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || linux || dragonfly || openbsd || solaris
++//go:build aix || cosmo || linux || dragonfly || openbsd || solaris
+ 
+ package tar
+ 
+diff --git a/src/crypto/internal/sysrand/rand_getrandom.go b/src/crypto/internal/sysrand/rand_getrandom.go
+index 11e9683a4fa941c8747a2a9bc4c23375858be375..82b16b627fef75c74dbfc0207cb7c6eb33d22766 100644
+--- a/src/crypto/internal/sysrand/rand_getrandom.go
++++ b/src/crypto/internal/sysrand/rand_getrandom.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build dragonfly || freebsd || linux || solaris
++//go:build cosmo || dragonfly || freebsd || linux || solaris
+ 
+ package sysrand
+ 
+diff --git a/src/crypto/x509/cert_pool.go b/src/crypto/x509/cert_pool.go
+index 4ca73b4e07072d5084908295d552495db2908675..f237a541cacbc2cc9a0c724538b0b4c882136319 100644
+--- a/src/crypto/x509/cert_pool.go
++++ b/src/crypto/x509/cert_pool.go
+@@ -114,6 +114,11 @@ func (s *CertPool) Clone() *CertPool {
+ // used, unless the x509sslcertoverrideplatform=0 GODEBUG setting is used. (This
+ // changed in Go 1.27.)
+ //
++// On Cosmopolitan, certificate files are loaded from the supported host's
++// standard locations. Windows has no certificate-file default, so portable
++// programs running there must set SSL_CERT_FILE or SSL_CERT_DIR, or provide
++// roots explicitly.
++//
+ // Any mutations to the returned pool are not written to disk and do not affect
+ // any other pool returned by SystemCertPool.
+ //
+diff --git a/src/crypto/x509/root_cosmo.go b/src/crypto/x509/root_cosmo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..088f211878fd66a567c39faea941b99784abffe3
+--- /dev/null
++++ b/src/crypto/x509/root_cosmo.go
+@@ -0,0 +1,32 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++package x509
++
++// A cosmo program may run on any of the hosts named below, so these
++// lists combine root_linux.go and root_bsd.go.
++//
++// There is no entry for Windows, which has no certificate files.
++// Programs that verify certificates there must set VerifyOptions.Roots
++// or use the SSL_CERT_FILE or SSL_CERT_DIR environment variable.
++
++// Possible certificate files; stop after finding one.
++var certFiles = []string{
++	"/etc/ssl/certs/ca-certificates.crt",                // Debian/Ubuntu/Gentoo etc.
++	"/etc/pki/tls/certs/ca-bundle.crt",                  // Fedora/RHEL 6
++	"/etc/ssl/ca-bundle.pem",                            // OpenSUSE
++	"/etc/pki/tls/cacert.pem",                           // OpenELEC
++	"/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", // CentOS/RHEL 7
++	"/usr/local/etc/ssl/cert.pem",                       // FreeBSD
++	"/etc/ssl/cert.pem",                                 // Alpine Linux, macOS, OpenBSD
++	"/etc/openssl/certs/ca-certificates.crt",            // NetBSD
++}
++
++// Possible directories with certificate files; all will be read.
++var certDirectories = []string{
++	"/etc/ssl/certs",         // SLES10/SLES11, FreeBSD 12.2+
++	"/etc/pki/tls/certs",     // Fedora/RHEL
++	"/usr/local/share/certs", // FreeBSD
++	"/etc/openssl/certs",     // NetBSD
++}
+diff --git a/src/crypto/x509/root_unix.go b/src/crypto/x509/root_unix.go
+index 3f84b55f9ffcf30f1220bd3fe93b6802fb3e8201..446e170916e8e9281b356789423d193a91813547 100644
+--- a/src/crypto/x509/root_unix.go
++++ b/src/crypto/x509/root_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || dragonfly || freebsd || (js && wasm) || linux || netbsd || openbsd || solaris || wasip1
++//go:build aix || cosmo || dragonfly || freebsd || (js && wasm) || linux || netbsd || openbsd || solaris || wasip1
+ 
+ package x509
+ 
+diff --git a/src/internal/poll/fd_fsync_posix.go b/src/internal/poll/fd_fsync_posix.go
+index 469ca75b628ca727fe845dd3383c7d95763ad3cc..ebf5062bba0b152ef072d40f2f84d137a392b644 100644
+--- a/src/internal/poll/fd_fsync_posix.go
++++ b/src/internal/poll/fd_fsync_posix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || dragonfly || freebsd || (js && wasm) || linux || netbsd || openbsd || solaris || wasip1
++//go:build aix || cosmo || dragonfly || freebsd || (js && wasm) || linux || netbsd || openbsd || solaris || wasip1
+ 
+ package poll
+ 
+diff --git a/src/internal/poll/fd_opendir_cosmo.go b/src/internal/poll/fd_opendir_cosmo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..9cf053d6bd6c5ecf5dfc8c6ecb0b90e0adff1014
+--- /dev/null
++++ b/src/internal/poll/fd_opendir_cosmo.go
+@@ -0,0 +1,30 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++package poll
++
++import (
++	"internal/syscall/unix"
++	"syscall"
++)
++
++// OpenDir returns a pointer to a DIR structure suitable for ReadDir.
++func (fd *FD) OpenDir() (uintptr, string, error) {
++	fd2, call, err := fd.Dup()
++	if err != nil {
++		return 0, call, err
++	}
++	var dir uintptr
++	for {
++		dir, err = unix.Fdopendir(fd2)
++		if err != syscall.EINTR {
++			break
++		}
++	}
++	if err != nil {
++		syscall.Close(fd2)
++		return 0, "fdopendir", err
++	}
++	return dir, "", nil
++}
+diff --git a/src/internal/poll/fd_opendir_darwin.go b/src/internal/poll/fd_opendir_libc.go
+similarity index 94%
+rename from src/internal/poll/fd_opendir_darwin.go
+rename to src/internal/poll/fd_opendir_libc.go
+index 3ae2dc8448215e2b8a24d92ac4030ffaba677e98..b97c22430d0e48911a47ab86b13797dbce061083 100644
+--- a/src/internal/poll/fd_opendir_darwin.go
++++ b/src/internal/poll/fd_opendir_libc.go
+@@ -2,12 +2,11 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
++//go:build darwin
++
+ package poll
+ 
+-import (
+-	"syscall"
+-	_ "unsafe" // for go:linkname
+-)
++import "syscall"
+ 
+ // OpenDir returns a pointer to a DIR structure suitable for
+ // ReadDir. In case of an error, the name of the failed
+diff --git a/src/internal/poll/fd_readdirent.go b/src/internal/poll/fd_readdirent.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..db3f83b24c5694e36d42e4437f1b852ce396696d
+--- /dev/null
++++ b/src/internal/poll/fd_readdirent.go
+@@ -0,0 +1,32 @@
++// Copyright 2023 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build (unix && !cosmo) || (js && wasm)
++
++package poll
++
++import "syscall"
++
++// ReadDirent wraps syscall.ReadDirent.
++// We treat this like an ordinary system call rather than a call
++// that tries to fill the buffer.
++func (fd *FD) ReadDirent(buf []byte) (int, error) {
++	if err := fd.incref(); err != nil {
++		return 0, err
++	}
++	defer fd.decref()
++	for {
++		n, err := ignoringEINTRIO(syscall.ReadDirent, fd.Sysfd, buf)
++		if err != nil {
++			n = 0
++			if err == syscall.EAGAIN && fd.pd.pollable() {
++				if err = fd.pd.waitRead(fd.isFile); err == nil {
++					continue
++				}
++			}
++		}
++		// Do not call eofError; caller does not expect to see io.EOF.
++		return n, err
++	}
++}
+diff --git a/src/internal/poll/fd_unix.go b/src/internal/poll/fd_unix.go
+index 50de00c4e7860de9ced451741cdf3a20791284a0..9d1a24e5d11a70546cabf5a16a8a3478d5dd7c76 100644
+--- a/src/internal/poll/fd_unix.go
++++ b/src/internal/poll/fd_unix.go
+@@ -720,7 +720,8 @@ func (fd *FD) WaitWrite() error {
+ // so the caller can retry.
+ // See https://github.com/golang/go/issues/73919.
+ func (fd *FD) waitWrite(try int) error {
+-	if fd.IsStream || fd.isFile || (runtime.GOOS != "darwin" && runtime.GOOS != "ios" && !fd.Unbound) {
++	mayBeDarwin := runtime.GOOS == "darwin" || runtime.GOOS == "ios" || runtime.GOOS == "cosmo"
++	if fd.IsStream || fd.isFile || (!mayBeDarwin && !fd.Unbound) {
+ 		return fd.pd.waitWrite(fd.isFile)
+ 	}
+ 	backoff := time.Millisecond << min(try, 7)
+diff --git a/src/internal/poll/fd_unixjs.go b/src/internal/poll/fd_unixjs.go
+index 620adf1711752fef05daaeed68bdf9dbb1ce6ed2..abc7b52b5a9bffe85bf3de15101e33e9510de69d 100644
+--- a/src/internal/poll/fd_unixjs.go
++++ b/src/internal/poll/fd_unixjs.go
+@@ -48,29 +48,6 @@ func (fd *FD) Fchdir() error {
+ 	})
+ }
+ 
+-// ReadDirent wraps syscall.ReadDirent.
+-// We treat this like an ordinary system call rather than a call
+-// that tries to fill the buffer.
+-func (fd *FD) ReadDirent(buf []byte) (int, error) {
+-	if err := fd.incref(); err != nil {
+-		return 0, err
+-	}
+-	defer fd.decref()
+-	for {
+-		n, err := ignoringEINTRIO(syscall.ReadDirent, fd.Sysfd, buf)
+-		if err != nil {
+-			n = 0
+-			if err == syscall.EAGAIN && fd.pd.pollable() {
+-				if err = fd.pd.waitRead(fd.isFile); err == nil {
+-					continue
+-				}
+-			}
+-		}
+-		// Do not call eofError; caller does not expect to see io.EOF.
+-		return n, err
+-	}
+-}
+-
+ // Seek wraps syscall.Seek.
+ func (fd *FD) Seek(offset int64, whence int) (int64, error) {
+ 	if err := fd.incref(); err != nil {
+diff --git a/src/internal/poll/fd_writev_cosmo.go b/src/internal/poll/fd_writev_cosmo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..8dddad5949a950fdf3fcbc141d53bdc82eb23c05
+--- /dev/null
++++ b/src/internal/poll/fd_writev_cosmo.go
+@@ -0,0 +1,14 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++package poll
++
++import (
++	"internal/syscall/unix"
++	"syscall"
++)
++
++func writev(fd int, iovecs []syscall.Iovec) (uintptr, error) {
++	return unix.Writev(fd, iovecs)
++}
+diff --git a/src/internal/poll/hook_cloexec.go b/src/internal/poll/hook_cloexec.go
+index 5b3cdcec283cb23d58f2d71835c271d45d3b149e..9b334635ce96dae5f137ace743e812fef79be9dc 100644
+--- a/src/internal/poll/hook_cloexec.go
++++ b/src/internal/poll/hook_cloexec.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build dragonfly || freebsd || linux || netbsd || openbsd || solaris
++//go:build cosmo || dragonfly || freebsd || linux || netbsd || openbsd || solaris
+ 
+ package poll
+ 
+diff --git a/src/internal/poll/iovec_unix.go b/src/internal/poll/iovec_unix.go
+index 3f2833e728dace621fe1239cb64a59233fb62036..5b73ff614af5d9c29f38aecfc93a804e1f4a6725 100644
+--- a/src/internal/poll/iovec_unix.go
++++ b/src/internal/poll/iovec_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || dragonfly || freebsd || linux || netbsd || openbsd
++//go:build aix || cosmo || darwin || dragonfly || freebsd || linux || netbsd || openbsd
+ 
+ package poll
+ 
+diff --git a/src/internal/poll/sock_cloexec.go b/src/internal/poll/sock_cloexec.go
+index 466ee3139ccdac5f6469474b0f253995b0dc187d..00e5ed31a2aa414b93fc8999a2e5863367e0b657 100644
+--- a/src/internal/poll/sock_cloexec.go
++++ b/src/internal/poll/sock_cloexec.go
+@@ -5,7 +5,7 @@
+ // This file implements accept for platforms that provide a fast path for
+ // setting SetNonblock and CloseOnExec.
+ 
+-//go:build dragonfly || freebsd || linux || netbsd || openbsd
++//go:build cosmo || dragonfly || freebsd || linux || netbsd || openbsd
+ 
+ package poll
+ 
+diff --git a/src/internal/testpty/pty_cgo.go b/src/internal/testpty/pty_cgo.go
+index 442fbcf6184a438fc37bf6ce1ba275c7d4a38684..5fb01140e96a3e00a21cb9b643d182e2c4a42e34 100644
+--- a/src/internal/testpty/pty_cgo.go
++++ b/src/internal/testpty/pty_cgo.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build cgo && (aix || dragonfly || freebsd || (linux && !android) || netbsd || openbsd)
++//go:build cgo && (aix || cosmo || dragonfly || freebsd || (linux && !android) || netbsd || openbsd)
+ 
+ package testpty
+ 
+diff --git a/src/internal/testpty/pty_none.go b/src/internal/testpty/pty_none.go
+index 4f9e2b7c1704c0bfb0f199ba07703e9510f0b72a..709550304b49ce70db8483c5af779471ba96a072 100644
+--- a/src/internal/testpty/pty_none.go
++++ b/src/internal/testpty/pty_none.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build !(cgo && (aix || dragonfly || freebsd || (linux && !android) || netbsd || openbsd)) && !darwin
++//go:build !(cgo && (aix || cosmo || dragonfly || freebsd || (linux && !android) || netbsd || openbsd)) && !darwin
+ 
+ package testpty
+ 
+diff --git a/src/net/cgo_cosmo.go b/src/net/cgo_cosmo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..6c33e76c0817d37620abeed77fd9f8cca6d92edc
+--- /dev/null
++++ b/src/net/cgo_cosmo.go
+@@ -0,0 +1,11 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build cosmo
++
++package net
++
++import "internal/syscall/unix"
++
++const cgoAddrInfoFlags = unix.AI_CANONNAME | unix.AI_V4MAPPED | unix.AI_ALL
+diff --git a/src/net/cgo_stub.go b/src/net/cgo_stub.go
+index 640f5a4fd65a552a2503255a3117c8f02bde9339..53924d31b290199e60e0148a31d92fcaabb420d3 100644
+--- a/src/net/cgo_stub.go
++++ b/src/net/cgo_stub.go
+@@ -9,7 +9,7 @@
+ //   (Darwin always provides the cgo functions, in cgo_unix_syscall.go)
+ // - on wasip1, where cgo is never available
+ 
+-//go:build (netgo && unix) || (unix && !cgo && !darwin) || js || wasip1
++//go:build (netgo && unix) || (unix && !cgo && !darwin && !cosmo) || js || wasip1
+ 
+ package net
+ 
+diff --git a/src/net/cgo_unix.go b/src/net/cgo_unix.go
+index 7d970cfeaba9e916ca503ede1de13eef15edf908..d33530814efe04f404c857fda65c24a72b087b4b 100644
+--- a/src/net/cgo_unix.go
++++ b/src/net/cgo_unix.go
+@@ -7,7 +7,7 @@
+ // Instead of C.foo it uses _C_foo, which is defined in either
+ // cgo_unix_cgo.go or cgo_unix_syscall.go
+ 
+-//go:build !netgo && ((cgo && unix) || darwin)
++//go:build !netgo && ((cgo && unix) || cosmo || darwin)
+ 
+ package net
+ 
+diff --git a/src/net/cgo_unix_cgo.go b/src/net/cgo_unix_cgo.go
+index c4b8197c620458fa9871ed872a5133730c668b79..9e029e0279d233773a8b48442aaecdfe138cadfe 100644
+--- a/src/net/cgo_unix_cgo.go
++++ b/src/net/cgo_unix_cgo.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build cgo && !netgo && unix && !darwin
++//go:build cgo && !netgo && unix && !cosmo && !darwin
+ 
+ package net
+ 
+diff --git a/src/net/cgo_unix_cgo_resn.go b/src/net/cgo_unix_cgo_resn.go
+index 4fc747b5a339079a086b85cc54f29b1b04e7b84f..093eebf727969dafcddfb6e4c563fc900febe823 100644
+--- a/src/net/cgo_unix_cgo_resn.go
++++ b/src/net/cgo_unix_cgo_resn.go
+@@ -4,7 +4,7 @@
+ 
+ // res_nsearch, for cgo systems where that's available.
+ 
+-//go:build cgo && !netgo && unix && !(darwin || linux || openbsd)
++//go:build cgo && !netgo && unix && !(cosmo || darwin || linux || openbsd)
+ 
+ package net
+ 
+diff --git a/src/net/cgo_unix_syscall_cosmo.go b/src/net/cgo_unix_syscall_cosmo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..b430c0f0d7c5e01aa5fea964296fa75b74349ab1
+--- /dev/null
++++ b/src/net/cgo_unix_syscall_cosmo.go
+@@ -0,0 +1,99 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build !netgo && cosmo
++
++package net
++
++import (
++	"internal/syscall/unix"
++	"runtime"
++	"sync"
++	"syscall"
++	"unsafe"
++)
++
++const (
++	_C_AF_INET        = syscall.AF_INET
++	_C_AF_INET6       = syscall.AF_INET6
++	_C_AF_UNSPEC      = syscall.AF_UNSPEC
++	_C_EAI_ADDRFAMILY = unix.EAI_ADDRFAMILY
++	_C_EAI_AGAIN      = unix.EAI_AGAIN
++	_C_EAI_NONAME     = unix.EAI_NONAME
++	_C_EAI_SERVICE    = unix.EAI_SERVICE
++	_C_EAI_NODATA     = unix.EAI_NODATA
++	_C_EAI_OVERFLOW   = unix.EAI_OVERFLOW
++	_C_EAI_SYSTEM     = unix.EAI_SYSTEM
++	_C_IPPROTO_TCP    = syscall.IPPROTO_TCP
++	_C_IPPROTO_UDP    = syscall.IPPROTO_UDP
++	_C_SOCK_DGRAM     = syscall.SOCK_DGRAM
++	_C_SOCK_STREAM    = syscall.SOCK_STREAM
++)
++
++type (
++	_C_char               = byte
++	_C_int                = int32
++	_C_uchar              = byte
++	_C_uint               = uint32
++	_C_socklen_t          = int
++	_C_struct___res_state = struct{}
++	_C_struct_addrinfo    = unix.Addrinfo
++	_C_struct_sockaddr    = syscall.RawSockaddr
++)
++
++func _C_free(p unsafe.Pointer) { runtime.KeepAlive(p) }
++
++func _C_malloc(n uintptr) unsafe.Pointer {
++	if n == 0 {
++		n = 1
++	}
++	return unsafe.Pointer(&make([]byte, n)[0])
++}
++
++func _C_ai_addr(ai *_C_struct_addrinfo) **_C_struct_sockaddr { return &ai.Addr }
++func _C_ai_family(ai *_C_struct_addrinfo) *_C_int            { return &ai.Family }
++func _C_ai_flags(ai *_C_struct_addrinfo) *_C_int             { return &ai.Flags }
++func _C_ai_next(ai *_C_struct_addrinfo) **_C_struct_addrinfo { return &ai.Next }
++func _C_ai_protocol(ai *_C_struct_addrinfo) *_C_int          { return &ai.Protocol }
++func _C_ai_socktype(ai *_C_struct_addrinfo) *_C_int          { return &ai.Socktype }
++
++func _C_freeaddrinfo(ai *_C_struct_addrinfo) { unix.Freeaddrinfo(ai) }
++
++func _C_gai_strerror(eai _C_int) string { return unix.GaiStrerror(int(eai)) }
++
++func _C_getaddrinfo(hostname, servname *byte, hints *_C_struct_addrinfo, res **_C_struct_addrinfo) (int, error) {
++	return unix.Getaddrinfo(hostname, servname, hints, res)
++}
++
++// Cosmopolitan's resolver exposes process-global res_search rather than
++// the reentrant res_nsearch API. Serialize it for the standard library.
++var resSearchMu sync.Mutex
++
++func _C_res_ninit(*_C_struct___res_state) error {
++	resSearchMu.Lock()
++	return nil
++}
++
++func _C_res_nsearch(_ *_C_struct___res_state, dname *_C_char, class, typ int, ans *_C_char, anslen int) int {
++	n, _ := unix.ResSearch(dname, class, typ, ans, anslen)
++	return n
++}
++
++func _C_res_nclose(*_C_struct___res_state) { resSearchMu.Unlock() }
++
++func cgoNameinfoPTR(b []byte, sa *syscall.RawSockaddr, salen int) (int, error) {
++	return unix.Getnameinfo(sa, salen, &b[0], len(b), nil, 0, unix.NI_NAMEREQD)
++}
++
++func cgoSockaddrInet4(ip IP) *syscall.RawSockaddr {
++	sa := syscall.RawSockaddrInet4{Family: syscall.AF_INET}
++	copy(sa.Addr[:], ip)
++	return (*syscall.RawSockaddr)(unsafe.Pointer(&sa))
++}
++
++func cgoSockaddrInet6(ip IP, zone int) *syscall.RawSockaddr {
++	sa := syscall.RawSockaddrInet6{Family: syscall.AF_INET6, Scope_id: uint32(zone)}
++	copy(sa.Addr[:], ip)
++	return (*syscall.RawSockaddr)(unsafe.Pointer(&sa))
++}
+diff --git a/src/net/conf.go b/src/net/conf.go
+index 92c5618d1ec2217ff50bdffe38a63d5b19773ed6..6f2d4f7a80c2098d79caa043d88e5d3def2241ae 100644
+--- a/src/net/conf.go
++++ b/src/net/conf.go
+@@ -166,6 +166,11 @@ func initConfVal() {
+ // the cgo resolver.
+ func goosPrefersCgo() bool {
+ 	switch runtime.GOOS {
++	// Cosmopolitan uses one executable on hosts with materially different DNS
++	// configuration mechanisms. Its libc resolver handles those differences.
++	case "cosmo":
++		return true
++
+ 	// Historically on Windows and Plan 9 we prefer the
+ 	// cgo resolver (which doesn't use the cgo tool) rather than
+ 	// the go resolver. This is because originally these
+diff --git a/src/net/http/cgi/host.go b/src/net/http/cgi/host.go
+index 9075b7974037acf7b28ccaa47f10d66a6f0b7376..29445b118a54dd26a176d7b1a2bad9d130d52745 100644
+--- a/src/net/http/cgi/host.go
++++ b/src/net/http/cgi/host.go
+@@ -47,6 +47,9 @@ var osDefaultInheritEnv = func() []string {
+ 	switch runtime.GOOS {
+ 	case "darwin", "ios":
+ 		return []string{"DYLD_LIBRARY_PATH"}
++	case "cosmo":
++		// The host may be any system that cosmo supports.
++		return []string{"DYLD_LIBRARY_PATH", "LD_LIBRARY_PATH", "SystemRoot", "COMSPEC", "PATHEXT", "WINDIR"}
+ 	case "android", "linux", "freebsd", "netbsd", "openbsd":
+ 		return []string{"LD_LIBRARY_PATH"}
+ 	case "hpux":
+diff --git a/src/net/interface_bsd_cosmo.go b/src/net/interface_bsd_cosmo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..ffdcf7a2a5f352c0b9eba31b3e55667546bb94cb
+--- /dev/null
++++ b/src/net/interface_bsd_cosmo.go
+@@ -0,0 +1,79 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build cosmo
++
++package net
++
++import (
++	"internal/byteorder"
++	"internal/syscall/unix"
++)
++
++func readBSDInterfaces() ([]Interface, error) {
++	buf, err := unix.RouteRIB()
++	if err != nil {
++		return nil, err
++	}
++	host := unix.HostOS()
++	var version, ifinfo byte = 5, 0xe
++	bodyOff := 0
++	indexOff, flagsOff, mtuOff := 12, 8, 24
++	switch {
++	case host&unix.HostXNU != 0:
++		bodyOff = 0x70
++	case host&unix.HostFreeBSD != 0:
++		bodyOff = 0xa8
++	case host&unix.HostNetBSD != 0:
++		version, ifinfo = 4, 0x14
++		bodyOff = 0x98
++	case host&unix.HostOpenBSD != 0:
++		indexOff, flagsOff, mtuOff = 6, 16, 28
++	default:
++		return nil, nil
++	}
++	var ift []Interface
++	for len(buf) >= 4 {
++		n := int(byteorder.LEUint16(buf[:2]))
++		if n < 4 || n > len(buf) {
++			break
++		}
++		msg := buf[:n]
++		buf = buf[n:]
++		if msg[2] != version || msg[3] != ifinfo {
++			continue
++		}
++		bo := bodyOff
++		if host&unix.HostOpenBSD != 0 {
++			if len(msg) < 6 {
++				continue
++			}
++			bo = int(byteorder.LEUint16(msg[4:6]))
++		}
++		if bo < 0 || bo+8 > len(msg) || indexOff+2 > len(msg) || flagsOff+4 > len(msg) || mtuOff+4 > len(msg) {
++			continue
++		}
++		link := msg[bo:]
++		nameLen, addrLen := int(link[5]), int(link[6])
++		if link[1] != 18 || nameLen == 0 || 8+nameLen+addrLen > len(link) {
++			continue
++		}
++		index := int(byteorder.LEUint16(msg[indexOff : indexOff+2]))
++		if index <= 0 {
++			continue
++		}
++		var hw HardwareAddr
++		if addrLen > 0 {
++			hw = append(hw, link[8+nameLen:8+nameLen+addrLen]...)
++		}
++		ift = append(ift, Interface{
++			Index:        index,
++			MTU:          int(byteorder.LEUint32(msg[mtuOff : mtuOff+4])),
++			Name:         string(link[8 : 8+nameLen]),
++			HardwareAddr: hw,
++			Flags:        linkFlags(unix.IfFlagsFromHost(byteorder.LEUint32(msg[flagsOff : flagsOff+4]))),
++		})
++	}
++	return ift, nil
++}
+diff --git a/src/net/interface_cosmo.go b/src/net/interface_cosmo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..d6cf635f0ee0f0ffbf37585e0898615f71d00811
+--- /dev/null
++++ b/src/net/interface_cosmo.go
+@@ -0,0 +1,272 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++package net
++
++import (
++	"internal/poll"
++	"internal/strconv"
++	"internal/syscall/unix"
++	"os"
++	"runtime"
++	"sync"
++	"syscall"
++	"unsafe"
++)
++
++// An ifreq is libc's struct ifreq, which has the same layout on every host.
++type ifreq struct {
++	Name [16]byte
++	Ifru [24]byte
++}
++
++// An ifconf is libc's struct ifconf.
++type ifconf struct {
++	Len int32
++	_   int32
++	Req *ifreq
++}
++
++// hostInterfaces holds what the interface ioctls report.
++type hostInterfaces struct {
++	ift   []Interface
++	addrs []hostInterfaceAddr
++}
++
++type hostInterfaceAddr struct {
++	name string // interface name
++	addr *IPNet
++}
++
++// interfaceMu serializes the interface ioctls. On Windows, libc keeps
++// the adapter list in a global that SIOCGIFCONF frees and rebuilds.
++var interfaceMu sync.Mutex
++
++// readHostInterfaces lists the interfaces that have an IP address.
++//
++// SIOCGIFCONF reports only IPv4 addresses, on every host.
++// IPv6 addresses come from procfs, so only Linux provides them.
++func readHostInterfaces() (*hostInterfaces, error) {
++	host := unix.HostOS()
++	if host&unix.HostWindows != 0 {
++		return readWindowsInterfaces()
++	}
++	interfaceMu.Lock()
++	defer interfaceMu.Unlock()
++
++	hi := new(hostInterfaces)
++	if host&(unix.HostXNU|unix.HostOpenBSD|unix.HostFreeBSD|unix.HostNetBSD) != 0 {
++		ift, err := readBSDInterfaces()
++		if err != nil {
++			return nil, err
++		}
++		hi.ift = ift
++	}
++	s, err := sysSocket(syscall.AF_INET, syscall.SOCK_DGRAM, 0)
++	if err != nil {
++		return nil, err
++	}
++	defer poll.CloseFunc(s)
++
++	reqs, err := ifreqs(s)
++	if err != nil {
++		return nil, err
++	}
++	for _, ifr := range reqs {
++		if *(*uint16)(unsafe.Pointer(&ifr.Ifru)) != syscall.AF_INET {
++			continue
++		}
++		name := hi.add(s, ifr)
++		ip := IPv4(ifr.Ifru[4], ifr.Ifru[5], ifr.Ifru[6], ifr.Ifru[7])
++		// The request still holds the address, which Linux uses
++		// to choose among several on the same interface.
++		if err := unix.Ioctl(s, syscall.SIOCGIFNETMASK, unsafe.Pointer(&ifr)); err != nil {
++			return nil, os.NewSyscallError("ioctl", err)
++		}
++		mask := IPv4Mask(ifr.Ifru[4], ifr.Ifru[5], ifr.Ifru[6], ifr.Ifru[7])
++		hi.addrs = append(hi.addrs, hostInterfaceAddr{name, &IPNet{IP: ip, Mask: mask}})
++	}
++	hi.addProcIPv6(s, "/proc/net/if_inet6")
++	return hi, nil
++}
++
++// ifreqs returns the result of SIOCGIFCONF.
++func ifreqs(s int) ([]ifreq, error) {
++	// On BSD hosts libc does not check the length of the buffer.
++	// It converts at most 15000 bytes of records that are each at
++	// least 32 bytes long, so 512 entries are always enough there.
++	for n := 512; ; n *= 2 {
++		buf := make([]ifreq, n)
++		size := n * int(unsafe.Sizeof(ifreq{}))
++		ifc := ifconf{Len: int32(size), Req: &buf[0]}
++		err := unix.Ioctl(s, syscall.SIOCGIFCONF, unsafe.Pointer(&ifc))
++		runtime.KeepAlive(buf)
++		if err != nil {
++			return nil, os.NewSyscallError("ioctl", err)
++		}
++		// A full buffer may mean that the list was truncated.
++		if got := int(ifc.Len) / int(unsafe.Sizeof(ifreq{})); got < n-1 {
++			return buf[:got], nil
++		}
++	}
++}
++
++// add records the interface that ifr names, unless it is already known,
++// and returns the interface's name.
++func interfaceIoctl(s int, ifr ifreq, req int) (ifru [24]byte, ok bool) {
++	r := ifreq{Name: ifr.Name}
++	err := unix.Ioctl(s, req, unsafe.Pointer(&r))
++	return r.Ifru, err == nil
++}
++
++func (hi *hostInterfaces) add(s int, ifr ifreq) string {
++	name := string(ifr.Name[:])
++	for i := range len(name) {
++		// On Linux an address label such as "eth0:1" may
++		// take the place of the interface name.
++		if name[i] == 0 || name[i] == ':' {
++			name = name[:i]
++			break
++		}
++	}
++	for i := range hi.ift {
++		if hi.ift[i].Name == name {
++			if hi.ift[i].Flags == 0 {
++				if v, ok := interfaceIoctl(s, ifr, syscall.SIOCGIFFLAGS); ok {
++					hi.ift[i].Flags = linkFlags(unix.IfFlagsFromHost(uint32(*(*uint16)(unsafe.Pointer(&v)))))
++				}
++			}
++			return name
++		}
++	}
++
++	ifi := Interface{Name: name}
++	get := func(req int) (ifru [24]byte, ok bool) {
++		return interfaceIoctl(s, ifr, req)
++	}
++	// No host is known to support all of these,
++	// so leave the fields that are not available as zero.
++	if v, ok := get(syscall.SIOCGIFFLAGS); ok {
++		ifi.Flags = linkFlags(unix.IfFlagsFromHost(uint32(*(*uint16)(unsafe.Pointer(&v)))))
++	}
++	if v, ok := get(syscall.SIOCGIFMTU); ok {
++		ifi.MTU = int(*(*int32)(unsafe.Pointer(&v)))
++	}
++	if v, ok := get(syscall.SIOCGIFINDEX); ok {
++		ifi.Index = int(*(*int32)(unsafe.Pointer(&v)))
++	}
++	if v, ok := get(syscall.SIOCGIFHWADDR); ok {
++		const sysARPHRD_ETHER = 1 // see linux/if_arp.h
++		if *(*uint16)(unsafe.Pointer(&v)) == sysARPHRD_ETHER {
++			ifi.HardwareAddr = HardwareAddr(v[2:8:8])
++		}
++	}
++	hi.ift = append(hi.ift, ifi)
++	return name
++}
++
++// addProcIPv6 records the IPv6 addresses listed in the named file,
++// which has the format of Linux's /proc/net/if_inet6.
++// Not having the file is not an error.
++func (hi *hostInterfaces) addProcIPv6(s int, file string) {
++	fd, err := open(file)
++	if err != nil {
++		return
++	}
++	defer fd.close()
++	for line, ok := fd.readLine(); ok; line, ok = fd.readLine() {
++		// Address, index, prefix length, scope, flags, name.
++		// The numbers are in hexadecimal.
++		f := getFields(line)
++		if len(f) != 6 || len(f[0]) != 2*IPv6len || len(f[5]) >= len(ifreq{}.Name) {
++			continue
++		}
++		ip := make(IP, IPv6len)
++		valid := true
++		for i := range ip {
++			b, ok := xtoi2(f[0][2*i:2*i+2], 0)
++			ip[i] = b
++			valid = valid && ok
++		}
++		ones, err := strconv.ParseUint(f[2], 16, 8)
++		if !valid || err != nil || ones > 8*IPv6len {
++			continue
++		}
++		var ifr ifreq
++		copy(ifr.Name[:], f[5])
++		name := hi.add(s, ifr)
++		mask := CIDRMask(int(ones), 8*IPv6len)
++		hi.addrs = append(hi.addrs, hostInterfaceAddr{name, &IPNet{IP: ip, Mask: mask}})
++	}
++}
++
++// If the ifindex is zero, interfaceTable returns mappings of all
++// network interfaces. Otherwise it returns a mapping of a specific
++// interface.
++//
++// Only Linux and FreeBSD hosts report interface indexes.
++// Elsewhere Index is zero and lookups by index find nothing.
++func interfaceTable(ifindex int) ([]Interface, error) {
++	hi, err := readHostInterfaces()
++	if err != nil {
++		return nil, err
++	}
++	if ifindex == 0 {
++		return hi.ift, nil
++	}
++	for _, ifi := range hi.ift {
++		if ifi.Index == ifindex {
++			return []Interface{ifi}, nil
++		}
++	}
++	return nil, nil
++}
++
++func linkFlags(rawFlags uint32) Flags {
++	var f Flags
++	if rawFlags&syscall.IFF_UP != 0 {
++		f |= FlagUp
++	}
++	if rawFlags&syscall.IFF_RUNNING != 0 {
++		f |= FlagRunning
++	}
++	if rawFlags&syscall.IFF_BROADCAST != 0 {
++		f |= FlagBroadcast
++	}
++	if rawFlags&syscall.IFF_LOOPBACK != 0 {
++		f |= FlagLoopback
++	}
++	if rawFlags&syscall.IFF_POINTOPOINT != 0 {
++		f |= FlagPointToPoint
++	}
++	if rawFlags&syscall.IFF_MULTICAST != 0 {
++		f |= FlagMulticast
++	}
++	return f
++}
++
++// If the ifi is nil, interfaceAddrTable returns addresses for all
++// network interfaces. Otherwise it returns addresses for a specific
++// interface.
++func interfaceAddrTable(ifi *Interface) ([]Addr, error) {
++	hi, err := readHostInterfaces()
++	if err != nil {
++		return nil, err
++	}
++	var ifat []Addr
++	for _, a := range hi.addrs {
++		// Compare names because the index may not be known.
++		if ifi == nil || ifi.Name == a.name {
++			ifat = append(ifat, a.addr)
++		}
++	}
++	return ifat, nil
++}
++
++// interfaceMulticastAddrTable returns addresses for a specific
++// interface.
++func interfaceMulticastAddrTable(ifi *Interface) ([]Addr, error) {
++	// libc has no portable way to list joined groups.
++	return nil, nil
++}
+diff --git a/src/net/interface_windows_cosmo.go b/src/net/interface_windows_cosmo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..291ce2bf6bfa7ca73bb63d96c3e94b39763a7c7b
+--- /dev/null
++++ b/src/net/interface_windows_cosmo.go
+@@ -0,0 +1,137 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build cosmo
++
++package net
++
++import (
++	"internal/syscall/unix"
++	"syscall"
++	"unicode/utf16"
++	"unsafe"
++)
++
++const (
++	ifTypeEthernet     = 6
++	ifTypeTokenRing    = 9
++	ifTypePPP          = 23
++	ifTypeLoopback     = 24
++	ifTypeATM          = 37
++	ifTypeIEEE80211    = 71
++	ifTypeTunnel       = 131
++	ifTypeIEEE1394     = 144
++	ifOperStatusUp     = 1
++	maxAdapterAddrSize = 8
++)
++
++type adapterSocketAddress struct {
++	addr *syscall.RawSockaddrAny
++	len  int32
++	_    uint32
++}
++
++type adapterUnicastAddress struct {
++	length, flags                    uint32
++	next                             *adapterUnicastAddress
++	address                          adapterSocketAddress
++	prefixOrigin, suffixOrigin       uint32
++	dadState                         uint32
++	validLifetime, preferredLifetime uint32
++	leaseLifetime                    uint32
++	onLinkPrefixLength               uint8
++}
++
++type adapterAddress struct {
++	length, ifIndex uint32
++	next            *adapterAddress
++	adapterName     *byte
++	firstUnicast    *adapterUnicastAddress
++	firstAnycast    unsafe.Pointer
++	firstMulticast  unsafe.Pointer
++	firstDNS        unsafe.Pointer
++	dnsSuffix       *uint16
++	description     *uint16
++	friendlyName    *uint16
++	physicalAddress [maxAdapterAddrSize]byte
++	physicalLen     uint32
++	flags, mtu      uint32
++	ifType          uint32
++	operStatus      uint32
++	ipv6IfIndex     uint32
++	zoneIndices     [16]uint32
++}
++
++func utf16String(p *uint16) string {
++	if p == nil {
++		return ""
++	}
++	n := 0
++	for *(*uint16)(unsafe.Add(unsafe.Pointer(p), uintptr(n)*2)) != 0 {
++		n++
++	}
++	return string(utf16.Decode(unsafe.Slice(p, n)))
++}
++
++func readWindowsInterfaces() (*hostInterfaces, error) {
++	buf, err := unix.WindowsAdapterAddresses()
++	if err != nil {
++		return nil, err
++	}
++	hi := new(hostInterfaces)
++	for aa := (*adapterAddress)(unsafe.Pointer(&buf[0])); aa != nil; aa = aa.next {
++		index := aa.ifIndex
++		if index == 0 {
++			index = aa.ipv6IfIndex
++		}
++		if index == 0 {
++			continue
++		}
++		ifi := Interface{Index: int(index), Name: utf16String(aa.friendlyName)}
++		if aa.operStatus == ifOperStatusUp {
++			ifi.Flags |= FlagUp | FlagRunning
++		}
++		switch aa.ifType {
++		case ifTypeEthernet, ifTypeTokenRing, ifTypeIEEE80211, ifTypeIEEE1394:
++			ifi.Flags |= FlagBroadcast | FlagMulticast
++		case ifTypePPP, ifTypeTunnel:
++			ifi.Flags |= FlagPointToPoint | FlagMulticast
++		case ifTypeLoopback:
++			ifi.Flags |= FlagLoopback | FlagMulticast
++		case ifTypeATM:
++			ifi.Flags |= FlagBroadcast | FlagPointToPoint | FlagMulticast
++		}
++		if aa.mtu == ^uint32(0) {
++			ifi.MTU = -1
++		} else {
++			ifi.MTU = int(aa.mtu)
++		}
++		if aa.physicalLen > 0 && aa.physicalLen <= maxAdapterAddrSize {
++			ifi.HardwareAddr = append(HardwareAddr(nil), aa.physicalAddress[:aa.physicalLen]...)
++		}
++		hi.ift = append(hi.ift, ifi)
++		for ua := aa.firstUnicast; ua != nil; ua = ua.next {
++			if ua.address.addr == nil {
++				continue
++			}
++			family := ua.address.addr.Addr.Family
++			var ip IP
++			bits := 0
++			switch family {
++			case syscall.AF_INET:
++				sa := (*syscall.RawSockaddrInet4)(unsafe.Pointer(ua.address.addr))
++				ip = IPv4(sa.Addr[0], sa.Addr[1], sa.Addr[2], sa.Addr[3])
++				bits = 8 * IPv4len
++			case uint16(unix.HostAFINET6()):
++				sa := (*syscall.RawSockaddrInet6)(unsafe.Pointer(ua.address.addr))
++				ip = append(IP(nil), sa.Addr[:]...)
++				bits = 8 * IPv6len
++			}
++			if ip != nil && int(ua.onLinkPrefixLength) <= bits {
++				hi.addrs = append(hi.addrs, hostInterfaceAddr{ifi.Name, &IPNet{IP: ip, Mask: CIDRMask(int(ua.onLinkPrefixLength), bits)}})
++			}
++		}
++	}
++	return hi, nil
++}
+diff --git a/src/net/internal/socktest/sys_cloexec.go b/src/net/internal/socktest/sys_cloexec.go
+index d57f44d9ee363c78162e479f6a5c6d9ee30c8d6c..2e26dc9b99d22ad1ca6f8fec5044373f8f0366a6 100644
+--- a/src/net/internal/socktest/sys_cloexec.go
++++ b/src/net/internal/socktest/sys_cloexec.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build dragonfly || freebsd || linux || netbsd || openbsd || solaris
++//go:build cosmo || dragonfly || freebsd || linux || netbsd || openbsd || solaris
+ 
+ package socktest
+ 
+diff --git a/src/net/ipsock_posix.go b/src/net/ipsock_posix.go
+index 17bf49e2e6ec98a50be1bcad183582d563238bad..1381890bcd8e35ba26df9ab60488ccea702b9828 100644
+--- a/src/net/ipsock_posix.go
++++ b/src/net/ipsock_posix.go
+@@ -164,7 +164,7 @@ func favoriteAddrFamily(network string, laddr, raddr sockaddr, mode string) (fam
+ 
+ func internetSocket(ctx context.Context, net string, laddr, raddr sockaddr, sotype, proto int, mode string, ctrlCtxFn func(context.Context, string, string, syscall.RawConn) error) (fd *netFD, err error) {
+ 	switch runtime.GOOS {
+-	case "aix", "freebsd", "windows", "openbsd", "js", "wasip1":
++	case "aix", "cosmo", "freebsd", "windows", "openbsd", "js", "wasip1":
+ 		if mode == "dial" && raddr.isWildcard() {
+ 			raddr = raddr.toLocal(net)
+ 		}
+diff --git a/src/net/sock_cloexec.go b/src/net/sock_cloexec.go
+index 043522f0b6e154343c5a183611810f193e8881e6..bdc163484aa824d9fc94117a5fb97b4b1de55233 100644
+--- a/src/net/sock_cloexec.go
++++ b/src/net/sock_cloexec.go
+@@ -5,7 +5,7 @@
+ // This file implements sysSocket for platforms that provide a fast path for
+ // setting SetNonblock and CloseOnExec.
+ 
+-//go:build dragonfly || freebsd || linux || netbsd || openbsd
++//go:build cosmo || dragonfly || freebsd || linux || netbsd || openbsd
+ 
+ package net
+ 
+diff --git a/src/net/sock_stub.go b/src/net/sock_stub.go
+index fd86fa92dc81586d4092f3786b50560f969bfe0b..d3019db498c6ddfc7b614dcab7ae83551aad972c 100644
+--- a/src/net/sock_stub.go
++++ b/src/net/sock_stub.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || js || solaris || wasip1
++//go:build aix || cosmo || js || solaris || wasip1
+ 
+ package net
+ 
+diff --git a/src/net/sockopt_cosmo.go b/src/net/sockopt_cosmo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..32c17c11a72913a9804f492af13351e664ed0666
+--- /dev/null
++++ b/src/net/sockopt_cosmo.go
+@@ -0,0 +1,43 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++package net
++
++import (
++	"os"
++	"syscall"
++)
++
++func setDefaultSockopts(s, family, sotype int, ipv6only bool) error {
++	if family == syscall.AF_INET6 && sotype != syscall.SOCK_RAW {
++		// Allow both IP versions even if the OS default
++		// is otherwise. Note that some operating systems
++		// never admit this option.
++		syscall.SetsockoptInt(s, syscall.IPPROTO_IPV6, syscall.IPV6_V6ONLY, boolint(ipv6only))
++	}
++	if (sotype == syscall.SOCK_DGRAM || sotype == syscall.SOCK_RAW) && family != syscall.AF_UNIX {
++		// Allow broadcast.
++		return os.NewSyscallError("setsockopt", syscall.SetsockoptInt(s, syscall.SOL_SOCKET, syscall.SO_BROADCAST, 1))
++	}
++	return nil
++}
++
++func setDefaultListenerSockopts(s int) error {
++	// Allow reuse of recently-used addresses.
++	return os.NewSyscallError("setsockopt", syscall.SetsockoptInt(s, syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 1))
++}
++
++func setDefaultMulticastSockopts(s int) error {
++	// Allow multicast UDP and raw IP datagram sockets to listen
++	// concurrently across multiple listeners.
++	if err := syscall.SetsockoptInt(s, syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 1); err != nil {
++		return os.NewSyscallError("setsockopt", err)
++	}
++	// BSD hosts also need SO_REUSEPORT. Windows does not have it.
++	err := syscall.SetsockoptInt(s, syscall.SOL_SOCKET, syscall.SO_REUSEPORT, 1)
++	if err == syscall.ENOPROTOOPT {
++		return nil
++	}
++	return os.NewSyscallError("setsockopt", err)
++}
+diff --git a/src/net/sockoptip4_bsdvar.go b/src/net/sockoptip4_bsdvar.go
+index 3e9ba1ee7867e75746d460ab926055d1e668e35d..6e9385f9a8c078f27511b40adf2c66dd4f755f45 100644
+--- a/src/net/sockoptip4_bsdvar.go
++++ b/src/net/sockoptip4_bsdvar.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || dragonfly || freebsd || netbsd || openbsd || solaris
++//go:build aix || cosmo || darwin || dragonfly || freebsd || netbsd || openbsd || solaris
+ 
+ package net
+ 
+diff --git a/src/net/tcpsockopt_unix.go b/src/net/tcpsockopt_unix.go
+index 1f7617897a4d9c35c9ac8019d67f1eb61060e764..b5af06fcf066ed60c8af6bf0c740277978025368 100644
+--- a/src/net/tcpsockopt_unix.go
++++ b/src/net/tcpsockopt_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || dragonfly || freebsd || illumos || linux || netbsd
++//go:build aix || cosmo || dragonfly || freebsd || illumos || linux || netbsd
+ 
+ package net
+ 
+diff --git a/src/net/unixsock_readmsg_cloexec.go b/src/net/unixsock_readmsg_cloexec.go
+index fa4fd7d9331f422bdad34e3efbb24786df5739f3..a7e65e8a26894484add67a10f62a9a52cb461143 100644
+--- a/src/net/unixsock_readmsg_cloexec.go
++++ b/src/net/unixsock_readmsg_cloexec.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || freebsd || solaris
++//go:build aix || cosmo || darwin || freebsd || solaris
+ 
+ package net
+ 
+diff --git a/src/os/dir_darwin.go b/src/os/dir_libc.go
+similarity index 89%
+rename from src/os/dir_darwin.go
+rename to src/os/dir_libc.go
+index c82428d5d20e4b13122ac6d7208515cd286b70c2..b73c9139220078322c9748344d455086e5b0c0e8 100644
+--- a/src/os/dir_darwin.go
++++ b/src/os/dir_libc.go
+@@ -2,10 +2,13 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
++//go:build cosmo || darwin
++
+ package os
+ 
+ import (
+ 	"errors"
++	"internal/syscall/unix"
+ 	"io"
+ 	"runtime"
+ 	"syscall"
+@@ -21,7 +24,7 @@ func (d *dirInfo) close() {
+ 	if d.dir == 0 {
+ 		return
+ 	}
+-	closedir(d.dir)
++	unix.Closedir(d.dir)
+ 	d.dir = 0
+ }
+ 
+@@ -54,7 +57,7 @@ func (f *File) readdir(n int, mode readdirMode) (names []string, dirents []DirEn
+ 	var dirent syscall.Dirent
+ 	var entptr *syscall.Dirent
+ 	for len(names)+len(dirents)+len(infos) < size || n == -1 {
+-		if errno := readdir_r(d.dir, &dirent, &entptr); errno != 0 {
++		if errno := unix.ReaddirR(d.dir, &dirent, &entptr); errno != 0 {
+ 			if errno == syscall.EINTR {
+ 				continue
+ 			}
+@@ -72,7 +75,9 @@ func (f *File) readdir(n int, mode readdirMode) (names []string, dirents []DirEn
+ 		//   as such entries represent files which have been deleted but not
+ 		//   yet removed from the directory entry.
+ 		//
+-		if dirent.Ino == 0 {
++		// On cosmo the host may be Linux, where some file systems
++		// return valid files with zero inodes, so check below.
++		if dirent.Ino == 0 && runtime.GOOS != "cosmo" {
+ 			continue
+ 		}
+ 		name := (*[len(syscall.Dirent{}.Name)]byte)(unsafe.Pointer(&dirent.Name))[:]
+@@ -86,6 +91,11 @@ func (f *File) readdir(n int, mode readdirMode) (names []string, dirents []DirEn
+ 		if string(name) == "." || string(name) == ".." {
+ 			continue
+ 		}
++		if dirent.Ino == 0 {
++			if _, err := f.lstatat(string(name)); IsNotExist(err) {
++				continue
++			}
++		}
+ 		if mode == readdirName {
+ 			names = append(names, string(name))
+ 		} else if mode == readdirDirEntry {
+@@ -145,11 +155,3 @@ func dtToType(typ uint8) FileMode {
+ 	}
+ 	return ^FileMode(0)
+ }
+-
+-// Implemented in syscall/syscall_darwin.go.
+-
+-//go:linkname closedir syscall.closedir
+-func closedir(dir uintptr) (err error)
+-
+-//go:linkname readdir_r syscall.readdir_r
+-func readdir_r(dir uintptr, entry *syscall.Dirent, result **syscall.Dirent) (res syscall.Errno)
+diff --git a/src/os/eloop_netbsd.go b/src/os/eloop_eftype.go
+similarity index 83%
+rename from src/os/eloop_netbsd.go
+rename to src/os/eloop_eftype.go
+index 670c88a835981262bd54f908bbbaf0d77258b5c9..12f661cb02ad473f1e0fc609b5dd1d06d8a084cb 100644
+--- a/src/os/eloop_netbsd.go
++++ b/src/os/eloop_eftype.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build netbsd
++//go:build cosmo || netbsd
+ 
+ package os
+ 
+@@ -11,6 +11,7 @@ import "syscall"
+ // isNoFollowErr reports whether err may result from O_NOFOLLOW blocking an open operation.
+ func isNoFollowErr(err error) bool {
+ 	// NetBSD returns EFTYPE, but check the other possibilities as well.
++	// A cosmo program may be running on NetBSD or on any other host.
+ 	switch err {
+ 	case syscall.ELOOP, syscall.EMLINK, syscall.EFTYPE:
+ 		return true
+diff --git a/src/os/executable_cosmo.go b/src/os/executable_cosmo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..d07acae71ff252ea32c9f836a8ef5903dfa3c0ab
+--- /dev/null
++++ b/src/os/executable_cosmo.go
+@@ -0,0 +1,21 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++package os
++
++import (
++	"errors"
++	"internal/syscall/unix"
++)
++
++func executable() (string, error) {
++	// libc returns an empty name when it cannot trust the
++	// information it has, such as in a set-user-ID program.
++	// Its last resort is a copy of argv[0], which may be relative.
++	path := unix.ProgramExecutableName()
++	if path == "" || path[0] != '/' {
++		return "", errors.New("cannot determine executable path")
++	}
++	return path, nil
++}
+diff --git a/src/os/file_unix.go b/src/os/file_unix.go
+index 6f9cab788b556005ff4ced5e62b9dd6ac5c5ce14..398b68bbc66d24578572cdf80cd2073c42d05604 100644
+--- a/src/os/file_unix.go
++++ b/src/os/file_unix.go
+@@ -154,29 +154,24 @@ func newFile(fd int, name string, kind newFileKind, nonBlocking bool) *File {
+ 
+ 	pollable := kind == kindOpenFile || kind == kindPipe || kind == kindSock || nonBlocking
+ 
+-	// Things like regular files and FIFOs in kqueue on *BSD/Darwin
+-	// may not work properly (or accurately according to its manual).
+-	// As a result, we should avoid adding those to the kqueue-based
+-	// netpoller. Check out #19093, #24164, and #66239 for more contexts.
++	// Regular files and directories must not be registered with poll-based or
++	// kqueue-based netpollers. poll reports them always ready, while kqueue on
++	// the BSDs has the platform-specific behavior described below. See #19093,
++	// #24164, and #66239.
+ 	//
+-	// If the fd was passed to us via any path other than OpenFile,
+-	// we assume those callers know what they were doing, so we won't
+-	// perform this check and allow it to be added to the kqueue.
++	// If the fd was passed to us via any path other than OpenFile, we assume
++	// those callers know what they were doing, so we skip this check.
+ 	if kind == kindOpenFile {
+ 		switch runtime.GOOS {
+-		case "darwin", "ios", "dragonfly", "freebsd", "netbsd", "openbsd":
++		case "cosmo", "darwin", "ios", "dragonfly", "freebsd", "netbsd", "openbsd":
+ 			var st syscall.Stat_t
+ 			err := ignoringEINTR(func() error {
+ 				return syscall.Fstat(fd, &st)
+ 			})
+ 			typ := st.Mode & syscall.S_IFMT
+-			// Don't try to use kqueue with regular files on *BSDs.
+-			// On FreeBSD a regular file is always
+-			// reported as ready for writing.
+-			// On Dragonfly, NetBSD and OpenBSD the fd is signaled
+-			// only once as ready (both read and write).
+-			// Issue 19093.
+-			// Also don't add directories to the netpoller.
++			// Don't try to use the netpoller with regular files or
++			// directories. On cosmo the poller is poll based, and the
++			// executable may run on any supported host.
+ 			if err == nil && (typ == syscall.S_IFREG || typ == syscall.S_IFDIR) {
+ 				pollable = false
+ 			}
+@@ -388,15 +383,16 @@ func Remove(name string) error {
+ }
+ 
+ func tempDir() string {
+-	dir := Getenv("TMPDIR")
+-	if dir == "" {
+-		if runtime.GOOS == "android" {
+-			dir = "/data/local/tmp"
+-		} else {
+-			dir = "/tmp"
+-		}
++	if dir := Getenv("TMPDIR"); dir != "" {
++		return dir
++	}
++	if dir := cosmoTempDir(); dir != "" {
++		return dir
++	}
++	if runtime.GOOS == "android" {
++		return "/data/local/tmp"
+ 	}
+-	return dir
++	return "/tmp"
+ }
+ 
+ // Link creates newname as a hard link to the oldname file.
+diff --git a/src/os/pipe2_unix.go b/src/os/pipe2_unix.go
+index dca83a529bb0a56894baecd727e059f73e47e795..080d6dfe8b6642edc8a242416db0c36200a4203e 100644
+--- a/src/os/pipe2_unix.go
++++ b/src/os/pipe2_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build dragonfly || freebsd || linux || netbsd || openbsd || solaris
++//go:build cosmo || dragonfly || freebsd || linux || netbsd || openbsd || solaris
+ 
+ package os
+ 
+diff --git a/src/os/stat_cosmo.go b/src/os/stat_cosmo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..3b0d73447aecf6a85a61471bc2543eeb85c5a023
+--- /dev/null
++++ b/src/os/stat_cosmo.go
+@@ -0,0 +1,48 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++package os
++
++import (
++	"internal/filepathlite"
++	"syscall"
++	"time"
++)
++
++func fillFileStatFromSys(fs *fileStat, name string) {
++	fs.name = filepathlite.Base(name)
++	fs.size = fs.sys.Size
++	fs.modTime = time.Unix(fs.sys.Mtim.Unix())
++	fs.mode = FileMode(fs.sys.Mode & 0777)
++	switch fs.sys.Mode & syscall.S_IFMT {
++	case syscall.S_IFBLK:
++		fs.mode |= ModeDevice
++	case syscall.S_IFCHR:
++		fs.mode |= ModeDevice | ModeCharDevice
++	case syscall.S_IFDIR:
++		fs.mode |= ModeDir
++	case syscall.S_IFIFO:
++		fs.mode |= ModeNamedPipe
++	case syscall.S_IFLNK:
++		fs.mode |= ModeSymlink
++	case syscall.S_IFREG:
++		// nothing to do
++	case syscall.S_IFSOCK:
++		fs.mode |= ModeSocket
++	}
++	if fs.sys.Mode&syscall.S_ISGID != 0 {
++		fs.mode |= ModeSetgid
++	}
++	if fs.sys.Mode&syscall.S_ISUID != 0 {
++		fs.mode |= ModeSetuid
++	}
++	if fs.sys.Mode&syscall.S_ISVTX != 0 {
++		fs.mode |= ModeSticky
++	}
++}
++
++// For testing.
++func atime(fi FileInfo) time.Time {
++	return time.Unix(fi.Sys().(*syscall.Stat_t).Atim.Unix())
++}
+diff --git a/src/os/statat_unix.go b/src/os/statat_unix.go
+index 8552e49065a8893a7aaa79df987f57d27a289a55..55c087a46be38b78b26e96f609cd109a38f9e5b0 100644
+--- a/src/os/statat_unix.go
++++ b/src/os/statat_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || dragonfly || freebsd || wasip1 || linux || netbsd || openbsd || solaris
++//go:build aix || cosmo || darwin || dragonfly || freebsd || wasip1 || linux || netbsd || openbsd || solaris
+ 
+ package os
+ 
+diff --git a/src/os/sticky_bsd.go b/src/os/sticky_bsd.go
+index a6d933950584c87cc7d45c90075c077630005c0f..ff6d800759b7692dd228f9c4dd91c3e8f10e8a0a 100644
+--- a/src/os/sticky_bsd.go
++++ b/src/os/sticky_bsd.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || darwin || dragonfly || freebsd || (js && wasm) || netbsd || openbsd || solaris || wasip1
++//go:build aix || cosmo || darwin || dragonfly || freebsd || (js && wasm) || netbsd || openbsd || solaris || wasip1
+ 
+ package os
+ 
+diff --git a/src/os/sticky_notbsd.go b/src/os/sticky_notbsd.go
+index 1d289b0fe317d99f1252fc979153d035f9b163d9..2a9876659b97fdc087707521f31e873ea8c43837 100644
+--- a/src/os/sticky_notbsd.go
++++ b/src/os/sticky_notbsd.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build !aix && !darwin && !dragonfly && !freebsd && !js && !netbsd && !openbsd && !solaris && !wasip1
++//go:build !aix && !cosmo && !darwin && !dragonfly && !freebsd && !js && !netbsd && !openbsd && !solaris && !wasip1
+ 
+ package os
+ 
+diff --git a/src/os/sys_cosmo.go b/src/os/sys_cosmo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..b2485b7ec9c85086540a02c7cb8b1c45d0ee0849
+--- /dev/null
++++ b/src/os/sys_cosmo.go
+@@ -0,0 +1,20 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++package os
++
++import "internal/syscall/unix"
++
++func hostname() (string, error) {
++	var buf [256]byte
++	if err := unix.GetHostname(buf[:]); err != nil {
++		return "", NewSyscallError("gethostname", err)
++	}
++	for i, b := range buf {
++		if b == 0 {
++			return string(buf[:i]), nil
++		}
++	}
++	return string(buf[:]), nil
++}
+diff --git a/src/os/tempdir_cosmo.go b/src/os/tempdir_cosmo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..697d4d51db630924566f688da715c0e611b1d4de
+--- /dev/null
++++ b/src/os/tempdir_cosmo.go
+@@ -0,0 +1,20 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build cosmo
++
++package os
++
++import "internal/syscall/unix"
++
++func cosmoTempDir() string {
++	if unix.HostIsWindows() {
++		for _, name := range [...]string{"TMP", "TEMP", "USERPROFILE", "WINDIR"} {
++			if dir := Getenv(name); dir != "" {
++				return dir
++			}
++		}
++	}
++	return ""
++}
+diff --git a/src/os/tempdir_notcosmo.go b/src/os/tempdir_notcosmo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..da6758db93d43574efb42bf5d460e20c129613da
+--- /dev/null
++++ b/src/os/tempdir_notcosmo.go
+@@ -0,0 +1,9 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build !cosmo
++
++package os
++
++func cosmoTempDir() string { return "" }
+diff --git a/src/os/user/cgo_listgroups_unix.go b/src/os/user/cgo_listgroups_unix.go
+index bbf1886b3c0277c206f23d64e29ddaf899de76a0..a1006821cd1ce3c7c8182f8d3e7036ffeb3e8ff6 100644
+--- a/src/os/user/cgo_listgroups_unix.go
++++ b/src/os/user/cgo_listgroups_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build (cgo || darwin) && !osusergo && unix && !android && !aix
++//go:build (cgo || cosmo || darwin) && !osusergo && unix && !android && !aix
+ 
+ package user
+ 
+diff --git a/src/os/user/cgo_lookup_cgo.go b/src/os/user/cgo_lookup_cgo.go
+index 4f78dcad23dbd9ff547a1e759a34c771e8a1b59b..b68636a086024b712c9b00d8d22bf5bc063c130c 100644
+--- a/src/os/user/cgo_lookup_cgo.go
++++ b/src/os/user/cgo_lookup_cgo.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build cgo && !osusergo && unix && !android && !darwin
++//go:build cgo && !osusergo && unix && !android && !cosmo && !darwin
+ 
+ package user
+ 
+diff --git a/src/os/user/cgo_lookup_cosmo.go b/src/os/user/cgo_lookup_cosmo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..91775e8cd2958067217f74321597942fdc3b582e
+--- /dev/null
++++ b/src/os/user/cgo_lookup_cosmo.go
+@@ -0,0 +1,74 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build cosmo && !osusergo
++
++package user
++
++import (
++	"internal/syscall/unix"
++	"syscall"
++	"unsafe"
++)
++
++type _C_char = byte
++type _C_int = int32
++type _C_gid_t = uint32
++type _C_uid_t = uint32
++type _C_size_t = uintptr
++type _C_long = int64
++type _C_struct_group = unix.Group
++type _C_struct_passwd = unix.Passwd
++
++func _C_pw_uid(p *_C_struct_passwd) _C_uid_t   { return p.UID }
++func _C_pw_uidp(p *_C_struct_passwd) *_C_uid_t { return &p.UID }
++func _C_pw_gid(p *_C_struct_passwd) _C_gid_t   { return p.GID }
++func _C_pw_gidp(p *_C_struct_passwd) *_C_gid_t { return &p.GID }
++func _C_pw_name(p *_C_struct_passwd) *_C_char  { return p.Name }
++func _C_pw_gecos(p *_C_struct_passwd) *_C_char { return p.Gecos }
++func _C_pw_dir(p *_C_struct_passwd) *_C_char   { return p.Dir }
++func _C_gr_gid(g *_C_struct_group) _C_gid_t    { return g.GID }
++func _C_gr_name(g *_C_struct_group) *_C_char   { return g.Name }
++
++func _C_GoString(p *_C_char) string {
++	if p == nil {
++		return ""
++	}
++	n := 0
++	for *(*byte)(unsafe.Add(unsafe.Pointer(p), n)) != 0 {
++		n++
++	}
++	return string(unsafe.Slice(p, n))
++}
++
++func _C_getpwnam_r(name *_C_char, buf *_C_char, size _C_size_t) (pwd _C_struct_passwd, found bool, errno syscall.Errno) {
++	var result *_C_struct_passwd
++	errno = unix.GetpwnamR(name, &pwd, buf, size, &result)
++	return pwd, result != nil, errno
++}
++
++func _C_getpwuid_r(uid _C_uid_t, buf *_C_char, size _C_size_t) (pwd _C_struct_passwd, found bool, errno syscall.Errno) {
++	var result *_C_struct_passwd
++	errno = unix.GetpwuidR(uid, &pwd, buf, size, &result)
++	return pwd, result != nil, errno
++}
++
++func _C_getgrnam_r(name *_C_char, buf *_C_char, size _C_size_t) (grp _C_struct_group, found bool, errno syscall.Errno) {
++	var result *_C_struct_group
++	errno = unix.GetgrnamR(name, &grp, buf, size, &result)
++	return grp, result != nil, errno
++}
++
++func _C_getgrgid_r(gid _C_gid_t, buf *_C_char, size _C_size_t) (grp _C_struct_group, found bool, errno syscall.Errno) {
++	var result *_C_struct_group
++	errno = unix.GetgrgidR(gid, &grp, buf, size, &result)
++	return grp, result != nil, errno
++}
++
++const (
++	_C__SC_GETGR_R_SIZE_MAX = 69
++	_C__SC_GETPW_R_SIZE_MAX = 70
++)
++
++func _C_sysconf(key _C_int) _C_long { return _C_long(unix.Sysconf(key)) }
+diff --git a/src/os/user/cgo_lookup_unix.go b/src/os/user/cgo_lookup_unix.go
+index 1c9a289672133a878ceea26a783ed025f0088ab4..4632619f15ea62d42140082e2cc21b86d8640a4d 100644
+--- a/src/os/user/cgo_lookup_unix.go
++++ b/src/os/user/cgo_lookup_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build (cgo || darwin) && !osusergo && unix && !android
++//go:build (cgo || cosmo || darwin) && !osusergo && unix && !android
+ 
+ package user
+ 
+diff --git a/src/os/user/getgrouplist_cosmo.go b/src/os/user/getgrouplist_cosmo.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..689ea696abefe4e9ea15ed58b8f87d03457d7a97
+--- /dev/null
++++ b/src/os/user/getgrouplist_cosmo.go
+@@ -0,0 +1,13 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build cosmo && !osusergo
++
++package user
++
++import "internal/syscall/unix"
++
++func getGroupList(name *_C_char, userGID _C_gid_t, gids *_C_gid_t, n *_C_int) _C_int {
++	return unix.Getgrouplist(name, userGID, gids, n)
++}
+diff --git a/src/os/user/getgrouplist_unix.go b/src/os/user/getgrouplist_unix.go
+index 9b033b89815e31f9226a6715b6a75efbcd7c175f..db2e8fbb1f3b49c790748b14c96a3ea4a9380943 100644
+--- a/src/os/user/getgrouplist_unix.go
++++ b/src/os/user/getgrouplist_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build cgo && !osusergo && unix && !android && !aix && !darwin
++//go:build cgo && !osusergo && unix && !android && !aix && !cosmo && !darwin
+ 
+ package user
+ 
+diff --git a/src/os/user/listgroups_unix.go b/src/os/user/listgroups_unix.go
+index f370ec19d7d8d33518ca003a506e3b4e173a1557..669f7db1d27646bce09529b87a5aa0c697bb9066 100644
+--- a/src/os/user/listgroups_unix.go
++++ b/src/os/user/listgroups_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build (((unix && !android) || (js && wasm) || wasip1) && ((!cgo && !darwin) || osusergo)) || aix
++//go:build (((unix && !android) || (js && wasm) || wasip1) && ((!cgo && !cosmo && !darwin) || osusergo)) || aix
+ 
+ package user
+ 
+diff --git a/src/os/user/lookup_stubs.go b/src/os/user/lookup_stubs.go
+index 89dfe455b546e8d1df48e526637d022ebfcee1b5..eeb6bc1a16124dd3bb16db3ef4e32b5740a6994c 100644
+--- a/src/os/user/lookup_stubs.go
++++ b/src/os/user/lookup_stubs.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build (!cgo && !darwin && !windows && !plan9) || android || (osusergo && !windows && !plan9)
++//go:build (!cgo && !cosmo && !darwin && !windows && !plan9) || android || (osusergo && !windows && !plan9)
+ 
+ package user
+ 
+diff --git a/src/os/user/lookup_unix.go b/src/os/user/lookup_unix.go
+index 00da5808c5a6250b567e73d4dceccfad68542652..fc1427b849185a753062909d507e167008d8c55c 100644
+--- a/src/os/user/lookup_unix.go
++++ b/src/os/user/lookup_unix.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build ((unix && !android) || (js && wasm) || wasip1) && ((!cgo && !darwin) || osusergo)
++//go:build (((unix && !android && !cosmo) || (js && wasm) || wasip1) && ((!cgo && !darwin) || osusergo)) || (cosmo && osusergo)
+ 
+ package user
+ 
+diff --git a/src/os/wait_unimp.go b/src/os/wait_unimp.go
+index 2547333dfc6dd820d402afbbd074389b723b498e..caecc9658f86fc99d4e1d65891f3727cc5a7bfb0 100644
+--- a/src/os/wait_unimp.go
++++ b/src/os/wait_unimp.go
+@@ -2,10 +2,10 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-// aix, darwin, js/wasm, openbsd, solaris and wasip1 don't implement
++// aix, cosmo, darwin, js/wasm, openbsd, solaris and wasip1 don't implement
+ // waitid/wait6.
+ 
+-//go:build aix || darwin || (js && wasm) || openbsd || solaris || wasip1
++//go:build aix || cosmo || darwin || (js && wasm) || openbsd || solaris || wasip1
+ 
+ package os
+ 

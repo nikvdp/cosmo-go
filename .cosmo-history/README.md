@@ -11,7 +11,7 @@ To reconstruct and build the toolchain from a clean checkout:
 git clone https://go.googlesource.com/go go
 git -C go checkout e580d345730fd53d8e8a2c660a9b8b91a781632a
 git -C go am "$PWD"/review/*.patch
-export PATH="$HOME/.cache/cosmo-go/cosmocc-5.1.0/bin:$PATH"
+export PATH="/path/to/cosmocc-5.1.0/bin:$PATH"
 cd go/src
 GOROOT_BOOTSTRAP=/usr/local/go ./make.bash
 cd ../..

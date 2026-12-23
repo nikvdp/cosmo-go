@@ -1,0 +1,535 @@
+From 32446c5070a0e789cf8aad54f205803040bb3763 Mon Sep 17 00:00:00 2001
+From: Nik V <github@nikvdp.com>
+Date: Wed, 23 Dec 2026 04:23:25 +0000
+Subject: [PATCH 2/6] cmd: link GOOS=cosmo programs with Cosmopolitan
+
+Synthetic review commit generated from the native GOOS=cosmo source tree.
+
+Source-Commit: f33788b49e475237c53b2ea8d815ca6dc0736d06
+Base-Commit: e580d345730fd53d8e8a2c660a9b8b91a781632a
+---
+ src/cmd/go/internal/work/exec.go    |  12 +++-
+ src/cmd/internal/buildid/buildid.go |  45 ++++++++++++
+ src/cmd/internal/obj/x86/asm6.go    |  24 +++----
+ src/cmd/internal/obj/x86/obj6.go    |  20 +++++-
+ src/cmd/internal/objabi/head.go     |   5 ++
+ src/cmd/link/internal/amd64/obj.go  |   1 +
+ src/cmd/link/internal/arm64/obj.go  |   1 +
+ src/cmd/link/internal/ld/asmb.go    |   3 +-
+ src/cmd/link/internal/ld/lib.go     | 108 +++++++++++++++++++++++++++-
+ src/cmd/link/internal/ld/sym.go     |   1 +
+ src/cmd/link/internal/ld/target.go  |   2 +-
+ src/debug/buildinfo/buildinfo.go    |  57 +++++++++++++++
+ 12 files changed, 261 insertions(+), 18 deletions(-)
+
+diff --git a/src/cmd/go/internal/work/exec.go b/src/cmd/go/internal/work/exec.go
+index 4984824adc3a7b8141c2c9081d730044689980d1..77443b8ab3757e3b55f0428a715ee63e4666b7ad 100644
+--- a/src/cmd/go/internal/work/exec.go
++++ b/src/cmd/go/internal/work/exec.go
+@@ -2855,6 +2855,10 @@ func isObject(s string) bool {
+ 			return true
+ 		}
+ 	}
++	if bytes.HasPrefix(buf, []byte("MZqFpD='")) {
++		id, err := buildid.ReadFile(s)
++		return err == nil && id != ""
++	}
+ 	return false
+ }
+ 
+@@ -3288,7 +3292,13 @@ func (b *Builder) gccSupportsFlag(compiler []string, flag string) bool {
+ 		cmdArgs = append(cmdArgs, "-c")
+ 	}
+ 
+-	cmdArgs = append(cmdArgs, "-x", "c", "-", "-o", tmp)
++	if cfg.Goos == "cosmo" {
++		// Cosmopolitan's compiler driver does not support source from stdin.
++		// Probe flags with the existing trivial C source instead.
++		cmdArgs = append(cmdArgs, "-x", "c", filepath.Join(cfg.GOROOT, "src", "runtime", "cgo", "gcc_empty.c"), "-o", tmp)
++	} else {
++		cmdArgs = append(cmdArgs, "-x", "c", "-", "-o", tmp)
++	}
+ 
+ 	if cfg.BuildN {
+ 		sh.ShowCmd(b.WorkDir, "%s || true", joinUnambiguously(cmdArgs))
+diff --git a/src/cmd/internal/buildid/buildid.go b/src/cmd/internal/buildid/buildid.go
+index 1e8855d3aca7d717d2caec7d6452d08b9db9aa3a..cd35dcac5a743f46ecf7af560cfaa0c6ac412c31 100644
+--- a/src/cmd/internal/buildid/buildid.go
++++ b/src/cmd/internal/buildid/buildid.go
+@@ -7,6 +7,7 @@ package buildid
+ import (
+ 	"bytes"
+ 	"debug/elf"
++	"encoding/binary"
+ 	"fmt"
+ 	"internal/xcoff"
+ 	"io"
+@@ -242,6 +243,7 @@ var (
+ 	goBuildEnd    = []byte("\"\n \xff")
+ 
+ 	elfPrefix = []byte("\x7fELF")
++	apePrefix = []byte("MZqFpD='")
+ 
+ 	machoPrefixes = [][]byte{
+ 		{0xfe, 0xed, 0xfa, 0xce},
+@@ -293,9 +295,52 @@ func readBinary(name string, f *os.File) (id string, err error) {
+ 			return readMacho(name, f, data)
+ 		}
+ 	}
++	if bytes.HasPrefix(data, apePrefix) {
++		return readAPEBuildID(name, f)
++	}
+ 	return readRaw(name, data)
+ }
+ 
++// readAPEBuildID finds the ELF Go build ID note inside an Actually Portable
++// Executable. The APE header precedes the embedded ELF image, so readELF
++// cannot find this note from offset zero.
++func readAPEBuildID(name string, f *os.File) (string, error) {
++	const chunkSize = 32 << 10
++	buf := make([]byte, chunkSize+15)
++	var off int64
++	keep := 0
++	for {
++		n, err := f.ReadAt(buf[keep:], off)
++		total := keep + n
++		for i := 0; i+16 <= total; i++ {
++			if binary.LittleEndian.Uint32(buf[i:]) != 4 ||
++				binary.LittleEndian.Uint32(buf[i+8:]) != 4 ||
++				!bytes.Equal(buf[i+12:i+16], elfGoNote) {
++				continue
++			}
++			size := binary.LittleEndian.Uint32(buf[i+4:])
++			if size == 0 || size > uint32(readSize) {
++				continue
++			}
++			desc := make([]byte, size)
++			pos := off - int64(keep) + int64(i+16)
++			if _, err := f.ReadAt(desc, pos); err != nil {
++				return "", err
++			}
++			return string(bytes.TrimRight(desc, "\x00")), nil
++		}
++		if err == io.EOF {
++			return "", nil
++		}
++		if err != nil {
++			return "", &fs.PathError{Op: "parse", Path: name, Err: err}
++		}
++		keep = min(total, 15)
++		copy(buf[:keep], buf[total-keep:total])
++		off += int64(n)
++	}
++}
++
+ // readRaw finds the raw build ID stored in text segment data.
+ func readRaw(name string, data []byte) (id string, err error) {
+ 	i := bytes.Index(data, goBuildPrefix)
+diff --git a/src/cmd/internal/obj/x86/asm6.go b/src/cmd/internal/obj/x86/asm6.go
+index cf63869bea11aa305ad0fe0e7ca419859d2ee77e..bdc8503165d38012c2f45e3921f7b5c6d5e038fe 100644
+--- a/src/cmd/internal/obj/x86/asm6.go
++++ b/src/cmd/internal/obj/x86/asm6.go
+@@ -3707,14 +3707,24 @@ func (ab *AsmBuf) asmandsz(ctxt *obj.Link, cursym *obj.LSym, p *obj.Prog, a *obj
+ 		goto putrelv
+ 	}
+ 
++	if REG_AX <= base && base <= REG_R15 && a.Index == REG_TLS && !ctxt.Flag_shared && !isAndroid &&
++		ctxt.Headtype != objabi.Hwindows {
++		rel = obj.Reloc{}
++		rel.Type = objabi.R_TLS_LE
++		rel.Siz = 4
++		rel.Sym = nil
++		rel.Add = int64(v)
++		v = 0
++	}
++
+ 	if base == REG_SP || base == REG_R12 {
+-		if v == 0 {
++		if v == 0 && rel.Siz == 0 {
+ 			ab.Put1(byte(0<<6 | reg[base]<<0 | r<<3))
+ 			ab.asmidx(ctxt, int(a.Scale), REG_NONE, base)
+ 			return
+ 		}
+ 
+-		if disp8, ok := toDisp8(v, p, ab); ok {
++		if disp8, ok := toDisp8(v, p, ab); ok && rel.Siz == 0 {
+ 			ab.Put1(byte(1<<6 | reg[base]<<0 | r<<3))
+ 			ab.asmidx(ctxt, int(a.Scale), REG_NONE, base)
+ 			ab.Put1(disp8)
+@@ -3727,16 +3737,6 @@ func (ab *AsmBuf) asmandsz(ctxt *obj.Link, cursym *obj.LSym, p *obj.Prog, a *obj
+ 	}
+ 
+ 	if REG_AX <= base && base <= REG_R15 {
+-		if a.Index == REG_TLS && !ctxt.Flag_shared && !isAndroid &&
+-			ctxt.Headtype != objabi.Hwindows {
+-			rel = obj.Reloc{}
+-			rel.Type = objabi.R_TLS_LE
+-			rel.Siz = 4
+-			rel.Sym = nil
+-			rel.Add = int64(v)
+-			v = 0
+-		}
+-
+ 		if v == 0 && rel.Siz == 0 && base != REG_BP && base != REG_R13 {
+ 			ab.Put1(byte(0<<6 | reg[base]<<0 | r<<3))
+ 			return
+diff --git a/src/cmd/internal/obj/x86/obj6.go b/src/cmd/internal/obj/x86/obj6.go
+index 7ce4ecea71be9757f603784cbefd616657573d27..15d9e7d02ce7214cf6cfb22a6d71af02b8c8e5e0 100644
+--- a/src/cmd/internal/obj/x86/obj6.go
++++ b/src/cmd/internal/obj/x86/obj6.go
+@@ -61,7 +61,7 @@ func CanUse1InsnTLS(ctxt *obj.Link) bool {
+ 	}
+ 
+ 	switch ctxt.Headtype {
+-	case objabi.Hplan9, objabi.Hwindows:
++	case objabi.Hcosmo, objabi.Hplan9, objabi.Hwindows:
+ 		return false
+ 	case objabi.Hlinux, objabi.Hfreebsd, objabi.Hopenbsd:
+ 		return !ctxt.Flag_shared
+@@ -160,6 +160,24 @@ func progedit(ctxt *obj.Link, p *obj.Prog, newprog obj.ProgAlloc) {
+ 		}
+ 	}
+ 
++	// The segment register holding the TLS base depends on the host, so
++	// libcosmo provides a function per destination register that finds it.
++	// Rewrite this before preprocess, so the call is included in frame and
++	// NOSPLIT analysis.
++	if ctxt.Headtype == objabi.Hcosmo &&
++		(p.As == AMOVQ || p.As == AMOVL) && p.From.Type == obj.TYPE_REG && p.From.Reg == REG_TLS && p.To.Type == obj.TYPE_REG && REG_AX <= p.To.Reg && p.To.Reg <= REG_R15 {
++		if ctxt.Flag_shared {
++			log.Fatalf("unknown TLS base location for %v with -shared", ctxt.Headtype)
++		}
++		dst := strings.ToLower(rconv(int(p.To.Reg)))
++		if p.To.Reg < REG_R8 {
++			dst = "r" + dst
++		}
++		p.As = obj.ACALL
++		p.From = obj.Addr{}
++		p.To = obj.Addr{Type: obj.TYPE_BRANCH, Name: obj.NAME_EXTERN, Sym: ctxt.Lookup("__get_tls_" + dst)}
++	}
++
+ 	// Android uses a tls offset determined at runtime. Rewrite
+ 	//	MOVQ TLS, BX
+ 	// to
+diff --git a/src/cmd/internal/objabi/head.go b/src/cmd/internal/objabi/head.go
+index 3109b5cb23f12ae3e7a89edd9c37cfe3c036df7b..df545970bd7552f8a2825f6cad4c3a4887728dd8 100644
+--- a/src/cmd/internal/objabi/head.go
++++ b/src/cmd/internal/objabi/head.go
+@@ -37,6 +37,7 @@ type HeadType uint8
+ 
+ const (
+ 	Hunknown HeadType = iota
++	Hcosmo
+ 	Hdarwin
+ 	Hdragonfly
+ 	Hfreebsd
+@@ -55,6 +56,8 @@ func (h *HeadType) Set(s string) error {
+ 	switch s {
+ 	case "aix":
+ 		*h = Haix
++	case "cosmo":
++		*h = Hcosmo
+ 	case "darwin", "ios":
+ 		*h = Hdarwin
+ 	case "dragonfly":
+@@ -87,6 +90,8 @@ func (h HeadType) String() string {
+ 	switch h {
+ 	case Haix:
+ 		return "aix"
++	case Hcosmo:
++		return "cosmo"
+ 	case Hdarwin:
+ 		return "darwin"
+ 	case Hdragonfly:
+diff --git a/src/cmd/link/internal/amd64/obj.go b/src/cmd/link/internal/amd64/obj.go
+index 3d2dd34822e6f3cde710ab5b7d037cd632e2d57e..4bf34d9f87d64f5a8f15f17020cef4023b35c26a 100644
+--- a/src/cmd/link/internal/amd64/obj.go
++++ b/src/cmd/link/internal/amd64/obj.go
+@@ -108,6 +108,7 @@ func archinit(ctxt *ld.Link) {
+ 		objabi.Hnetbsd,    /* netbsd */
+ 		objabi.Hopenbsd,   /* openbsd */
+ 		objabi.Hdragonfly, /* dragonfly */
++		objabi.Hcosmo,     /* cosmopolitan */
+ 		objabi.Hsolaris:   /* solaris */
+ 		ld.Elfinit(ctxt)
+ 
+diff --git a/src/cmd/link/internal/arm64/obj.go b/src/cmd/link/internal/arm64/obj.go
+index 3d358155badbca1e07d63b55dd4f7c790c48ace1..0a54a18ff6c2d2fcddbb9f7e5fab4a6adafde068 100644
+--- a/src/cmd/link/internal/arm64/obj.go
++++ b/src/cmd/link/internal/arm64/obj.go
+@@ -94,6 +94,7 @@ func archinit(ctxt *ld.Link) {
+ 		}
+ 
+ 	case objabi.Hlinux, /* arm64 elf */
++		objabi.Hcosmo,
+ 		objabi.Hfreebsd,
+ 		objabi.Hnetbsd,
+ 		objabi.Hopenbsd:
+diff --git a/src/cmd/link/internal/ld/asmb.go b/src/cmd/link/internal/ld/asmb.go
+index f39daab3c22b75f085365c44ca7ca961c04e2d3a..a495c51abf2973e0b25d6a89d5fcac5f80a9d19c 100644
+--- a/src/cmd/link/internal/ld/asmb.go
++++ b/src/cmd/link/internal/ld/asmb.go
+@@ -110,7 +110,8 @@ func asmb2(ctxt *Link) {
+ 		asmbXcoff(ctxt)
+ 
+ 	// Elf
+-	case objabi.Hdragonfly,
++	case objabi.Hcosmo,
++		objabi.Hdragonfly,
+ 		objabi.Hfreebsd,
+ 		objabi.Hlinux,
+ 		objabi.Hnetbsd,
+diff --git a/src/cmd/link/internal/ld/lib.go b/src/cmd/link/internal/ld/lib.go
+index ed941cd0a481d9c7d19f1103bdc1a954272b4024..12740b60d692d6b643ef3aa1f251eeab4e49b0be 100644
+--- a/src/cmd/link/internal/ld/lib.go
++++ b/src/cmd/link/internal/ld/lib.go
+@@ -491,6 +491,12 @@ func (ctxt *Link) extld() []string {
+ 		// This only matters when link tool is called directly without explicit -extld,
+ 		// go tool already passes the correct linker in other cases.
+ 		switch buildcfg.GOOS {
++		case "cosmo":
++			if buildcfg.GOARCH == "arm64" {
++				flagExtld = []string{"aarch64-unknown-cosmo-cc"}
++			} else {
++				flagExtld = []string{"x86_64-unknown-cosmo-cc"}
++			}
+ 		case "darwin", "freebsd", "openbsd":
+ 			flagExtld = []string{"clang"}
+ 		default:
+@@ -1392,6 +1398,90 @@ INSERT AFTER .debug_types;
+ 	return path
+ }
+ 
++// writeCosmoLinkerScript creates a linker script in the temp directory
++// that adds Go's sections to Cosmopolitan's amd64 linker script, and
++// returns its path.
++//
++// Cosmopolitan's script ends the read-only and data segments on page
++// boundaries, because the PE header describes the same bytes as the ELF
++// program headers. If Go's sections are left for the linker to place, they
++// follow that padding and the segments end mid-page, which apelink rejects.
++//
++// Cosmopolitan's script also gathers all notes into the one that the BSD
++// kernels read to identify the executable. Keep the Go build ID out of it.
++func writeCosmoLinkerScript() string {
++	name := "cosmo.ld"
++	path := filepath.Join(*flagTmpdir, name)
++	src := `SECTIONS
++{
++  .note.go.buildid : { *(.note.go.buildid) }
++  .gopclntab : { *(.gopclntab) }
++  .go.type : { *(.go.type) }
++  .go.func : { *(.go.func) . = ALIGN(CONSTANT(COMMONPAGESIZE)); }
++}
++INSERT AFTER .rodata;
++SECTIONS
++{
++  .go.buildinfo : { *(.go.buildinfo) }
++  .go.fipsinfo : { *(.go.fipsinfo) }
++  .go.module : { *(.go.module) }
++  .noptrdata : { *(.noptrdata) . = ALIGN(CONSTANT(COMMONPAGESIZE)); }
++}
++INSERT AFTER .data;
++`
++	err := os.WriteFile(path, []byte(src), 0666)
++	if err != nil {
++		Errorf("WriteFile %s failed: %v", name, err)
++	}
++	return path
++}
++
++// apelink converts elf, an ELF executable written by the host linker,
++// to an Actually Portable Executable named out, using the apelink tool
++// and program loaders installed next to the C compiler.
++func (ctxt *Link) apelink(elf, out string) {
++	compiler := ctxt.extld()[0]
++	cc, err := exec.LookPath(compiler)
++	if err != nil {
++		Exitf("%s: Cosmopolitan C compiler %q not found in PATH; install the matching SDK architecture driver: %v", os.Args[0], compiler, err)
++	}
++	dir := filepath.Dir(cc)
++
++	need := []string{"apelink"}
++	if ctxt.IsARM64() {
++		need = append(need, "ape-aarch64.elf", "ape-m1.c")
++	} else {
++		need = append(need, "ape-x86_64.elf")
++	}
++	for _, name := range need {
++		path := filepath.Join(dir, name)
++		if _, err := os.Stat(path); err != nil {
++			Exitf("%s: Cosmopolitan SDK tool %q not found next to %q: %v", os.Args[0], name, compiler, err)
++		}
++	}
++
++	// The apelink tool is itself an Actually Portable Executable.
++	// Not every kernel can execute those directly, but sh can.
++	argv := []string{"sh", filepath.Join(dir, "apelink"), "-o", out}
++	if *FlagS || debug_s {
++		argv = append(argv, "-s")
++	}
++	if ctxt.IsARM64() {
++		argv = append(argv, "-l", filepath.Join(dir, "ape-aarch64.elf"), "-M", filepath.Join(dir, "ape-m1.c"))
++	} else {
++		argv = append(argv, "-l", filepath.Join(dir, "ape-x86_64.elf"))
++	}
++	argv = append(argv, elf)
++
++	if ctxt.Debugvlog != 0 {
++		ctxt.Logf("apelink: %q\n", argv)
++	}
++	cmd := exec.Command(argv[0], argv[1:]...)
++	if output, err := cmd.CombinedOutput(); err != nil {
++		Exitf("%s: running Cosmopolitan apelink failed: %v\n%s\n%s", os.Args[0], err, cmd, output)
++	}
++}
++
+ type machoUpdateFunc func(ctxt *Link, exef *os.File, exem *macho.File, outexe string) error
+ 
+ // archive builds a .a archive from the hostobj object files.
+@@ -1476,6 +1566,9 @@ func (ctxt *Link) hostlink() {
+ 			// Recent versions of macOS print
+ 			//	ld: warning: option -s is obsolete and being ignored
+ 			// so do not pass any arguments (but we strip symbols below).
++		} else if ctxt.HeadType == objabi.Hcosmo {
++			// apelink needs the symbol table, and drops it from its output.
++			argv = append(argv, "-Wl,-S")
+ 		} else {
+ 			argv = append(argv, "-s")
+ 		}
+@@ -1832,7 +1925,12 @@ func (ctxt *Link) hostlink() {
+ 	// will decide that the file already has an extension. We
+ 	// only want to do this when producing a Windows output file
+ 	// on a Windows host.
+-	outopt := *flagOutfile
++	outfile := *flagOutfile
++	if ctxt.HeadType == objabi.Hcosmo {
++		// The host linker writes an ELF file, which apelink converts below.
++		outfile = filepath.Join(*flagTmpdir, "a.elf")
++	}
++	outopt := outfile
+ 	if buildcfg.GOOS == "windows" && runtime.GOOS == "windows" && filepath.Ext(outopt) == "" {
+ 		outopt += "."
+ 	}
+@@ -2045,6 +2143,9 @@ func (ctxt *Link) hostlink() {
+ 		}
+ 		argv = append(argv, peimporteddlls()...)
+ 	}
++	if ctxt.HeadType == objabi.Hcosmo && ctxt.IsAMD64() {
++		argv = append(argv, "-Wl,-T,"+writeCosmoLinkerScript())
++	}
+ 
+ 	argv = ctxt.passLongArgsInResponseFile(argv, altLinker)
+ 
+@@ -2219,7 +2320,10 @@ func (ctxt *Link) hostlink() {
+ 			}
+ 		}
+ 	}
+-	hostlinkfips(ctxt, *flagOutfile, *flagFipso)
++	hostlinkfips(ctxt, outfile, *flagFipso)
++	if ctxt.HeadType == objabi.Hcosmo {
++		ctxt.apelink(outfile, *flagOutfile)
++	}
+ 	if ctxt.NeedCodeSign() {
+ 		err := machoCodeSign(ctxt, *flagOutfile)
+ 		if err != nil {
+diff --git a/src/cmd/link/internal/ld/sym.go b/src/cmd/link/internal/ld/sym.go
+index 6ae110602e4946db0946d40a9fc170f1ce95a0a6..bcd9ea849204c025b98f431d3bad37c383e69b00 100644
+--- a/src/cmd/link/internal/ld/sym.go
++++ b/src/cmd/link/internal/ld/sym.go
+@@ -79,6 +79,7 @@ func (ctxt *Link) computeTLSOffset() {
+ 		break
+ 
+ 	case objabi.Hlinux,
++		objabi.Hcosmo,
+ 		objabi.Hfreebsd,
+ 		objabi.Hnetbsd,
+ 		objabi.Hopenbsd,
+diff --git a/src/cmd/link/internal/ld/target.go b/src/cmd/link/internal/ld/target.go
+index d0ce99f3e9f9efcde873b19ed6810adb1a37a2e0..1654fc8f9886c7aeb68719a371713d9e19bd4e4e 100644
+--- a/src/cmd/link/internal/ld/target.go
++++ b/src/cmd/link/internal/ld/target.go
+@@ -198,7 +198,7 @@ func (t *Target) IsBigEndian() bool {
+ func (t *Target) UsesLibc() bool {
+ 	t.mustSetHeadType()
+ 	switch t.HeadType {
+-	case objabi.Haix, objabi.Hdarwin, objabi.Hopenbsd, objabi.Hsolaris, objabi.Hwindows:
++	case objabi.Haix, objabi.Hcosmo, objabi.Hdarwin, objabi.Hopenbsd, objabi.Hsolaris, objabi.Hwindows:
+ 		// platforms where we use libc for syscalls.
+ 		return true
+ 	}
+diff --git a/src/debug/buildinfo/buildinfo.go b/src/debug/buildinfo/buildinfo.go
+index d943d0abe2882963f059dc7cb1b4b8a3a17bac4d..97a71cb8bbd01ab4d8c06b98cfa88e96599118dd 100644
+--- a/src/debug/buildinfo/buildinfo.go
++++ b/src/debug/buildinfo/buildinfo.go
+@@ -109,6 +109,58 @@ type exe interface {
+ 	DataReader(addr uint64) (io.ReaderAt, error)
+ }
+ 
++const apeMagic = "MZqFpD='"
++
++type apeExe struct {
++	r io.ReaderAt
++}
++
++func (x *apeExe) DataStart() (uint64, uint64) {
++	return 0, 1<<63 - 1
++}
++
++func (x *apeExe) DataReader(addr uint64) (io.ReaderAt, error) {
++	if addr >= 1<<63 {
++		return nil, errUnrecognizedFormat
++	}
++	return io.NewSectionReader(x.r, int64(addr), 1<<63-1-int64(addr)), nil
++}
++
++// isAPE reports whether r starts with an Actually Portable Executable header
++// and carries one of Cosmopolitan's supported ELF loaders near the front.
++func isAPE(r io.ReaderAt) bool {
++	const scanSize = 1 << 20
++	buf := make([]byte, scanSize)
++	n, err := r.ReadAt(buf, 0)
++	if err != nil && err != io.EOF {
++		return false
++	}
++	buf = buf[:n]
++	if !bytes.HasPrefix(buf, []byte(apeMagic)) {
++		return false
++	}
++	for len(buf) >= 64 {
++		i := bytes.Index(buf, []byte("\x7fELF"))
++		if i < 0 || i+64 > len(buf) {
++			return false
++		}
++		h := buf[i:]
++		machine := elf.Machine(binary.LittleEndian.Uint16(h[18:20]))
++		phoff := binary.LittleEndian.Uint64(h[32:40])
++		phentsize := binary.LittleEndian.Uint16(h[54:56])
++		phnum := binary.LittleEndian.Uint16(h[56:58])
++		if h[4] == byte(elf.ELFCLASS64) && h[5] == byte(elf.ELFDATA2LSB) &&
++			elf.Type(binary.LittleEndian.Uint16(h[16:18])) == elf.ET_EXEC &&
++			(machine == elf.EM_X86_64 || machine == elf.EM_AARCH64) &&
++			phoff >= 64 && phentsize == 56 && phnum > 0 && phnum <= 128 &&
++			phoff+uint64(phentsize)*uint64(phnum) <= uint64(len(h)) {
++			return true
++		}
++		buf = h[4:]
++	}
++	return false
++}
++
+ // readRawBuildInfo extracts the Go toolchain version and module information
+ // strings from a Go binary. On success, vers should be non-empty. mod
+ // is empty if the binary was not built with modules enabled.
+@@ -122,6 +174,11 @@ func readRawBuildInfo(r io.ReaderAt) (vers, mod string, err error) {
+ 
+ 	var x exe
+ 	switch {
++	case bytes.HasPrefix(ident, []byte(apeMagic)):
++		if !isAPE(r) {
++			return "", "", errUnrecognizedFormat
++		}
++		x = &apeExe{r}
+ 	case bytes.HasPrefix(ident, []byte("\x7FELF")):
+ 		f, err := elf.NewFile(r)
+ 		if err != nil {

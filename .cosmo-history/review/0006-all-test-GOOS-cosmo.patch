@@ -1,0 +1,692 @@
+From 7820b8540dd9b6797f3da1be9daa0835ac444664 Mon Sep 17 00:00:00 2001
+From: Nik V <github@nikvdp.com>
+Date: Wed, 23 Dec 2026 04:23:29 +0000
+Subject: [PATCH 6/6] all: test GOOS=cosmo
+
+Synthetic review commit generated from the native GOOS=cosmo source tree.
+
+Source-Commit: f33788b49e475237c53b2ea8d815ca6dc0736d06
+Base-Commit: e580d345730fd53d8e8a2c660a9b8b91a781632a
+---
+ src/cmd/go/internal/work/exec_test.go |  39 +++++
+ src/cmd/internal/obj/x86/obj6_test.go |  26 +++
+ src/debug/buildinfo/buildinfo_test.go |  40 +++++
+ src/net/cgo_unix_test.go              |   2 +-
+ src/net/main_cloexec_test.go          |   2 +-
+ src/os/user/cgo_lookup_unix_test.go   |   2 +-
+ src/os/user/cgo_user_test.go          |   2 +-
+ src/os/user/listgroups_unix_test.go   |   2 +-
+ src/runtime/cosmo_test.go             | 228 ++++++++++++++++++++++++++
+ src/runtime/export_mmap_cosmo_test.go |  34 ++++
+ src/runtime/export_mmap_test.go       |   2 +-
+ src/syscall/exec_cosmo_test.go        |  67 ++++++++
+ src/syscall/types_cosmo_test.go       |  87 ++++++++++
+ 13 files changed, 527 insertions(+), 6 deletions(-)
+ create mode 100644 src/runtime/cosmo_test.go
+ create mode 100644 src/runtime/export_mmap_cosmo_test.go
+ create mode 100644 src/syscall/exec_cosmo_test.go
+ create mode 100644 src/syscall/types_cosmo_test.go
+
+diff --git a/src/cmd/go/internal/work/exec_test.go b/src/cmd/go/internal/work/exec_test.go
+index e7b550884c6e60bb1371f8efc7e45b5dec7cba9e..7962c20d7d1e4eb2921546f7124712c8d6722dd3 100644
+--- a/src/cmd/go/internal/work/exec_test.go
++++ b/src/cmd/go/internal/work/exec_test.go
+@@ -8,13 +8,52 @@ import (
+ 	"bytes"
+ 	"cmd/internal/objabi"
+ 	"cmd/internal/sys"
++	"encoding/binary"
+ 	"fmt"
+ 	"math/rand"
++	"os"
++	"path/filepath"
+ 	"testing"
+ 	"time"
+ 	"unicode/utf8"
+ )
+ 
++func TestIsObjectAPE(t *testing.T) {
++	valid := make([]byte, 512)
++	copy(valid, "MZqFpD='")
++	off := 64
++	copy(valid[off:], "\x7fELF")
++	valid[off+4] = byte(2)                                    // ELFCLASS64
++	valid[off+5] = byte(1)                                    // ELFDATA2LSB
++	binary.LittleEndian.PutUint16(valid[off+16:], uint16(2))  // ET_EXEC
++	binary.LittleEndian.PutUint16(valid[off+18:], uint16(62)) // EM_X86_64
++	binary.LittleEndian.PutUint64(valid[off+32:], 64)
++	binary.LittleEndian.PutUint16(valid[off+54:], 56)
++	binary.LittleEndian.PutUint16(valid[off+56:], 1)
++	note := 256
++	binary.LittleEndian.PutUint32(valid[note:], 4)
++	binary.LittleEndian.PutUint32(valid[note+4:], 7)
++	binary.LittleEndian.PutUint32(valid[note+8:], 4)
++	copy(valid[note+12:], "Go\x00\x00buildid")
++
++	path := filepath.Join(t.TempDir(), "a.com")
++	if err := os.WriteFile(path, valid, 0666); err != nil {
++		t.Fatal(err)
++	}
++	if !isObject(path) {
++		t.Fatal("valid Go APE was not recognized")
++	}
++
++	copy(valid, "MZqFpD='")
++	clear(valid[off:])
++	if err := os.WriteFile(path, valid, 0666); err != nil {
++		t.Fatal(err)
++	}
++	if isObject(path) {
++		t.Fatal("APE header without a Go build ID was accepted")
++	}
++}
++
+ func TestEncodeArgs(t *testing.T) {
+ 	t.Parallel()
+ 	tests := []struct {
+diff --git a/src/cmd/internal/obj/x86/obj6_test.go b/src/cmd/internal/obj/x86/obj6_test.go
+index 4b7526e61192ff9c0bcf7cbf581281bf8678c3b5..59b1924510c44e533fd85c12ec6ed28c35f79d87 100644
+--- a/src/cmd/internal/obj/x86/obj6_test.go
++++ b/src/cmd/internal/obj/x86/obj6_test.go
+@@ -59,6 +59,32 @@ func TestOpenBSDSharedTLS(t *testing.T) {
+ 	}
+ }
+ 
++func TestCosmoTLS(t *testing.T) {
++	testenv.MustHaveGoBuild(t)
++
++	dir := t.TempDir()
++	source := filepath.Join(dir, "tls.s")
++	if err := os.WriteFile(source, []byte("TEXT ·tls(SB),$0\n\tMOVQ TLS, CX\n\tMOVQ 0(CX)(TLS*1), BX\n\tMOVQ TLS, R12\n\tMOVQ BX, 0(R12)(TLS*1)\n\tRET\n"), 0o600); err != nil {
++		t.Fatal(err)
++	}
++	cmd := testenv.Command(t, testenv.GoToolPath(t), "tool", "asm", "-S", "-o", filepath.Join(dir, "tls.o"), source)
++	cmd.Env = append(os.Environ(), "GOARCH=amd64", "GOOS=cosmo")
++	out, err := cmd.CombinedOutput()
++	if err != nil {
++		t.Fatalf("Failed to assemble cosmo TLS access: %v\n%s", err, out)
++	}
++	for _, want := range []string{"R_CALL __get_tls_rcx", "R_CALL __get_tls_r12", "R_CALL __get_tls_r14"} {
++		if !bytes.Contains(out, []byte(want)) {
++			t.Errorf("cosmo TLS access is missing %s:\n%s", want, out)
++		}
++	}
++	// The two explicit TLS accesses and the generated g reload after the
++	// ABI0 getter calls each need a relocation.
++	if n := bytes.Count(out, []byte("R_TLS_LE")); n != 3 {
++		t.Errorf("cosmo TLS access has %d R_TLS_LE relocations, want 3:\n%s", n, out)
++	}
++}
++
+ const testdata = `
+ MOVQ AX, AX -> MOVQ AX, AX
+ 
+diff --git a/src/debug/buildinfo/buildinfo_test.go b/src/debug/buildinfo/buildinfo_test.go
+index ceab14e8bff6221c1371806ebf5e5ef2caf6cbbe..708d4efd0d33cd010b7b0cae1b2d21629cafeb8d 100644
+--- a/src/debug/buildinfo/buildinfo_test.go
++++ b/src/debug/buildinfo/buildinfo_test.go
+@@ -294,6 +294,46 @@ func Test117(t *testing.T) {
+ 	}
+ }
+ 
++func TestReadAPE(t *testing.T) {
++	if testing.Short() {
++		t.Skip("test requires compiling and linking")
++	}
++	testenv.MustHaveGoBuild(t)
++	dir := t.TempDir()
++	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\nfunc main() {}\n"), 0666); err != nil {
++		t.Fatal(err)
++	}
++	out := filepath.Join(dir, "a.out")
++	cmd := exec.Command(testenv.GoToolPath(t), "build", "-o", out, "main.go")
++	cmd.Dir = dir
++	if output, err := cmd.CombinedOutput(); err != nil {
++		t.Fatalf("go build: %v\n%s", err, output)
++	}
++	b, err := os.ReadFile(out)
++	if err != nil {
++		t.Fatal(err)
++	}
++	const loaderSize = 256
++	ape := make([]byte, loaderSize+len(b))
++	copy(ape, "MZqFpD='")
++	copy(ape[loaderSize:], b)
++
++	info, err := buildinfo.Read(bytes.NewReader(ape))
++	if err != nil {
++		t.Fatal(err)
++	}
++	if info.GoVersion == "" {
++		t.Fatal("Read(APE) returned an empty Go version")
++	}
++}
++
++func TestRejectMalformedAPE(t *testing.T) {
++	ape := append([]byte("MZqFpD='"), bytes.Repeat([]byte{0}, 1024)...)
++	if _, err := buildinfo.Read(bytes.NewReader(ape)); err == nil {
++		t.Fatal("Read accepted APE header without a valid loader")
++	}
++}
++
+ // TestNotGo verifies that parsing of a non-Go binary returns the proper error.
+ func TestNotGo(t *testing.T) {
+ 	b, err := obscuretestdata.ReadFile("testdata/notgo/notgo.base64")
+diff --git a/src/net/cgo_unix_test.go b/src/net/cgo_unix_test.go
+index 9aaeccc5f057090a3ee2bdc184c801b5f7b1cff2..617d52e97d5f8dbff5c8f268ad18cb48699318d6 100644
+--- a/src/net/cgo_unix_test.go
++++ b/src/net/cgo_unix_test.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build !netgo && ((cgo && unix) || darwin)
++//go:build !netgo && ((cgo && unix) || cosmo || darwin)
+ 
+ package net
+ 
+diff --git a/src/net/main_cloexec_test.go b/src/net/main_cloexec_test.go
+index 6ea99ad6469cc954b8e4489554b37fdd269a3b2f..993a41a75c113efc7eb6a55c14c55b2f82f3c1b2 100644
+--- a/src/net/main_cloexec_test.go
++++ b/src/net/main_cloexec_test.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build dragonfly || freebsd || linux || netbsd || openbsd || solaris
++//go:build cosmo || dragonfly || freebsd || linux || netbsd || openbsd || solaris
+ 
+ package net
+ 
+diff --git a/src/os/user/cgo_lookup_unix_test.go b/src/os/user/cgo_lookup_unix_test.go
+index cd225eb8df4f741005092f79ea907c996037c493..0def0ab760d45d0badf403c2991a031d357f29f6 100644
+--- a/src/os/user/cgo_lookup_unix_test.go
++++ b/src/os/user/cgo_lookup_unix_test.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build (cgo || darwin) && !osusergo && unix && !android
++//go:build (cgo || cosmo || darwin) && !osusergo && unix && !android
+ 
+ package user
+ 
+diff --git a/src/os/user/cgo_user_test.go b/src/os/user/cgo_user_test.go
+index 0458495a3f2a4ac2bf04c267ac9d4d04ee4b5d13..d01430ff12859d33d3b040e08566557efb5921a7 100644
+--- a/src/os/user/cgo_user_test.go
++++ b/src/os/user/cgo_user_test.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build cgo && !osusergo
++//go:build (cgo || cosmo) && !osusergo
+ 
+ package user
+ 
+diff --git a/src/os/user/listgroups_unix_test.go b/src/os/user/listgroups_unix_test.go
+index 2dbfa225e8d16198cf2aa6f747f7a8cb60097f98..51342ec0f944d17a95f39b3953b751b886cc9448 100644
+--- a/src/os/user/listgroups_unix_test.go
++++ b/src/os/user/listgroups_unix_test.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build (((unix && !android) || (js && wasm) || wasip1) && ((!cgo && !darwin) || osusergo)) || aix
++//go:build (((unix && !android) || (js && wasm) || wasip1) && ((!cgo && !cosmo && !darwin) || osusergo)) || aix
+ 
+ package user
+ 
+diff --git a/src/runtime/cosmo_test.go b/src/runtime/cosmo_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..b9cdbb99de9a287dfed05794ac020d015ea96f71
+--- /dev/null
++++ b/src/runtime/cosmo_test.go
+@@ -0,0 +1,228 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build cosmo
++
++package runtime_test
++
++import (
++	"io"
++	"net"
++	"os"
++	"os/exec"
++	"os/signal"
++	"path/filepath"
++	"runtime"
++	"syscall"
++	"testing"
++	"time"
++)
++
++const cosmoTestChild = "GO_RUNTIME_COSMO_TEST_CHILD"
++
++func TestCosmoPlatform(t *testing.T) {
++	if runtime.GOOS != "cosmo" {
++		t.Fatalf("runtime.GOOS = %q, want cosmo", runtime.GOOS)
++	}
++	if os.Getenv(cosmoTestChild) == "1" {
++		os.Exit(23)
++	}
++
++	t.Run("SchedulerAndStack", testCosmoSchedulerAndStack)
++	t.Run("Signal", testCosmoSignal)
++	t.Run("Filesystem", testCosmoFilesystem)
++	t.Run("LoopbackTCP", testCosmoLoopbackTCP)
++	t.Run("Process", testCosmoProcess)
++}
++
++//go:noinline
++func cosmoGrowStack(depth int) int {
++	var frame [1024]byte
++	for i := range frame {
++		frame[i] = byte(depth + i)
++	}
++	n := int(frame[0]) + int(frame[len(frame)-1])
++	if depth != 0 {
++		n += cosmoGrowStack(depth - 1)
++	}
++	runtime.KeepAlive(&frame)
++	return n
++}
++
++func testCosmoSchedulerAndStack(t *testing.T) {
++	const (
++		workers = 32
++		depth   = 96
++	)
++	wantStack := 0
++	for d := 0; d <= depth; d++ {
++		wantStack += int(byte(d)) + int(byte(d+1023))
++	}
++	if got := cosmoGrowStack(depth); got != wantStack {
++		t.Fatalf("stack growth result = %d, want %d", got, wantStack)
++	}
++
++	done := make(chan int)
++	for i := 0; i < workers; i++ {
++		go func(v int) {
++			runtime.Gosched()
++			done <- v
++		}(i)
++	}
++	got := 0
++	for range workers {
++		got += <-done
++	}
++	want := workers * (workers - 1) / 2
++	if got != want {
++		t.Fatalf("goroutine sum = %d, want %d", got, want)
++	}
++}
++
++func testCosmoSignal(t *testing.T) {
++	ch := make(chan os.Signal, 1)
++	signal.Notify(ch, syscall.SIGUSR1)
++	defer signal.Stop(ch)
++	if err := syscall.Kill(syscall.Getpid(), syscall.SIGUSR1); err != nil {
++		t.Fatal(err)
++	}
++	select {
++	case got := <-ch:
++		if got != syscall.SIGUSR1 {
++			t.Fatalf("received signal %v, want %v", got, syscall.SIGUSR1)
++		}
++	case <-time.After(5 * time.Second):
++		t.Fatal("timed out waiting for SIGUSR1")
++	}
++}
++
++func testCosmoFilesystem(t *testing.T) {
++	root, err := os.MkdirTemp("", "runtime-cosmo-")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer os.RemoveAll(root)
++
++	dir := filepath.Join(root, "dir")
++	if err := os.Mkdir(dir, 0700); err != nil {
++		t.Fatal(err)
++	}
++	oldName := filepath.Join(dir, "old")
++	newName := filepath.Join(dir, "new")
++	const content = "cosmo filesystem\n"
++	if err := os.WriteFile(oldName, []byte(content), 0600); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Rename(oldName, newName); err != nil {
++		t.Fatal(err)
++	}
++	got, err := os.ReadFile(newName)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if string(got) != content {
++		t.Fatalf("file content = %q, want %q", got, content)
++	}
++	entries, err := os.ReadDir(dir)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(entries) != 1 || entries[0].Name() != "new" {
++		t.Fatalf("directory entries = %v, want [new]", entries)
++	}
++	if err := os.Remove(newName); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Remove(dir); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Remove(root); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := os.Stat(root); !os.IsNotExist(err) {
++		t.Fatalf("Stat removed directory: %v, want not exist", err)
++	}
++}
++
++func testCosmoLoopbackTCP(t *testing.T) {
++	ln, err := net.Listen("tcp4", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer ln.Close()
++	if err := ln.(*net.TCPListener).SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
++		t.Fatal(err)
++	}
++
++	serverErr := make(chan error, 1)
++	go func() {
++		conn, err := ln.Accept()
++		if err != nil {
++			serverErr <- err
++			return
++		}
++		defer conn.Close()
++		if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
++			serverErr <- err
++			return
++		}
++		buf := make([]byte, 4)
++		if _, err := io.ReadFull(conn, buf); err != nil {
++			serverErr <- err
++			return
++		}
++		if string(buf) != "ping" {
++			serverErr <- &cosmoTestError{"server read", string(buf), "ping"}
++			return
++		}
++		_, err = conn.Write([]byte("pong"))
++		serverErr <- err
++	}()
++
++	conn, err := net.DialTimeout("tcp4", ln.Addr().String(), 5*time.Second)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer conn.Close()
++	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := conn.Write([]byte("ping")); err != nil {
++		t.Fatal(err)
++	}
++	buf := make([]byte, 4)
++	if _, err := io.ReadFull(conn, buf); err != nil {
++		t.Fatal(err)
++	}
++	if string(buf) != "pong" {
++		t.Fatalf("client read = %q, want pong", buf)
++	}
++	if err := <-serverErr; err != nil {
++		t.Fatal(err)
++	}
++}
++
++type cosmoTestError struct {
++	op   string
++	got  string
++	want string
++}
++
++func (e *cosmoTestError) Error() string {
++	return e.op + " = " + e.got + ", want " + e.want
++}
++
++func testCosmoProcess(t *testing.T) {
++	exe, err := os.Executable()
++	if err != nil {
++		t.Fatal(err)
++	}
++	cmd := exec.Command(exe, "-test.run=^TestCosmoPlatform$")
++	cmd.Env = append(os.Environ(), cosmoTestChild+"=1")
++	out, err := cmd.CombinedOutput()
++	exitErr, ok := err.(*exec.ExitError)
++	if !ok || exitErr.ExitCode() != 23 {
++		t.Fatalf("child exit = %v, output %q; want exit status 23", err, out)
++	}
++}
+diff --git a/src/runtime/export_mmap_cosmo_test.go b/src/runtime/export_mmap_cosmo_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..d25b15a8c105b4e9f273d23332bfe56fd7292cab
+--- /dev/null
++++ b/src/runtime/export_mmap_cosmo_test.go
+@@ -0,0 +1,34 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build cosmo
++
++// Export guts for testing.
++
++package runtime
++
++import "unsafe"
++
++func Mmap(addr unsafe.Pointer, n uintptr, prot, flags, fd int, off uint32) (unsafe.Pointer, int) {
++	return mmap(addr, n, int32(prot), int32(flags), int32(fd), off)
++}
++var Munmap = munmap
++
++const ENOMEM = _ENOMEM
++const MAP_PRIVATE = _MAP_PRIVATE
++const MAP_FIXED = _MAP_FIXED
++
++func GetPhysPageSize() uintptr {
++	return physPageSize
++}
++
++func init() {
++	MAP_ANON = int(libc_MAP_ANONYMOUS)
++}
++
++var MAP_ANON int
++
++func Pipe() (r, w int32, errno int32) {
++	return pipe2(0)
++}
+diff --git a/src/runtime/export_mmap_test.go b/src/runtime/export_mmap_test.go
+index f73fcbde9bdf9572aefdcc836248862874b53473..d9e8387b5c6923477b48dc55569ea236dff2fb7c 100644
+--- a/src/runtime/export_mmap_test.go
++++ b/src/runtime/export_mmap_test.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build unix
++//go:build unix && !cosmo
+ 
+ // Export guts for testing.
+ 
+diff --git a/src/syscall/exec_cosmo_test.go b/src/syscall/exec_cosmo_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..fa4b7b3c8c44327287e2518c18d1b4e2641dd105
+--- /dev/null
++++ b/src/syscall/exec_cosmo_test.go
+@@ -0,0 +1,67 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build cosmo
++
++package syscall_test
++
++import (
++	"bytes"
++	"io"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"testing"
++)
++
++func TestCosmoForkExec(t *testing.T) {
++	if os.Getenv("GO_WANT_COSMO_PROCESS_HELPER") == "1" {
++		if len(os.Args) == 0 || os.Args[len(os.Args)-1] != "child-argv" {
++			os.Exit(1)
++		}
++		if os.Getenv("COSMO_CHILD_ENV") != "child-env" {
++			os.Exit(2)
++		}
++		in, err := io.ReadAll(os.Stdin)
++		if err != nil || string(in) != "child-stdin\n" {
++			os.Exit(3)
++		}
++		os.Stdout.WriteString("child-stdout-ok\n")
++		os.Stderr.WriteString("child-stderr-ok\n")
++		os.Exit(23)
++	}
++
++	exe, err := os.Executable()
++	if err != nil {
++		t.Fatal(err)
++	}
++	cmd := exec.Command(exe, "-test.run=^TestCosmoForkExec$", "--", "child-argv")
++	cmd.Env = append(os.Environ(),
++		"GO_WANT_COSMO_PROCESS_HELPER=1",
++		"COSMO_CHILD_ENV=child-env",
++	)
++	cmd.Stdin = bytes.NewBufferString("child-stdin\n")
++	var stdout, stderr bytes.Buffer
++	cmd.Stdout = &stdout
++	cmd.Stderr = &stderr
++	err = cmd.Run()
++	exitErr, ok := err.(*exec.ExitError)
++	if !ok {
++		t.Fatalf("child error = %v, want *exec.ExitError", err)
++	}
++	if code := exitErr.ExitCode(); code != 23 {
++		t.Errorf("child exit code = %d, want 23", code)
++	}
++	if got := stdout.String(); got != "child-stdout-ok\n" {
++		t.Errorf("child stdout = %q", got)
++	}
++	if got := stderr.String(); got != "child-stderr-ok\n" {
++		t.Errorf("child stderr = %q", got)
++	}
++
++	missing := filepath.Join(t.TempDir(), "missing")
++	if err := exec.Command(missing).Run(); err == nil {
++		t.Errorf("starting nonexistent executable %q succeeded", missing)
++	}
++}
+diff --git a/src/syscall/types_cosmo_test.go b/src/syscall/types_cosmo_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..8ba7ca779739a8e0aaedff588f20c6163cc233b4
+--- /dev/null
++++ b/src/syscall/types_cosmo_test.go
+@@ -0,0 +1,87 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build cosmo
++
++package syscall_test
++
++import (
++	. "syscall"
++	"testing"
++	"unsafe"
++)
++
++const (
++	statSize       = int(unsafe.Sizeof(Stat_t{}))
++	statModeOffset = int(unsafe.Offsetof(Stat_t{}.Mode))
++	statSizeOffset = int(unsafe.Offsetof(Stat_t{}.Size))
++	statAtimOffset = int(unsafe.Offsetof(Stat_t{}.Atim))
++)
++
++var (
++	_ [statSize - 144]byte
++	_ [144 - statSize]byte
++	_ [statModeOffset - 24]byte
++	_ [24 - statModeOffset]byte
++	_ [statSizeOffset - 48]byte
++	_ [48 - statSizeOffset]byte
++	_ [statAtimOffset - 72]byte
++	_ [72 - statAtimOffset]byte
++)
++
++func TestCosmoStructLayouts(t *testing.T) {
++	var (
++		st  Stat_t
++		ru  Rusage
++		ts  Timespec
++		tv  Timeval
++		iov Iovec
++		de  Dirent
++		fl  Flock_t
++		mh  Msghdr
++		ch  Cmsghdr
++		rsa RawSockaddrAny
++	)
++
++	checks := []struct {
++		name string
++		got  uintptr
++		want uintptr
++	}{
++		{"sizeof(Stat_t)", unsafe.Sizeof(st), 144},
++		{"offsetof(Stat_t.Nlink)", unsafe.Offsetof(st.Nlink), 16},
++		{"offsetof(Stat_t.Mode)", unsafe.Offsetof(st.Mode), 24},
++		{"offsetof(Stat_t.Flags)", unsafe.Offsetof(st.Flags), 36},
++		{"offsetof(Stat_t.Size)", unsafe.Offsetof(st.Size), 48},
++		{"offsetof(Stat_t.Atim)", unsafe.Offsetof(st.Atim), 72},
++		{"offsetof(Stat_t.Birthtim)", unsafe.Offsetof(st.Birthtim), 120},
++		{"offsetof(Stat_t.Gen)", unsafe.Offsetof(st.Gen), 136},
++		{"sizeof(Rusage)", unsafe.Sizeof(ru), 144},
++		{"offsetof(Rusage.Nivcsw)", unsafe.Offsetof(ru.Nivcsw), 136},
++		{"sizeof(Timespec)", unsafe.Sizeof(ts), 16},
++		{"offsetof(Timespec.Nsec)", unsafe.Offsetof(ts.Nsec), 8},
++		{"sizeof(Timeval)", unsafe.Sizeof(tv), 16},
++		{"offsetof(Timeval.Usec)", unsafe.Offsetof(tv.Usec), 8},
++		{"sizeof(Iovec)", unsafe.Sizeof(iov), 16},
++		{"offsetof(Iovec.Len)", unsafe.Offsetof(iov.Len), 8},
++		{"sizeof(Dirent)", unsafe.Sizeof(de), 280},
++		{"offsetof(Dirent.Name)", unsafe.Offsetof(de.Name), 19},
++		{"sizeof(Flock_t)", unsafe.Sizeof(fl), 32},
++		{"offsetof(Flock_t.Start)", unsafe.Offsetof(fl.Start), 8},
++		{"offsetof(Flock_t.Pid)", unsafe.Offsetof(fl.Pid), 24},
++		{"sizeof(Msghdr)", unsafe.Sizeof(mh), 56},
++		{"offsetof(Msghdr.Flags)", unsafe.Offsetof(mh.Flags), 48},
++		{"sizeof(Cmsghdr)", unsafe.Sizeof(ch), 16},
++		{"sizeof(RawSockaddrInet4)", unsafe.Sizeof(RawSockaddrInet4{}), 16},
++		{"sizeof(RawSockaddrInet6)", unsafe.Sizeof(RawSockaddrInet6{}), 28},
++		{"sizeof(RawSockaddrUnix)", unsafe.Sizeof(RawSockaddrUnix{}), 110},
++		{"offsetof(Cmsghdr.Level)", unsafe.Offsetof(ch.Level), 8},
++		{"sizeof(RawSockaddrAny)", unsafe.Sizeof(rsa), 128},
++	}
++	for _, check := range checks {
++		if check.got != check.want {
++			t.Errorf("%s = %d, want %d", check.name, check.got, check.want)
++		}
++	}
++}
