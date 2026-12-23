@@ -72,7 +72,8 @@ type Msghdr struct {
 }
 
 type Cmsghdr struct {
-	Len   uint64
+	Len   uint32
+	_     uint32
 	Level int32
 	Type  int32
 }
@@ -122,4 +123,4 @@ const (
 )
 
 func (m *Msghdr) SetControllen(n int) { m.Controllen = uint64(n) }
-func (c *Cmsghdr) SetLen(n int)       { c.Len = uint64(n) }
+func (c *Cmsghdr) SetLen(n int)       { c.Len = uint32(n) }
