@@ -87,11 +87,11 @@ tree=$(git -C "$source" rev-parse 'HEAD^{tree}')
   printf 'tree\t%s\n' "$tree"
   printf 'module\t%s\n' "$actual_module"
   printf 'workdir\t%s\n' "$workdir_arg"
-  printf 'target\t%s\n' "${goarch:+thin-$goarch}${goarch:-fat-amd64-arm64}"
+  printf 'target_request\t%s\n' "$(case "$goarch" in '') echo default-unset ;; *) echo thin-$goarch ;; esac)"
   case "$mode:$goarch" in
     diagnose:*) printf 'proof_class\tdiagnostic-only\n' ;;
     *:arm64) printf 'proof_class\tthin-diagnostic-only\n' ;;
-    *) printf 'proof_class\tfat-dual-cpu-acceptance\n' ;;
+    *) printf 'proof_class\tpending-dual-cpu-inspection\n' ;;
   esac
   printf 'go.mod.sha256\t%s\n' "$(sha256sum "$source/go.mod" | awk '{print $1}')"
   if [ -f "$source/go.sum" ]; then
