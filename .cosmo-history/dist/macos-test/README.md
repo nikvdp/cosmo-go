@@ -65,6 +65,10 @@ On Intel, the embedded x86 loader is used normally. The script does not remove
 quarantine metadata, disable Gatekeeper, invoke `sudo`, download software, or
 modify the host.
 
+The bundled checks use numeric loopback addresses or offline fixtures. They do
+not exercise DNS, `getaddrinfo`, hostname lookup, or resolver fix `cfef644ce6`,
+and no resolver compatibility claim should be inferred from their results.
+
 ## Current contents
 
 - Native Go full smoke for amd64 and arm64.
