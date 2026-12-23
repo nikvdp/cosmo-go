@@ -34,13 +34,16 @@ TEXT runtime·sigtramp(SB),NOSPLIT|TOPFRAME,$192
 
 	// R28 is g if the signal interrupted Go code, but not if it
 	// interrupted C code. Load g from TLS, which works for both.
-	// Save R0, since runtime·load_g will clobber it.
+	// Save all signal arguments because runtime·load_g is a call.
 	MOVW	R0, 8(RSP)		// signum
+	MOVD	R1, 16(RSP)		// siginfo
+	MOVD	R2, 24(RSP)		// ucontext
 	BL	runtime·load_g(SB)
 
-	// Restore signum to R0.
+	// Restore the signal arguments.
 	MOVW	8(RSP), R0
-	// R1 and R2 already contain info and ctx, respectively.
+	MOVD	16(RSP), R1
+	MOVD	24(RSP), R2
 	BL	runtime·sigtrampgo<ABIInternal>(SB)
 
 	// Restore callee-save registers.
