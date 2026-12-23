@@ -11,7 +11,6 @@ import (
 	"internal/syscall/unix"
 )
 
-
 func readBSDInterfaces() ([]Interface, error) {
 	buf, err := unix.RouteRIB()
 	if err != nil {
