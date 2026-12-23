@@ -90,15 +90,36 @@ const (
 	TCIFLUSH       = 0
 	TCOFLUSH       = 1
 	TCIOFLUSH      = 2
-	S_IFCHR        = 0x2000
-	S_IFDIR        = 0x4000
-	S_IFBLK        = 0x6000
-	S_IFREG        = 0x8000
-	S_IFLNK        = 0xa000
-	S_IFSOCK       = 0xc000
-	S_ISUID        = 0x800
-	S_ISGID        = 0x400
-	S_ISVTX        = 0x200
+	IGNBRK         = 1
+	BRKINT         = 2
+	PARMRK         = 8
+	ISTRIP         = 32
+	INLCR          = 64
+	IGNCR          = 128
+	ICRNL          = 256
+	IXON           = 1024
+
+	ISIG   = 1
+	ICANON = 2
+	ECHO   = 8
+	ECHONL = 64
+	IEXTEN = 32768
+
+	CSIZE  = 48
+	CS8    = 48
+	PARENB = 256
+
+	VTIME    = 6
+	VMIN     = 7
+	S_IFCHR  = 0x2000
+	S_IFDIR  = 0x4000
+	S_IFBLK  = 0x6000
+	S_IFREG  = 0x8000
+	S_IFLNK  = 0xa000
+	S_IFSOCK = 0xc000
+	S_ISUID  = 0x800
+	S_ISGID  = 0x400
+	S_ISVTX  = 0x200
 
 	WNOHANG    = 1
 	WUNTRACED  = 2
