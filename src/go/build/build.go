@@ -367,8 +367,10 @@ func defaultContext() Context {
 	case "0":
 		c.CgoEnabled = false
 	default:
-		// cgo must be explicitly enabled for cross compilation builds,
-		// except on cosmo, which cannot link without it.
+		// User cgo sources must normally be enabled explicitly for cross builds.
+		// Cosmo defaults them on because its target compiler is part of the
+		// ordinary port setup. An explicit CGO_ENABLED=0 still disables them;
+		// mandatory libcosmo linkage is separate in cmd/go.
 		if runtime.GOARCH == c.GOARCH && runtime.GOOS == c.GOOS || c.GOOS == "cosmo" {
 			c.CgoEnabled = platform.CgoSupported(c.GOOS, c.GOARCH)
 			break

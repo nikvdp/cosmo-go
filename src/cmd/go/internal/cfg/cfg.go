@@ -144,10 +144,10 @@ func defaultContext() build.Context {
 		buildcfg.Error = err
 	}
 
-	// The go/build rule for whether cgo is enabled is:
+	// The go/build rule for whether user cgo sources are enabled is:
 	//  1. If $CGO_ENABLED is set, respect it.
 	//  2. Otherwise, if this is a cross-compile, disable cgo,
-	//     except on cosmo, which cannot link without it.
+	//     except on cosmo, which defaults to cgo when its compiler is available.
 	//  3. Otherwise, use built-in default for GOOS/GOARCH.
 	//
 	// Recreate that logic here with the new GOOS/GOARCH setting.
@@ -158,8 +158,9 @@ func defaultContext() build.Context {
 		defaultCgoEnabled = build.CgoEnabled
 	} else if buildcfg.DefaultCGO_ENABLED == "0" {
 	} else if ctxt.GOOS == "cosmo" {
-		// Leave cgo on even if the C compiler is missing,
-		// so that the build error names the compiler to install.
+		// The default supports ordinary import "C" programs. Explicit
+		// CGO_ENABLED=0 still disables user cgo sources; the pure-Go runtime/cgo
+		// package supplies the mandatory external libcosmo linkage separately.
 		if platform.CgoSupported(ctxt.GOOS, ctxt.GOARCH) {
 			defaultCgoEnabled = build.CgoEnabled
 		}

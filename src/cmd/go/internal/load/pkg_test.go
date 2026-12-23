@@ -6,8 +6,34 @@ package load
 
 import (
 	"cmd/go/internal/cfg"
+	"internal/buildcfg"
 	"testing"
 )
+
+func TestCosmoRuntimeCgoPurego(t *testing.T) {
+	oldGoos := cfg.Goos
+	oldExperiment := buildcfg.Experiment.RuntimeCgoPurego
+	t.Cleanup(func() {
+		cfg.Goos = oldGoos
+		buildcfg.Experiment.RuntimeCgoPurego = oldExperiment
+	})
+
+	for _, test := range []struct {
+		goos   string
+		purego bool
+		want   bool
+	}{
+		{"cosmo", true, true},
+		{"cosmo", false, false},
+		{"linux", true, false},
+	} {
+		cfg.Goos = test.goos
+		buildcfg.Experiment.RuntimeCgoPurego = test.purego
+		if got := cosmoRuntimeCgoPurego(); got != test.want {
+			t.Errorf("cosmoRuntimeCgoPurego() = %v for %s purego=%v, want %v", got, test.goos, test.purego, test.want)
+		}
+	}
+}
 
 func TestPkgDefaultExecName(t *testing.T) {
 	oldModulesEnabled := cfg.ModulesEnabled
