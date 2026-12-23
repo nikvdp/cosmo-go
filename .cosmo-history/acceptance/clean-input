@@ -171,7 +171,27 @@ if [ "$before_sum" = ABSENT ]; then
 else
   [ "$before_sum" = "$(sha256sum "$source/go.sum")" ] || die 'go build changed go.sum'
 fi
-[ -z "$(git -C "$source" status --porcelain=v1 --untracked-files=all)" ] || die 'go build changed the source checkout'
+git -C "$source" diff --quiet --ignore-submodules=none -- || die 'go build changed tracked source'
+git -C "$source" diff --cached --quiet --ignore-submodules=none -- || die 'go build changed the index'
+untracked=$(git -C "$source" ls-files --others --exclude-standard)
+if [ -n "$untracked" ]; then
+  import_path=$(
+    cd -- "$workdir"
+    env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo go list -f '{{if eq .Name "main"}}{{.ImportPath}}{{end}}' .
+  )
+  [ -n "$import_path" ] || die 'go build created untracked files for a non-main package'
+  output=${import_path##*/}
+  case "$output" in v[0-9]*) output=$(basename -- "$(dirname -- "$import_path")") ;; esac
+  output_rel=${workdir#"$source"/}
+  [ "$workdir" = "$source" ] && output_rel=
+  output_rel=${output_rel:+$output_rel/}$output
+  [ "$untracked" = "$output_rel" ] || die "go build created unexpected files: $untracked"
+  [ -f "$source/$output_rel" ] && [ -x "$source/$output_rel" ] || die "standard build output is not executable: $output_rel"
+  sha256sum "$source/$output_rel" >"$receipt/artifact.sha256"
+  printf '%s\n' "$output_rel" >"$receipt/artifact-path.txt"
+  rm -- "$source/$output_rel"
+fi
+[ -z "$(git -C "$source" status --porcelain=v1 --untracked-files=all)" ] || die 'source checkout is not pristine after removing the standard build output'
 (
   cd -- "$workdir"
   env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" go list -m -json all
