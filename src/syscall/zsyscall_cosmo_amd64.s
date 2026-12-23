@@ -31,8 +31,8 @@ TEXT ·libc_fstatat_trampoline(SB),NOSPLIT,$0-0
 	JMP	fstatat(SB)
 TEXT ·libc_utimensat_trampoline(SB),NOSPLIT,$0-0
 	JMP	utimensat(SB)
-TEXT ·libc_sys_mkfifo_trampoline(SB),NOSPLIT,$0-0
-	JMP	sys_mkfifo(SB)
+TEXT ·libc_sys_mknodat_trampoline(SB),NOSPLIT,$0-0
+	JMP	sys_mknodat(SB)
 TEXT ·libc_pipe2_trampoline(SB),NOSPLIT,$0-0
 	JMP	pipe2(SB)
 TEXT ·libc_getgroups_trampoline(SB),NOSPLIT,$0-0

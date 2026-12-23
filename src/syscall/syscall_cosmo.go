@@ -251,7 +251,7 @@ func utimensat(dirfd int, path string, times *[2]Timespec, flags int) error {
 }
 
 func Mkfifo(path string, mode uint32) error {
-	return mkfifoHost(path, mode)
+	return mknodatHost(int(hostATFDCWD), path, mode|S_IFIFO, 0)
 }
 
 func Mmap(fd int, offset int64, length int, prot, flags int) ([]byte, error) {
@@ -274,7 +274,7 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sys getcwd(buf []byte) (n int, err error) = __getcwd
 //sys fstatatHost(dirfd int, path string, stat *Stat_t, flags int) (err error) = fstatat
 //sys utimensatHost(dirfd int, path string, times *[2]Timespec, flag int) (err error) = utimensat
-//sys mkfifoHost(path string, mode uint32) (err error) = sys_mkfifo
+//sys mknodatHost(dirfd int, path string, mode uint32, dev uint64) (err error) = sys_mknodat
 //sysnb pipe2(p *[2]_C_int, flags int) (err error)
 //sys getgroups(n int, list *_Gid_t) (nn int, err error)
 //sys Chdir(path string) (err error)
