@@ -10,9 +10,13 @@ SDK 5.1.0.
 Acquire the official Cosmopolitan 5.1.0 SDK archive, verify the checksum
 published with that release, and unpack it to a dedicated prefix. Wine
 production testing also requires the separate tracked dependency correction in
-`ecosystem/patches/cosmopolitan/`; apply that patch to a copy/build of the SDK,
-never to the official installation. Cosmopolitan dependency changes are not
-part of the Go patches in `review/`.
+`ecosystem/patches/cosmopolitan/`. Apply it to a clean Cosmopolitan source
+checkout at the base recorded in that directory's `SERIES`, build
+`o//libc/calls/fstatat-nt.o` and `o//libc/calls/fstat-nt.o`, then replace those
+members and run `ranlib` in a copied SDK's matching `libcosmo.a`. Never edit the
+official SDK installation. Select the corrected parallel prefix only through
+`PATH`. Cosmopolitan dependency changes are not part of the Go patches in
+`review/`.
 
 ```sh
 git clone https://go.googlesource.com/go go
