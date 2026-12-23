@@ -187,11 +187,16 @@ if [ -n "$untracked" ]; then
   output_rel=${output_rel:+$output_rel/}$output
   [ "$untracked" = "$output_rel" ] || die "go build created unexpected files: $untracked"
   [ -f "$source/$output_rel" ] && [ -x "$source/$output_rel" ] || die "standard build output is not executable: $output_rel"
-  sha256sum "$source/$output_rel" >"$receipt/artifact.sha256"
-  printf '%s\n' "$output_rel" >"$receipt/artifact-path.txt"
-  rm -- "$source/$output_rel"
+  artifact=$receipt/artifact
+  [ ! -e "$artifact" ] || die "artifact path already exists: $artifact"
+  artifact_sha=$(sha256sum "$source/$output_rel" | awk '{print $1}')
+  mv -- "$source/$output_rel" "$artifact"
+  [ -x "$artifact" ] || die 'preserved artifact lost its executable bit'
+  [ "$(sha256sum "$artifact" | awk '{print $1}')" = "$artifact_sha" ] || die 'preserved artifact bytes changed during move'
+  printf '%s  artifact\n' "$artifact_sha" >"$receipt/artifact.sha256"
+  printf '%s\n' artifact >"$receipt/artifact-path.txt"
 fi
-[ -z "$(git -C "$source" status --porcelain=v1 --untracked-files=all)" ] || die 'source checkout is not pristine after removing the standard build output'
+[ -z "$(git -C "$source" status --porcelain=v1 --untracked-files=all)" ] || die 'source checkout is not pristine after preserving the standard build output'
 (
   cd -- "$workdir"
   env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" go list -m -json all
