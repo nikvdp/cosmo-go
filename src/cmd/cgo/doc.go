@@ -137,6 +137,11 @@ more specific CC_FOR_${GOOS}_${GOARCH} (for example, CC_FOR_linux_arm)
 environment variable when building the toolchain using make.bash,
 or you can set the CC environment variable any time you run the go tool.
 
+GOOS=cosmo is an exception: its programs always link against Cosmopolitan
+Libc, so cgo is enabled by default even when cross-compiling. The default
+C compiler is x86_64-unknown-cosmo-cc or aarch64-unknown-cosmo-cc, which
+must be on the system PATH.
+
 The CXX_FOR_TARGET, CXX_FOR_${GOOS}_${GOARCH}, and CXX
 environment variables work in a similar way for C++ code.
 
