@@ -152,7 +152,8 @@ func recvmsgRaw(fd int, p, oob []byte, flags int, rsa *RawSockaddrAny) (n, oobn,
 			recvflags |= MSG_CTRUNC
 		}
 		if socketHostIsBSD() {
-			oobn, hostExtra, convErr := cmsgFromHost(oob, hostOOB[:msg.Controllen], cloexec)
+			hostOOBN, hostExtra, convErr := cmsgFromHost(oob, hostOOB[:msg.Controllen], cloexec)
+			oobn = hostOOBN
 			recvflags |= hostExtra
 			if convErr != nil {
 				err = convErr
