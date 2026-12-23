@@ -3707,14 +3707,24 @@ func (ab *AsmBuf) asmandsz(ctxt *obj.Link, cursym *obj.LSym, p *obj.Prog, a *obj
 		goto putrelv
 	}
 
+	if REG_AX <= base && base <= REG_R15 && a.Index == REG_TLS && !ctxt.Flag_shared && !isAndroid &&
+		ctxt.Headtype != objabi.Hwindows {
+		rel = obj.Reloc{}
+		rel.Type = objabi.R_TLS_LE
+		rel.Siz = 4
+		rel.Sym = nil
+		rel.Add = int64(v)
+		v = 0
+	}
+
 	if base == REG_SP || base == REG_R12 {
-		if v == 0 {
+		if v == 0 && rel.Siz == 0 {
 			ab.Put1(byte(0<<6 | reg[base]<<0 | r<<3))
 			ab.asmidx(ctxt, int(a.Scale), REG_NONE, base)
 			return
 		}
 
-		if disp8, ok := toDisp8(v, p, ab); ok {
+		if disp8, ok := toDisp8(v, p, ab); ok && rel.Siz == 0 {
 			ab.Put1(byte(1<<6 | reg[base]<<0 | r<<3))
 			ab.asmidx(ctxt, int(a.Scale), REG_NONE, base)
 			ab.Put1(disp8)
@@ -3727,16 +3737,6 @@ func (ab *AsmBuf) asmandsz(ctxt *obj.Link, cursym *obj.LSym, p *obj.Prog, a *obj
 	}
 
 	if REG_AX <= base && base <= REG_R15 {
-		if a.Index == REG_TLS && !ctxt.Flag_shared && !isAndroid &&
-			ctxt.Headtype != objabi.Hwindows {
-			rel = obj.Reloc{}
-			rel.Type = objabi.R_TLS_LE
-			rel.Siz = 4
-			rel.Sym = nil
-			rel.Add = int64(v)
-			v = 0
-		}
-
 		if v == 0 && rel.Siz == 0 && base != REG_BP && base != REG_R13 {
 			ab.Put1(byte(0<<6 | reg[base]<<0 | r<<3))
 			return
@@ -5159,6 +5159,30 @@ func (ab *AsmBuf) doasm(ctxt *obj.Link, cursym *obj.LSym, p *obj.Prog) {
 							Off:  int32(p.Pc + int64(ab.Len())),
 							Siz:  4,
 							Add:  -4,
+						})
+						ab.PutInt32(0)
+
+					case objabi.Hcosmo:
+						// The segment register holding the TLS base depends on the
+						// host, so libcosmo provides a function per destination
+						// register that finds it. They clobber only the destination
+						// and flags.
+						//     MOV TLS, R_to
+						// becomes
+						//     call __get_tls_R_to
+						if ctxt.Flag_shared {
+							log.Fatalf("unknown TLS base location for %v with -shared", ctxt.Headtype)
+						}
+						dst := strings.ToLower(rconv(int(p.To.Reg)))
+						if p.To.Reg < REG_R8 {
+							dst = "r" + dst
+						}
+						ab.Put1(0xe8)
+						cursym.AddRel(ctxt, obj.Reloc{
+							Type: objabi.R_CALL,
+							Off:  int32(p.Pc + int64(ab.Len())),
+							Siz:  4,
+							Sym:  ctxt.Lookup("__get_tls_" + dst),
 						})
 						ab.PutInt32(0)
 

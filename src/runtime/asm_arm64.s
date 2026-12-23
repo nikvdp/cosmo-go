@@ -752,7 +752,18 @@ TEXT ·asmcgocall_no_g(SB),NOSPLIT,$0-16
 	MOVD	fn+0(FP), R1
 	MOVD	arg+8(FP), R0
 	SUB	$16, RSP	// skip over saved frame pointer below RSP
+#ifdef GOOS_cosmo
+	// libcosmo keeps its thread pointer in R28.
+	MOVD	g, 0(RSP)
+	MOVD	R0, R9
+	MRS_TPIDR_R0
+	MOVD	R0, g
+	MOVD	R9, R0
+#endif
 	BL	(R1)
+#ifdef GOOS_cosmo
+	MOVD	0(RSP), g
+#endif
 	ADD	$16, RSP	// skip over saved frame pointer below RSP
 	RET
 
@@ -812,6 +823,12 @@ nosecret:
 	MOVD	(g_stack+stack_hi)(R4), R4
 	SUB	R2, R4
 	MOVD	R4, 8(RSP)	// save depth in old g stack (can't just save SP, as stack might be copied during a callback)
+#ifdef GOOS_cosmo
+	// libcosmo keeps its thread pointer in R28.
+	MRS_TPIDR_R0
+	MOVD	R0, g
+	MOVD	R9, R0
+#endif
 	BL	(R1)
 	MOVD	R0, R9
 
@@ -840,10 +857,22 @@ nosave:
 	MOVD 	R2, R13
 	SUB	$16, R13
 	MOVD	R13, RSP
+#ifdef GOOS_cosmo
+	// libcosmo keeps its thread pointer in R28.
+	MOVD	g, 0(RSP)
+	MOVD	R2, 8(RSP)	// Save original stack pointer.
+	MOVD	R0, R9
+	MRS_TPIDR_R0
+	MOVD	R0, g
+	MOVD	R9, R0
+	BL	(R1)
+	MOVD	0(RSP), g
+#else
 	MOVD	$0, R4
 	MOVD	R4, 0(RSP)	// Where above code stores g, in case someone looks during debugging.
 	MOVD	R2, 8(RSP)	// Save original stack pointer.
 	BL	(R1)
+#endif
 	// Restore stack pointer.
 	MOVD	8(RSP), R2
 	MOVD	R2, RSP

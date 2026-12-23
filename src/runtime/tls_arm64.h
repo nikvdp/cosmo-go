@@ -24,6 +24,11 @@
 #define MRS_TPIDR_R0 WORD $0xd53bd060 // MRS TPIDRRO_EL0, R0
 #endif
 
+#ifdef GOOS_cosmo
+// Clobbers R27 and LR as well as R0.
+#define MRS_TPIDR_R0 BL runtime·cosmoTLSBase(SB)
+#endif
+
 #ifdef GOOS_freebsd
 #define MRS_TPIDR_R0 WORD $0xd53bd040 // MRS TPIDR_EL0, R0
 #endif

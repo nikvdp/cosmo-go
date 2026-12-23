@@ -59,6 +59,31 @@ func TestOpenBSDSharedTLS(t *testing.T) {
 	}
 }
 
+func TestCosmoTLS(t *testing.T) {
+	testenv.MustHaveGoBuild(t)
+
+	dir := t.TempDir()
+	source := filepath.Join(dir, "tls.s")
+	if err := os.WriteFile(source, []byte("TEXT ·tls(SB),$0\n\tMOVQ TLS, CX\n\tMOVQ 0(CX)(TLS*1), BX\n\tMOVQ TLS, R12\n\tMOVQ BX, 0(R12)(TLS*1)\n\tRET\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := testenv.Command(t, testenv.GoToolPath(t), "tool", "asm", "-S", "-o", filepath.Join(dir, "tls.o"), source)
+	cmd.Env = append(os.Environ(), "GOARCH=amd64", "GOOS=cosmo")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("Failed to assemble cosmo TLS access: %v\n%s", err, out)
+	}
+	for _, want := range []string{"R_CALL:__get_tls_rcx", "R_CALL:__get_tls_r12"} {
+		if !bytes.Contains(out, []byte(want)) {
+			t.Errorf("cosmo TLS access is missing %s:\n%s", want, out)
+		}
+	}
+	// R12 needs a SIB byte, so it is encoded separately from CX.
+	if n := bytes.Count(out, []byte("R_TLS_LE")); n != 2 {
+		t.Errorf("cosmo TLS access has %d R_TLS_LE relocations, want 2:\n%s", n, out)
+	}
+}
+
 const testdata = `
 MOVQ AX, AX -> MOVQ AX, AX
 
