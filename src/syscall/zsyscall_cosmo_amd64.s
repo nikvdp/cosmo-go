@@ -139,6 +139,10 @@ TEXT ·libc_setgroups_trampoline(SB),NOSPLIT,$0-0
 	JMP	setgroups(SB)
 TEXT ·libc_setgid_trampoline(SB),NOSPLIT,$0-0
 	JMP	setgid(SB)
+TEXT ·libc_tcgetattr_trampoline(SB),NOSPLIT,$0-0
+	JMP	tcgetattr(SB)
+TEXT ·libc_tcsetattr_trampoline(SB),NOSPLIT,$0-0
+	JMP	tcsetattr(SB)
 TEXT ·libc_setuid_trampoline(SB),NOSPLIT,$0-0
 	JMP	setuid(SB)
 TEXT ·libc_dup2_trampoline(SB),NOSPLIT,$0-0
