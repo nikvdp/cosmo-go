@@ -8,3 +8,6 @@ package runtime
 
 //go:cgo_import_static __get_tls_x0
 //go:cgo_import_static __tls_read_tpidr
+
+func cosmoTLSBase()
+func tlsinit()
