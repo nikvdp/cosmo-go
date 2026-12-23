@@ -1,7 +1,7 @@
 From 74ebf03ac6a2039c57299bfedcd7706ec9e430a1 Mon Sep 17 00:00:00 2001
 From: Nik V <github@nikvdp.com>
 Date: Wed, 23 Dec 2026 12:02:20 +0700
-Subject: [PATCH 1/6] unix: add cosmo memory mapping API
+Subject: [PATCH 1/7] unix: add cosmo memory mapping API
 
 ---
  unix/mmap_cosmo_test.go | 30 ++++++++++++++++++++++
@@ -115,7 +115,7 @@ index 0000000..21bf14e
 From 35222d1b6c09e6b3e706972f7ca7838adf3a5382 Mon Sep 17 00:00:00 2001
 From: Nik V <github@nikvdp.com>
 Date: Wed, 23 Dec 2026 12:15:41 +0700
-Subject: [PATCH 2/6] unix: add cosmo APIs used by server dependencies
+Subject: [PATCH 2/7] unix: add cosmo APIs used by server dependencies
 
 ---
  unix/mmap_cosmo_test.go | 15 +++++++++++++++
@@ -207,7 +207,7 @@ index 21bf14e..90df5b9 100644
 From a68ce97032abba3cbde0068a83a6e09e00727f12 Mon Sep 17 00:00:00 2001
 From: Nik V <github@nikvdp.com>
 Date: Wed, 23 Dec 2026 12:33:18 +0700
-Subject: [PATCH 3/6] unix: add host-aware cosmo terminal APIs
+Subject: [PATCH 3/7] unix: add host-aware cosmo terminal APIs
 
 ---
  unix/syscall_cosmo.go | 21 +++++++++++++++++++++
@@ -263,7 +263,7 @@ index 90df5b9..214f6fa 100644
 From a5f929e23701fd96c0b0c7d2b4845a17d8dfbff6 Mon Sep 17 00:00:00 2001
 From: Nik V <github@nikvdp.com>
 Date: Wed, 23 Dec 2026 12:46:57 +0700
-Subject: [PATCH 4/6] unix: add cosmo pointer mapping APIs
+Subject: [PATCH 4/7] unix: add cosmo pointer mapping APIs
 
 ---
  unix/mmap_ptr_cosmo.go | 27 +++++++++++++++++++++++++++
@@ -333,7 +333,7 @@ index 214f6fa..20a8c96 100644
 From c7f07ff8c0c58d7677cdd65e58e79508c98ee155 Mon Sep 17 00:00:00 2001
 From: Nik V <github@nikvdp.com>
 Date: Wed, 23 Dec 2026 17:51:10 +0700
-Subject: [PATCH 5/6] unix: add cosmo flock and reuse-port APIs
+Subject: [PATCH 5/7] unix: add cosmo flock and reuse-port APIs
 
 ---
  unix/syscall_cosmo.go | 10 ++++++++++
@@ -374,7 +374,7 @@ index 20a8c96..ce1ecd4 100644
 From b53c166b28786181a3a0ab070dbcc13ff3c506c2 Mon Sep 17 00:00:00 2001
 From: Nik V <github@nikvdp.com>
 Date: Wed, 23 Dec 2026 17:56:55 +0700
-Subject: [PATCH 6/6] unix: add cosmo record lock compatibility
+Subject: [PATCH 6/7] unix: add cosmo record lock compatibility
 
 ---
  unix/syscall_cosmo.go | 40 +++++++++++++++++++++++++++++-----------
@@ -459,6 +459,35 @@ index ce1ecd4..a971568 100644
  func Madvise(b []byte, advice int) error {
  	return syscall.Madvise(b, advice)
  }
+-- 
+2.53.0
+
+
+From ed328d4611c41f95fc88f54b5688525e5d4989d6 Mon Sep 17 00:00:00 2001
+From: Nik V <github@nikvdp.com>
+Date: Wed, 23 Dec 2026 18:07:59 +0700
+Subject: [PATCH 7/7] unix: complete cosmo record lock constants
+
+---
+ unix/syscall_cosmo.go | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/unix/syscall_cosmo.go b/unix/syscall_cosmo.go
+index a971568..34d20ff 100644
+--- a/unix/syscall_cosmo.go
++++ b/unix/syscall_cosmo.go
+@@ -46,8 +46,11 @@ const (
+ 	LOCK_EX = syscall.LOCK_EX
+ 	LOCK_NB = syscall.LOCK_NB
+ 	LOCK_UN = syscall.LOCK_UN
++	F_RDLCK = syscall.F_RDLCK
+ 	F_WRLCK = syscall.F_WRLCK
++	F_UNLCK = syscall.F_UNLCK
+ 	F_GETLK = syscall.F_GETLK
++	F_SETLK = syscall.F_SETLK
+ )
+ 
+ const (
 -- 
 2.53.0
 
