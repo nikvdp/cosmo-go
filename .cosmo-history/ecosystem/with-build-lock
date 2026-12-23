@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+lock=${COSMO_APPBUILD_LOCK:-$HOME/.cache/cosmo-go/production/app-v2.lock}
+mkdir -p "$(dirname "$lock")"
+exec flock --close "$lock" env GOMAXPROCS=1 GOFLAGS="${GOFLAGS:+$GOFLAGS }-p=1" "$@"
