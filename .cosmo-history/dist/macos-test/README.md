@@ -73,6 +73,8 @@ modify the host.
 
 - Unmodified gojq v0.12.21 CLI for amd64 and arm64, functionally exercised on
   Linux native and full-system arm64 Linux respectively.
+- Offline Hugo render fixture with checksums; accepted both-ISA Hugo binaries
+  will render into the result directory and must emit the exact proof marker.
 
 The signal-only amd64 runtime test, stale failing arm64 runtime test, and
 compile-only arm64 syscall/CGO files are excluded until fresh same-SHA full

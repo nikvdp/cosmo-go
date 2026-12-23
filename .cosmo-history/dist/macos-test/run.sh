@@ -223,6 +223,7 @@ run_check() {
       smoke) run_program "$binary" "$@" < "$ROOT/fixtures/smoke.stdin" ;;
       plain) run_program "$binary" "$@" ;;
       cli) printf '%s\n' '[{"name":"gamma","n":3},{"name":"alpha","n":1},{"name":"beta","n":2}]' | run_program "$binary" -c '{sum: map(.n)|add, names: map(.name)|sort}' ;;
+      web) run_program "$binary" --source "$ROOT/fixtures/hugo" --destination "$RUN_DIR/hugo-public" --cleanDestinationDir --noBuildLock ;;
       sqlite) run_program "$binary" "$RUN_DIR/sqlite.db" ;;
       *) echo "unknown check kind: $kind" >&2; exit 125 ;;
     esac
@@ -260,8 +261,15 @@ run_check() {
       [ "$(tr -d '\r' < "$out")" = '{"names":["alpha","beta","gamma"],"sum":6}' ] || ok=0
       [ ! -s "$err" ] || ok=0
       ;;
+    web)
+      html=$RUN_DIR/hugo-public/index.html
+      [ -f "$html" ] || ok=0
+      check_markers "$html" "Cosmo Hugo Proof|1|Portable Hugo:<p>Rendered by a native GOOS=cosmo executable.</p>" || ok=0
+      ;;
     sqlite)
-      check_markers "$out" "SQLITE" "PASS" "cosmo/$ARCH" || ok=0
+      actual=$(tr -d '\r' < "$out")
+      printf '%s\n' "$actual" | grep -E "^SQLITE (CGO )?PASS cosmo/$ARCH rows=3 sum=60 bytes=[1-9][0-9]*$" >/dev/null 2>&1 || ok=0
+      [ "$(printf '%s\n' "$actual" | sed -e '/^$/d' | wc -l | tr -d ' ')" = 1 ] || ok=0
       [ ! -s "$err" ] || ok=0
       [ -s "$RUN_DIR/sqlite.db" ] || ok=0
       ;;
