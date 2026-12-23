@@ -5162,30 +5162,6 @@ func (ab *AsmBuf) doasm(ctxt *obj.Link, cursym *obj.LSym, p *obj.Prog) {
 						})
 						ab.PutInt32(0)
 
-					case objabi.Hcosmo:
-						// The segment register holding the TLS base depends on the
-						// host, so libcosmo provides a function per destination
-						// register that finds it. They clobber only the destination
-						// and flags.
-						//     MOV TLS, R_to
-						// becomes
-						//     call __get_tls_R_to
-						if ctxt.Flag_shared {
-							log.Fatalf("unknown TLS base location for %v with -shared", ctxt.Headtype)
-						}
-						dst := strings.ToLower(rconv(int(p.To.Reg)))
-						if p.To.Reg < REG_R8 {
-							dst = "r" + dst
-						}
-						ab.Put1(0xe8)
-						cursym.AddRel(ctxt, obj.Reloc{
-							Type: objabi.R_CALL,
-							Off:  int32(p.Pc + int64(ab.Len())),
-							Siz:  4,
-							Sym:  ctxt.Lookup("__get_tls_" + dst),
-						})
-						ab.PutInt32(0)
-
 					case objabi.Hplan9:
 						pp.From = obj.Addr{}
 						pp.From.Type = obj.TYPE_MEM

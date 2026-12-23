@@ -160,6 +160,24 @@ func progedit(ctxt *obj.Link, p *obj.Prog, newprog obj.ProgAlloc) {
 		}
 	}
 
+	// The segment register holding the TLS base depends on the host, so
+	// libcosmo provides a function per destination register that finds it.
+	// Rewrite this before preprocess, so the call is included in frame and
+	// NOSPLIT analysis.
+	if ctxt.Headtype == objabi.Hcosmo &&
+		(p.As == AMOVQ || p.As == AMOVL) && p.From.Type == obj.TYPE_REG && p.From.Reg == REG_TLS && p.To.Type == obj.TYPE_REG && REG_AX <= p.To.Reg && p.To.Reg <= REG_R15 {
+		if ctxt.Flag_shared {
+			log.Fatalf("unknown TLS base location for %v with -shared", ctxt.Headtype)
+		}
+		dst := strings.ToLower(rconv(int(p.To.Reg)))
+		if p.To.Reg < REG_R8 {
+			dst = "r" + dst
+		}
+		p.As = obj.ACALL
+		p.From = obj.Addr{}
+		p.To = obj.Addr{Type: obj.TYPE_BRANCH, Name: obj.NAME_EXTERN, Sym: ctxt.Lookup("__get_tls_" + dst)}
+	}
+
 	// Android uses a tls offset determined at runtime. Rewrite
 	//	MOVQ TLS, BX
 	// to
