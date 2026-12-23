@@ -5,6 +5,7 @@
 package syscall_test
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,8 +14,7 @@ import (
 	"time"
 )
 
-// The child of TestCosmoFlock tries to lock a file. Its exit status is 10 if
-// it got the lock, 11 if the file was locked, and 12 if there was an error.
+// The children of TestCosmoFlock lock a file.
 func init() {
 	name := os.Getenv("GO_COSMO_FLOCK_CHILD")
 	if name == "" {
@@ -24,13 +24,42 @@ func init() {
 	if err != nil {
 		os.Exit(12)
 	}
-	switch syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) {
+	fd := int(f.Fd())
+	if os.Getenv("GO_COSMO_FLOCK_HOLD") != "" {
+		flockHolder(f, fd)
+	}
+	// Exit with status 10 if this process got the lock, 11 if the file was
+	// locked, and 12 if there was an error.
+	switch syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB) {
 	case nil:
 		os.Exit(10)
 	case syscall.EWOULDBLOCK:
 		os.Exit(11)
 	}
 	os.Exit(12)
+}
+
+// flockHolder waits for the lock, makes the file grow, and reports "L". It
+// unlocks the file and reports "U" when it reads a byte, and exits at EOF.
+func flockHolder(f *os.File, fd int) {
+	check := func(err error) {
+		if err != nil {
+			os.Stderr.WriteString("flock holder: " + err.Error() + "\n")
+			os.Exit(12)
+		}
+	}
+	check(syscall.Flock(fd, syscall.LOCK_EX))
+	_, err := f.WriteString("data")
+	check(err)
+	_, err = os.Stdout.WriteString("L")
+	check(err)
+	_, err = io.ReadFull(os.Stdin, make([]byte, 1))
+	check(err)
+	check(syscall.Flock(fd, syscall.LOCK_UN))
+	_, err = os.Stdout.WriteString("U")
+	check(err)
+	io.Copy(io.Discard, os.Stdin)
+	os.Exit(0)
 }
 
 func TestCosmoFlock(t *testing.T) {
@@ -93,10 +122,13 @@ func testCosmoFlock(t *testing.T, flock func(fd uintptr, how int) syscall.Errno)
 	}
 
 	want("unlock of an unlocked file", a, un, 0)
+	want("second unlock of an unlocked file", a, un, 0)
 	want("lock of an empty file", a, ex|nb, 0)
 	want("second lock", b, ex|nb, syscall.EWOULDBLOCK)
 	want("shared lock of a locked file", b, sh|nb, syscall.EWOULDBLOCK)
 	wantChild("locked empty file", 11)
+	want("unlock without a lock", b, un, 0)
+	want("lock after unlock without a lock", b, ex|nb, syscall.EWOULDBLOCK)
 
 	// The lock does not depend on the size of the file, and does not
 	// affect writes through other descriptors.
@@ -106,6 +138,7 @@ func testCosmoFlock(t *testing.T, flock func(fd uintptr, how int) syscall.Errno)
 	want("lock after the file grew", b, ex|nb, syscall.EWOULDBLOCK)
 	wantChild("locked file that grew", 11)
 	want("unlock after the file grew", a, un, 0)
+	want("second unlock", a, un, 0)
 	wantChild("unlocked file", 10)
 
 	want("shared lock", a, sh|nb, 0)
@@ -145,4 +178,68 @@ func testCosmoFlock(t *testing.T, flock func(fd uintptr, how int) syscall.Errno)
 	// Closing the file releases its lock.
 	g.Close()
 	want("lock after close", a, ex|nb, 0)
+
+	// Another process waits for the lock of an empty file, makes the file
+	// grow while it has the lock, and releases it.
+	name += "2"
+	a = open().Fd()
+	want("lock before child", a, ex|nb, 0)
+	cmd := exec.Command(exe)
+	cmd.Env = append(os.Environ(), "GO_COSMO_FLOCK_CHILD="+name, "GO_COSMO_FLOCK_HOLD=1")
+	cmd.Stderr = os.Stderr
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill()
+	reports := make(chan string, 2)
+	go func() {
+		buf := make([]byte, 1)
+		for {
+			if _, err := io.ReadFull(stdout, buf); err != nil {
+				close(reports)
+				return
+			}
+			reports <- string(buf)
+		}
+	}()
+	wantReport := func(want string) {
+		t.Helper()
+		select {
+		case r := <-reports:
+			if r != want {
+				t.Fatalf("child reported %q; want %q", r, want)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatalf("child did not report %q", want)
+		}
+	}
+	select {
+	case r := <-reports:
+		t.Fatalf("child reported %q while the file was locked", r)
+	case <-time.After(time.Second):
+	}
+	want("unlock for child", a, un, 0)
+	wantReport("L")
+	want("lock while child has it", a, ex|nb, syscall.EWOULDBLOCK)
+	want("shared lock while child has it", a, sh|nb, syscall.EWOULDBLOCK)
+	want("unlock while child has it", a, un, 0)
+	want("lock after unlock while child has it", a, ex|nb, syscall.EWOULDBLOCK)
+	if _, err := stdin.Write([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	wantReport("U")
+	want("lock after child unlocked", a, ex|nb, 0)
+	stdin.Close()
+	wantReport("") // EOF, so that Wait may close the pipe
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("child: %v", err)
+	}
 }

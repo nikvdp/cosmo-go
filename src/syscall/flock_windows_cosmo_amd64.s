@@ -13,8 +13,12 @@
 #define kFdFile	1
 
 // From libc/nt/errors.h.
+#define ERROR_LOCK_VIOLATION	33
 #define ERROR_NOT_LOCKED	158
 #define ERROR_IO_PENDING	997
+
+// From libc/nt/enum/filelockflags.h.
+#define LOCKFILE_FAIL_IMMEDIATELY	1
 
 // The first byte that libcosmo's fcntl does not lock.
 #define LOCK_OFFSET	0x7fffffff00000000
@@ -66,15 +70,21 @@ TEXT ·libc_flock_windows_trampoline(SB),NOSPLIT,$64-0
 	JNZ	unlocked
 	CALL	GetLastError(SB)
 	CMPL	AX, $ERROR_NOT_LOCKED
+	JEQ	unlocked
+	// Wine reports this error instead. It cannot mean that another file
+	// has the lock, because UnlockFileEx looks only at the locks of handle.
+	CMPL	AX, $ERROR_LOCK_VIOLATION
 	JNE	fail
 
 unlocked:
-	MOVQ	flags(SP), SI
-	CMPQ	SI, $-1
+	CMPQ	flags(SP), $-1
 	JEQ	ok
 
-	// LockFileEx(handle, flags, 0, 1, 0, &ov)
+lock:
+	// LockFileEx(handle, flags|LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &ov)
 	MOVQ	handle(SP), DI
+	MOVQ	flags(SP), SI
+	ORL	$LOCKFILE_FAIL_IMMEDIATELY, SI
 	XORL	DX, DX
 	MOVL	$1, CX
 	XORL	R8, R8
@@ -84,9 +94,9 @@ unlocked:
 	JNZ	ok
 	CALL	GetLastError(SB)
 	CMPL	AX, $ERROR_IO_PENDING
-	JNE	fail
+	JNE	notlocked
 
-	// The lock is pending. Wait for it.
+	// The request is pending. Wait for its result, not for the lock.
 	// GetOverlappedResult(handle, &ov, &count, true)
 	MOVQ	handle(SP), DI
 	LEAQ	ov_Internal(SP), SI
@@ -94,7 +104,19 @@ unlocked:
 	MOVL	$1, CX
 	CALL	GetOverlappedResult(SB)
 	TESTL	AX, AX
-	JZ	fail
+	JNZ	ok
+	CALL	GetLastError(SB)
+
+notlocked:
+	CMPL	AX, $ERROR_LOCK_VIOLATION
+	JNE	fail
+	TESTL	$LOCKFILE_FAIL_IMMEDIATELY, flags(SP)
+	JNZ	fail
+	// Another file has the lock. SleepEx(10, false), then try again.
+	MOVL	$10, DI
+	XORL	SI, SI
+	CALL	SleepEx(SB)
+	JMP	lock
 
 ok:
 	MOVQ	$0, result(SP)

@@ -23,6 +23,11 @@ package syscall
 // make the file wait for itself. Linux converts a lock the same way, but keeps
 // one that already has the right type.
 //
+// To wait for a lock, it tries again every 10 milliseconds. LockFileEx can
+// wait by itself, but on Wine it returns ERROR_IO_PENDING for the overlapped
+// handles that libcosmo opens, and then never locks the file. Waiting files
+// therefore do not get the lock in any particular order.
+//
 //go:cgo_import_static __get_pib
 //go:cgo_import_static __winerr
 //go:cgo_import_static CreateEventTls
@@ -31,4 +36,5 @@ package syscall
 //go:cgo_import_static UnlockFileEx
 //go:cgo_import_static GetOverlappedResult
 //go:cgo_import_static GetLastError
+//go:cgo_import_static SleepEx
 func libc_flock_windows_trampoline()
