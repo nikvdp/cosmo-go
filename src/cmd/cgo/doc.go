@@ -146,6 +146,12 @@ GOARCH=arm64. For example:
 
 	PATH=/path/to/cosmocc-5.1.0/bin:$PATH GOOS=cosmo GOARCH=amd64 go build
 
+This default enables ordinary import "C" files. Setting CGO_ENABLED=0 still
+disables user cgo files and the "cgo" build tag, as on other Go targets. The
+runtime continues to link against Cosmopolitan libc through its pure-Go
+runtime/cgo support because that library is the cosmo operating-system ABI,
+not an optional user cgo dependency.
+
 Each build produces one native APE for the selected GOARCH. The Go runtime
 uses a private ABI with the matching Cosmopolitan libc and APE loader, so the
 compiler, linker, libc archive, loaders, and apelink must come from the same
