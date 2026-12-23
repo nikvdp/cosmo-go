@@ -1460,9 +1460,29 @@ func (ctxt *Link) apelink(elf, out string) {
 		}
 	}
 
+	apelinkPath := filepath.Join(dir, "apelink")
+	if ctxt.IsARM64() {
+		// Apple Silicon's bootstrap executes a shared APE loader cache before
+		// compiling the embedded loader source. Go's runtime relies on the
+		// SDK's newer TLS handoff, so an older shared cache must not mask it.
+		data, err := os.ReadFile(apelinkPath)
+		if err != nil {
+			Exitf("%s: reading Cosmopolitan apelink failed: %v", os.Args[0], err)
+		}
+		const oldCache, goCache = ".ape-1.10", ".ape-go27"
+		if !bytes.Contains(data, []byte(oldCache)) {
+			Exitf("%s: Cosmopolitan apelink lacks the expected %s cache identity", os.Args[0], oldCache)
+		}
+		data = bytes.ReplaceAll(data, []byte(oldCache), []byte(goCache))
+		apelinkPath = filepath.Join(*flagTmpdir, "apelink-go")
+		if err := os.WriteFile(apelinkPath, data, 0700); err != nil {
+			Exitf("%s: writing private Cosmopolitan apelink failed: %v", os.Args[0], err)
+		}
+	}
+
 	// The apelink tool is itself an Actually Portable Executable.
 	// Not every kernel can execute those directly, but sh can.
-	argv := []string{"sh", filepath.Join(dir, "apelink"), "-o", out}
+	argv := []string{"sh", apelinkPath, "-o", out}
 	if *FlagS || debug_s {
 		argv = append(argv, "-s")
 	}
