@@ -18,3 +18,15 @@ TEXT ·libc_gai_strerror_trampoline(SB),NOSPLIT,$0-0
 	JMP gai_strerror(SB)
 TEXT ·libc_res_search_trampoline(SB),NOSPLIT,$0-0
 	JMP res_search(SB)
+TEXT ·libc_fdopendir_trampoline(SB),NOSPLIT,$0-0
+	JMP fdopendir(SB)
+TEXT ·libc_readdir_r_trampoline(SB),NOSPLIT,$0-0
+	JMP readdir_r(SB)
+TEXT ·libc_closedir_trampoline(SB),NOSPLIT,$0-0
+	JMP closedir(SB)
+TEXT ·libc_gethostname_trampoline(SB),NOSPLIT,$0-0
+	JMP gethostname(SB)
+TEXT ·libc_GetProgramExecutableName_trampoline(SB),NOSPLIT,$0-0
+	JMP GetProgramExecutableName(SB)
+TEXT ·libc_writev_trampoline(SB),NOSPLIT,$0-0
+	JMP writev(SB)
