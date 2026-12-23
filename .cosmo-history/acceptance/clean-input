@@ -19,8 +19,8 @@ expected_commit=$4
 workdir_arg=$5
 receipt_arg=$6
 expected_module=$7
-goarch=${8-amd64}
-case "$goarch" in amd64|arm64) ;; *) die "unsupported acceptance GOARCH: $goarch" ;; esac
+goarch=${8-}
+case "$goarch" in ''|arm64) ;; *) die "unsupported acceptance GOARCH: $goarch" ;; esac
 case "$mode" in
   source|prepare|build|test) ;;
   *) usage ;;
@@ -77,7 +77,7 @@ tree=$(git -C "$source" rev-parse 'HEAD^{tree}')
   printf 'tree\t%s\n' "$tree"
   printf 'module\t%s\n' "$actual_module"
   printf 'workdir\t%s\n' "$workdir_arg"
-  printf 'goarch\t%s\n' "$goarch"
+  printf 'goarch\t%s\n' "${goarch:-default}"
   printf 'go.mod.sha256\t%s\n' "$(sha256sum "$source/go.mod" | awk '{print $1}')"
   if [ -f "$source/go.sum" ]; then
     printf 'go.sum.sha256\t%s\n' "$(sha256sum "$source/go.sum" | awk '{print $1}')"
@@ -86,9 +86,11 @@ tree=$(git -C "$source" rev-parse 'HEAD^{tree}')
   fi
 } >"$receipt/source.tsv"
 git -C "$source" ls-tree -r --full-tree HEAD >"$receipt/tree.txt"
-case "$mode" in
-  test) printf 'GOOS=cosmo GOARCH=%s go test -c\n' "$goarch" >"$receipt/build-command.txt" ;;
-  *) printf 'GOOS=cosmo GOARCH=%s go build\n' "$goarch" >"$receipt/build-command.txt" ;;
+case "$mode:$goarch" in
+  test:) printf '%s\n' 'GOOS=cosmo go test -c' >"$receipt/build-command.txt" ;;
+  test:arm64) printf '%s\n' 'GOOS=cosmo GOARCH=arm64 go test -c' >"$receipt/build-command.txt" ;;
+  *:) printf '%s\n' 'GOOS=cosmo go build' >"$receipt/build-command.txt" ;;
+  *:arm64) printf '%s\n' 'GOOS=cosmo GOARCH=arm64 go build' >"$receipt/build-command.txt" ;;
 esac
 [ "$mode" != source ] || {
   mv -- "$receipt" "$receipt_final"
@@ -144,7 +146,10 @@ gotooldir=$(printf '%s\n' "$values" | sed -n '12p')
 
 # shellcheck disable=SC2086
 version=$($clean_env "$go" version)
-cc=$(env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo GOARCH="$goarch" "$go" env CC)
+case "$goarch" in
+  '') cc=$(env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo "$go" env CC) ;;
+  *) cc=$(env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo GOARCH="$goarch" "$go" env CC) ;;
+esac
 cc_path=$(env -i PATH="$clean_path" sh -c 'command -v "$1"' sh "$cc" 2>/dev/null) || die "Cosmopolitan compiler is missing from PATH: $cc"
 {
   printf 'go.path\t%s\n' "$go"
@@ -169,9 +174,11 @@ before_mod=$(sha256sum "$source/go.mod")
 if [ -f "$source/go.sum" ]; then before_sum=$(sha256sum "$source/go.sum"); else before_sum=ABSENT; fi
 (
   cd -- "$workdir"
-  case "$mode" in
-    test) env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo GOARCH="$goarch" go test -c ;;
-    *) env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo GOARCH="$goarch" go build ;;
+  case "$mode:$goarch" in
+    test:) env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo go test -c ;;
+    test:arm64) env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo GOARCH=arm64 go test -c ;;
+    *:) env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo go build ;;
+    *:arm64) env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo GOARCH=arm64 go build ;;
   esac
 )
 [ "$before_mod" = "$(sha256sum "$source/go.mod")" ] || die 'go build changed go.mod'
@@ -188,14 +195,20 @@ if [ -n "$untracked" ]; then
     test)
       output=$(
         cd -- "$workdir"
-        env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo GOARCH="$goarch" go list -f '{{if .TestGoFiles}}{{.Name}}{{end}}' .
+        case "$goarch" in
+          '') env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo go list -f '{{if .TestGoFiles}}{{.Name}}{{end}}' . ;;
+          *) env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo GOARCH="$goarch" go list -f '{{if .TestGoFiles}}{{.Name}}{{end}}' . ;;
+        esac
       )
       [ -n "$output" ] && output=$output.test
       ;;
     *)
       import_path=$(
         cd -- "$workdir"
-        env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo GOARCH="$goarch" go list -f '{{if eq .Name "main"}}{{.ImportPath}}{{end}}' .
+        case "$goarch" in
+          '') env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo go list -f '{{if eq .Name "main"}}{{.ImportPath}}{{end}}' . ;;
+          *) env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo GOARCH="$goarch" go list -f '{{if eq .Name "main"}}{{.ImportPath}}{{end}}' . ;;
+        esac
       )
       [ -n "$import_path" ] || die 'go build created untracked files for a non-main package'
       output=${import_path##*/}
