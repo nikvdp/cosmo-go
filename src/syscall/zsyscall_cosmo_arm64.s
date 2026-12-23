@@ -85,6 +85,8 @@ TEXT ·libc_pread_trampoline(SB),NOSPLIT,$0-0
 	JMP	pread(SB)
 TEXT ·libc_pwrite_trampoline(SB),NOSPLIT,$0-0
 	JMP	pwrite(SB)
+TEXT ·libc_mprotect_trampoline(SB),NOSPLIT,$0-0
+	JMP	mprotect(SB)
 TEXT ·libc_lseek_trampoline(SB),NOSPLIT,$0-0
 	JMP	lseek(SB)
 TEXT ·libc_stat_trampoline(SB),NOSPLIT,$0-0

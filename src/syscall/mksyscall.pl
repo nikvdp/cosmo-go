@@ -92,7 +92,7 @@ if($ARGV[0] =~ /^-/) {
 if($libc) {
 	$extraimports = 'import "internal/abi"';
 }
-if($darwin) {
+if($darwin || $cosmo) {
 	$extraimports .= "\nimport \"runtime\"";
 }
 
@@ -373,6 +373,9 @@ while(<>) {
 		$text .= "\tif e1 != 0 {\n";
 		$text .= "\t\terr = errnoErr(e1)\n";
 		$text .= "\t}\n";
+	}
+	if($func eq "Mprotect") {
+		$text .= "\truntime.KeepAlive(b)\n";
 	}
 	$text .= "\treturn\n";
 	$text .= "}\n\n";
