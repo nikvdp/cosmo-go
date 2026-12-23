@@ -71,6 +71,10 @@ var hostTIOCSctty uint64
 //go:linkname hostTIOCSpgrp TIOCSPGRP
 var hostTIOCSpgrp uint64
 
+//go:cgo_import_static TIOCGWINSZ
+//go:linkname hostTIOCGWinsz TIOCGWINSZ
+var hostTIOCGWinsz uint64
+
 func dirfdToHost(fd int) int {
 	if fd == atFDCWD {
 		return int(hostATFDCWD)
@@ -151,6 +155,8 @@ func ttyReqToHost(req uintptr) uintptr {
 		return uintptr(hostTIOCSctty)
 	case TIOCSPGRP:
 		return uintptr(hostTIOCSpgrp)
+	case TIOCGWINSZ:
+		return uintptr(hostTIOCGWinsz)
 	}
 	return req
 }
