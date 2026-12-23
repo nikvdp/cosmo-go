@@ -9,7 +9,6 @@ package syscall
 import (
 	"internal/abi"
 	"internal/goos"
-	"runtime"
 	"unsafe"
 )
 
