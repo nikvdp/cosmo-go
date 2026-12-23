@@ -29,6 +29,13 @@ func main() {
 	if err != nil {
 		log.Fatalf("can't open syscall file: %s", err)
 	}
+	if goos == "cosmo" {
+		sock, err := os.ReadFile("syscall_cosmo_sock.go")
+		if err != nil {
+			log.Fatalf("can't open syscall file: %s", err)
+		}
+		in1 = append(in1, sock...)
+	}
 	in2, err := os.ReadFile(syscallArchFilename)
 	if err != nil {
 		log.Fatalf("can't open syscall file: %s", err)
