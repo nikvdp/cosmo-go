@@ -1,3 +1,4 @@
+# HISTORICAL THIN ARTIFACTS ONLY — run.sh reads manifest-fat.tsv, never this file.
 # id	arch	path	sha256	bytes	source	provenance	executed_on
 smoke	amd64	bin/amd64/smoke.com	9aa0cfd84281218ce5e6d97518baca49d2fd7988ae9b617dec29bc67ce2284d6	3166897	golang/go native cosmo branch f33788b49e (process implementation through d69bb4faf6)	Exact immutable native Go full-smoke APE; one amd64 image, no host bundle	Linux amd64; FreeBSD 14.4 amd64; OpenBSD 7.3 amd64; NetBSD 10.1 amd64; Wine 11 compatibility
 smoke	arm64	bin/arm64/smoke.com	634d55f4e782dd04db4bbba8f1bc33041514f9579a91331edf6ed4f90b584240	2845434	golang/go native cosmo branch a0f664a8cd	Exact immutable native Go full-smoke APE; one arm64 image, no host bundle	Linux 6.12 arm64 full-system QEMU; FreeBSD 14.4 arm64 full-system QEMU

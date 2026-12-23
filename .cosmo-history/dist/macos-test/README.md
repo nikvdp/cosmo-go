@@ -1,99 +1,75 @@
-# macOS native `GOOS=cosmo` test kit
+# macOS native fat `GOOS=cosmo` test kit
 
-This directory is an offline, relocatable test kit for later execution on a
-physical Intel Mac or Apple Silicon Mac. It contains exact native
-Cosmopolitan executables with checksummed provenance and prior proof recorded
-per artifact in `manifest.tsv`. The current arm64 smoke passed Linux and
-FreeBSD. Current arm64 runtime, syscall, and Hugo receipts are still required
-before the complete-matrix gate opens. These are not macOS-specific rebuilds
-and do not contain host-specific Go payloads.
+This is the v1 offline test harness for **one native Cosmopolitan fat APE per
+program**. A plain `GOOS=cosmo go build` artifact must contain both amd64 and
+arm64 payloads; the exact same file and SHA-256 run on Intel and Apple Silicon.
+
+`run.sh` reads only `manifest-fat.tsv` and `bin/fat/`. The old `manifest.tsv`
+and `bin/amd64` / `bin/arm64` payloads are retained as historical diagnostics
+and never satisfy the v1 gate.
 
 No macOS result is claimed until this kit is run on a Mac.
 
-## Run
+## Current state
+
+The fat manifest is intentionally empty until owners supply certified files.
+The runner therefore fails closed today. Do not copy old thin artifacts into
+`bin/fat/` or create manifest rows from build inference.
+
+Each accepted row requires:
+
+- one whole-file path, SHA-256, and byte count;
+- clean source and unmodified dependency-graph provenance;
+- canonical `acceptance/fat-ape.py` inventory for both payloads, recorded as
+  `arch:e_machine:entry:loads_filesz:loads_sha256`;
+- actual amd64 and arm64 receipts for that same whole-file SHA.
+
+The final manifest requires one row for each class: `smoke`, `runtime`,
+`syscall`, `cgocore`, `cli`, `web`, and `sqlite`.
+
+## Verify and run
 
 ```sh
 cd dist/macos-test
+./run.sh --verify-only
 ./run.sh
 ```
 
-The runner detects Intel versus Apple Silicon, including a shell running under
-Rosetta. It verifies every selected executable against `manifest.tsv` before
-launching anything. It then writes timestamped per-check stdout, stderr, exit
-status, environment data, and `report.txt` under `results/`.
+The runner detects Intel versus Apple Silicon, including Rosetta. Before and
+after every execution it prints the artifact SHA-256, and it prints an
+`ARCH PROOF` line containing the selected architecture and host machine. The
+program output must independently identify the native architecture through its
+class-specific marker. Results are timestamped below `results/`; set
+`MACOS_TEST_RESULTS_DIR` to write elsewhere.
 
-To verify all bundled artifacts without executing them:
-
-```sh
-./run.sh --verify-only
-```
-
-For a relocated copy, run the script from anywhere; it resolves all paths from
-its own directory. `MACOS_TEST_RESULTS_DIR=/writable/path` changes only the
-results location.
-
-The final kit requires `smoke`, `runtime`, `syscall`, `cgocore`, `cli`, `web`,
-and `sqlite` entries for both amd64 and arm64. A missing class is a verification
-failure; the runner never reports a partial architecture as passing.
-
-## Optional `go test` workflow
-
-This kit directly launches prebuilt `.com` and `.test` files, so it does not
-need `go_cosmo_exec`. Developers running `GOOS=cosmo go test` from a Mac-hosted
-toolchain can build the Go tree's BSD-licensed helper from source commit
-`caf8ac8d1d` (`misc/cosmo/go_cosmo_exec.go`, SHA-256
-`297a1ca4f2e704792a76ef7a18fc20e0357ea92d9fb36c70fc5bf702bbff15f3`):
+For a non-Mac harness check after real fat inputs arrive:
 
 ```sh
-GOOS=darwin GOARCH=amd64 go build -trimpath -o bin/go_cosmo_amd64_exec ./misc/cosmo
-GOOS=darwin GOARCH=arm64 go build -trimpath -o bin/go_cosmo_arm64_exec ./misc/cosmo
+./run.sh --allow-non-macos --arch amd64
 ```
 
-Build it with a host Go toolchain and place the resulting Mach-O beside `go`
-or on `PATH`. Leave `GO_COSMO_EXEC` unset for native Mac proof. The helper is a
-launcher, not an emulator, and is not used by `run.sh`.
+## Checks retained
 
-## Apple Silicon APE prerequisite
+- Smoke: native `ARCH=<runtime.GOARCH>`, real PID bridge, host-function marker,
+  file roundtrip, and `OK`.
+- Runtime and syscall: focused native regression markers.
+- CGO: native architecture and functional pass marker.
+- gojq: exact deterministic JSON transform.
+- Hugo: offline two-page render with two exact content markers.
+- SQLite: transaction/reopen/integrity workload and nonempty database.
 
-The ARM64 artifact carries the official Cosmopolitan 5.1.0 Apple loader source.
+The fixtures remain checksummed. Checks use numeric loopback or offline data;
+they do not claim DNS compatibility. The runner performs no downloads,
+privileged actions, Gatekeeper bypass, or user-cache mutation.
+
+## Apple Silicon prerequisite
+
 A compatible `ape` loader or Xcode Command Line Tools (`cc`) must be available
-for the normal first-run APE bootstrap. Use a fresh writable `TMPDIR` if an old
-`.ape-1.10` cache exists. The runner creates a private writable `HOME`,
-`TMPDIR`, and cache for each run; it never changes the user loader cache.
-
-On Intel, the embedded x86 loader is used normally. The script does not remove
-quarantine metadata, disable Gatekeeper, invoke `sudo`, download software, or
-modify the host.
-
-The bundled checks use numeric loopback addresses or offline fixtures. They do
-not exercise DNS, `getaddrinfo`, hostname lookup, or resolver fix `cfef644ce6`,
-and no resolver compatibility claim should be inferred from their results.
-
-## Current contents
-
-- Native Go full smoke for amd64 and arm64.
-- Native Go runtime and syscall regressions for amd64 and arm64.
-- CGO callback/thread/memory/static-library regression for amd64, and six
-  targeted upstream cmd/cgo callback/thread/ABI/signal tests for arm64.
-
-- Unmodified gojq v0.12.21 CLI for amd64 and arm64, functionally exercised on
-  Linux native and full-system arm64 Linux respectively.
-- Unmodified Hugo v0.173.0 for amd64 and arm64 renders the offline fixture into
-  the result directory and must emit both certified proof markers.
-- Unmodified `mattn/go-sqlite3` v1.14.33 database proof for amd64 and arm64,
-  functionally exercised on Linux native and full-system arm64 Linux.
-
-Fresh runtime and syscall regressions for both architectures are included with
-same-SHA native or full-system Linux functional receipts.
-The provisional soak artifact was excluded after its owner retracted it.
-Superseded SQLite diagnostics remain historical evidence outside this kit and
-are not executed. Real CLI, corrected SQLite, and Hugo pairs are
-owner-certified with actual per-ISA functional receipts.
-`manifest.tsv` records exact hashes, provenance, and prior execution
-environments.
+for normal first-run APE bootstrap. The runner supplies private writable
+`HOME`, `TMPDIR`, and cache directories and does not alter user loader caches.
 
 ## Reporting
 
-Send back the newest `results/<timestamp>-*/report.txt` plus that directory's
-`environment.txt` and failing check logs. A nonzero runner exit means one or
-more required checks failed or an artifact did not match its checksum.
+Return the newest `results/<timestamp>-*/report.txt`, `environment.txt`, and
+any failing stdout/stderr files. Nonzero means verification, architecture,
+hash stability, or a required functional check failed.
