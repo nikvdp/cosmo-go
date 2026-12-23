@@ -40,7 +40,12 @@ long long twoSleep(int);
 
 // issue 3775
 void lockOSThreadC(void);
+#ifdef __COSMOPOLITAN__
+#include <stdint.h>
+int usleep(uint64_t usec);
+#else
 int usleep(unsigned usec);
+#endif
 
 // issue 4054 part 2 - part 1 in test.go
 typedef enum {

@@ -12,18 +12,24 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifdef __COSMOPOLITAN__
+#define CGO_TEST_SIGNAL SIGUSR1
+#else
+#define CGO_TEST_SIGNAL SIGIO
+#endif
+
 extern void IntoGoAndBack();
 
 int CheckBlocked() {
 	sigset_t mask;
 	sigprocmask(SIG_BLOCK, NULL, &mask);
-	return sigismember(&mask, SIGIO);
+	return sigismember(&mask, CGO_TEST_SIGNAL);
 }
 
 static void* sigthreadfunc(void* unused) {
 	sigset_t mask;
 	sigemptyset(&mask);
-	sigaddset(&mask, SIGIO);
+	sigaddset(&mask, CGO_TEST_SIGNAL);
 	sigprocmask(SIG_BLOCK, &mask, NULL);
 	IntoGoAndBack();
 	return NULL;

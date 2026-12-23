@@ -104,7 +104,7 @@ struct S {
 	int x;
 };
 
-const char *cstr = "abcefghijklmnopqrstuvwxyzABCEFGHIJKLMNOPQRSTUVWXYZ1234567890";
+const char *cgo_test_cstr = "abcefghijklmnopqrstuvwxyzABCEFGHIJKLMNOPQRSTUVWXYZ1234567890";
 
 extern enum E myConstFunc(struct S* const ctx, int const id, struct S **const filter);
 
@@ -1251,7 +1251,7 @@ var sinkString string
 
 func benchGoString(b *testing.B) {
 	for i := 0; i < b.N; i++ {
-		sinkString = C.GoString(C.cstr)
+		sinkString = C.GoString(C.cgo_test_cstr)
 	}
 	const want = "abcefghijklmnopqrstuvwxyzABCEFGHIJKLMNOPQRSTUVWXYZ1234567890"
 	if sinkString != want {
