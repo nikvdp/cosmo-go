@@ -275,7 +275,7 @@ run_check() {
       check_markers "$out" "=== RUN   TestCosmoPlatform" "--- PASS: TestCosmoPlatform" "PASS" || ok=0
       ;;
     syscall)
-      check_markers "$out" "--- PASS: TestDirent" "--- PASS: TestDirentRepeat" "--- PASS: TestCosmoStructLayouts" "PASS" || ok=0
+      check_markers "$out" "--- PASS: TestDirent" "--- PASS: TestDirentRepeat" "--- PASS: TestClearenv" "--- PASS: TestCosmoForkExec" "--- PASS: TestMmap" "--- PASS: TestFcntlFlock" "--- PASS: TestUnixRightsRoundtrip" "--- PASS: TestCosmoStructLayouts" "PASS" || ok=0
       ;;
     cli)
       [ "$(tr -d '\r' < "$out")" = '{"names":["alpha","beta","gamma"],"sum":6}' ] || ok=0
@@ -320,7 +320,7 @@ else
   run_check cgocore plain "$CGO"
 fi
 run_check runtime plain "$RUNTIME_TEST" -test.run '^TestCosmoPlatform$' -test.v
-run_check syscall plain "$SYSCALL_TEST" -test.run '^(TestDirent|TestDirentRepeat|TestCosmoStructLayouts)$' -test.v
+run_check syscall plain "$SYSCALL_TEST" -test.v -test.timeout=4m
 run_check cli cli "$CLI"
 run_check web web "$WEB"
 run_check sqlite sqlite "$SQLITE"
