@@ -238,6 +238,8 @@ func hostIsWindows() bool { return socketHostOS&hostWindows != 0 }
 
 //go:nosplit
 func socketHostIsLinux() bool { return socketHostOS&hostLinux != 0 }
+
+//go:nosplit
 func socketHostIsBSD() bool {
 	return socketHostOS&(hostXNU|hostOpenBSD|hostFreeBSD|hostNetBSD) != 0
 }

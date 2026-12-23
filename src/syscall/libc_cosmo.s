@@ -18,3 +18,7 @@ TEXT ·libc_GetProgramExecutableName_trampoline(SB),NOSPLIT,$0-0
 	JMP GetProgramExecutableName(SB)
 TEXT ·libc_sys_getdents_trampoline(SB),NOSPLIT,$0-0
 	JMP sys_getdents(SB)
+TEXT ·libc_sys_sendmsg_trampoline(SB),NOSPLIT,$0-0
+	JMP sys_sendmsg(SB)
+TEXT ·libc_sys_recvmsg_trampoline(SB),NOSPLIT,$0-0
+	JMP sys_recvmsg(SB)

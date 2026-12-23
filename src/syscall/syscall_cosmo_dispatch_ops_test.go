@@ -7,8 +7,11 @@
 package syscall_test
 
 import (
+	"encoding/binary"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -443,13 +446,7 @@ func TestCosmoNumericSocket(t *testing.T) {
 
 		const salen = syscall.SizeofSockaddrInet4
 		sa := syscall.RawSockaddrInet4{Family: syscall.AF_INET, Addr: [4]byte{127, 0, 0, 1}}
-		if _, errno := call(syscall.SYS_BIND, ln, addr(&sa), salen); errno == syscall.EOPNOTSUPP {
-			// The calls that carry an address are supported only where the
-			// host's sockaddr layout is Linux's.
-			t.Skip("numeric socket addresses are not supported on this host")
-		} else if errno != 0 {
-			t.Fatalf("bind: %v", errno)
-		}
+		must(t, call, "bind", syscall.SYS_BIND, ln, addr(&sa), salen)
 		must(t, call, "listen", syscall.SYS_LISTEN, ln, 2)
 		n := uint32(salen)
 		must(t, call, "getsockname", syscall.SYS_GETSOCKNAME, ln, addr(&sa), addr(&n))
@@ -513,11 +510,7 @@ func TestCosmoNumericSocketAddress(t *testing.T) {
 		defer call(syscall.SYS_CLOSE, fd)
 		const salen = syscall.SizeofSockaddrInet4
 		sa := syscall.RawSockaddrInet4{Family: syscall.AF_INET, Addr: [4]byte{127, 0, 0, 1}}
-		if _, errno := call(syscall.SYS_BIND, fd, addr(&sa), salen); errno == syscall.EOPNOTSUPP {
-			t.Skip("numeric socket addresses are not supported on this host")
-		} else if errno != 0 {
-			t.Fatalf("bind: %v", errno)
-		}
+		must(t, call, "bind", syscall.SYS_BIND, fd, addr(&sa), salen)
 		n := uint32(salen)
 		must(t, call, "getsockname", syscall.SYS_GETSOCKNAME, fd, addr(&sa), addr(&n))
 
@@ -551,6 +544,151 @@ func TestCosmoNumericSocketAddress(t *testing.T) {
 		must(t, call, "getsockname", syscall.SYS_GETSOCKNAME, ufd, addr(&got), addr(&n))
 		if got != ua || n != ualen {
 			t.Fatalf("Unix getsockname length = %d, address %v; want %d, %v", n, got, ualen, ua)
+		}
+	})
+}
+
+func TestCosmoNumericSocketInet6(t *testing.T) {
+	forEachCall(t, func(t *testing.T, call numericCall) {
+		const salen = syscall.SizeofSockaddrInet6
+		sa := syscall.RawSockaddrInet6{Family: syscall.AF_INET6, Addr: [16]byte{15: 1}}
+		fd, errno := call(syscall.SYS_SOCKET, syscall.AF_INET6, syscall.SOCK_DGRAM, 0)
+		if errno != 0 {
+			t.Skipf("no IPv6: %v", errno)
+		}
+		defer call(syscall.SYS_CLOSE, fd)
+		if _, errno := call(syscall.SYS_BIND, fd, addr(&sa), salen); errno == syscall.EADDRNOTAVAIL {
+			t.Skip("no IPv6 loopback address")
+		} else if errno != 0 {
+			t.Fatalf("bind: %v", errno)
+		}
+		n := uint32(salen)
+		must(t, call, "getsockname", syscall.SYS_GETSOCKNAME, fd, addr(&sa), addr(&n))
+		if sa.Family != syscall.AF_INET6 || sa.Port == 0 || n != salen {
+			t.Fatalf("getsockname = %v, length %d", sa, n)
+		}
+
+		msg, buf := []byte("ping"), make([]byte, 8)
+		iov := syscall.Iovec{Base: &msg[0]}
+		iov.SetLen(4)
+		hdr := syscall.Msghdr{Name: (*byte)(unsafe.Pointer(&sa)), Namelen: salen, Iov: &iov, Iovlen: 1}
+		wantCall(t, call, 4, "sendmsg", syscall.SYS_SENDMSG, fd, addr(&hdr), 0)
+		var from syscall.RawSockaddrInet6
+		iov.Base = &buf[0]
+		iov.SetLen(2)
+		hdr = syscall.Msghdr{Name: (*byte)(unsafe.Pointer(&from)), Namelen: salen, Iov: &iov, Iovlen: 1}
+		wantCall(t, call, 2, "recvmsg", syscall.SYS_RECVMSG, fd, addr(&hdr), 0)
+		if from.Family != sa.Family || from.Port != sa.Port || from.Addr != sa.Addr || hdr.Namelen != salen {
+			t.Fatalf("recvmsg address = %v, length %d; want %v, %d", from, hdr.Namelen, sa, salen)
+		}
+		if !syscall.CosmoHostIsWindows() && hdr.Flags&syscall.MSG_TRUNC == 0 {
+			t.Errorf("recvmsg flags = %#x; want MSG_TRUNC", hdr.Flags)
+		}
+	})
+}
+
+func TestCosmoNumericSocketRights(t *testing.T) {
+	forEachCall(t, func(t *testing.T, call numericCall) {
+		pair := make([]int32, 2)
+		must(t, call, "socketpair", syscall.SYS_SOCKETPAIR, syscall.AF_UNIX, syscall.SOCK_STREAM, 0, addr(&pair[0]))
+		defer call(syscall.SYS_CLOSE, uintptr(pair[0]))
+		defer call(syscall.SYS_CLOSE, uintptr(pair[1]))
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		defer w.Close()
+
+		b := []byte{1}
+		iov := syscall.Iovec{Base: &b[0]}
+		iov.SetLen(1)
+		oob := syscall.UnixRights(int(r.Fd()), int(w.Fd()))
+		hdr := syscall.Msghdr{Iov: &iov, Iovlen: 1, Control: &oob[0]}
+		hdr.SetControllen(len(oob))
+		if _, errno := call(syscall.SYS_SENDMSG, uintptr(pair[0]), addr(&hdr), 0); errno == syscall.EOPNOTSUPP && syscall.CosmoHostIsWindows() {
+			t.Skip("control messages are not supported on Windows")
+		} else if errno != 0 {
+			t.Fatalf("sendmsg: %v", errno)
+		}
+		in := make([]byte, syscall.CmsgSpace(8))
+		hdr = syscall.Msghdr{Iov: &iov, Iovlen: 1, Control: &in[0]}
+		hdr.SetControllen(len(in))
+		wantCall(t, call, 1, "recvmsg", syscall.SYS_RECVMSG, uintptr(pair[1]), addr(&hdr), syscall.MSG_CMSG_CLOEXEC)
+		msgs, err := syscall.ParseSocketControlMessage(in[:hdr.Controllen])
+		if err != nil || len(msgs) != 1 {
+			t.Fatalf("control messages = %v, %v", msgs, err)
+		}
+		fds, err := syscall.ParseUnixRights(&msgs[0])
+		if err != nil || len(fds) != 2 {
+			t.Fatalf("descriptors = %v, %v", fds, err)
+		}
+		wantCall(t, call, syscall.FD_CLOEXEC, "F_GETFD", syscall.SYS_FCNTL, uintptr(fds[0]), syscall.F_GETFD, 0)
+		wantCall(t, call, 1, "write", syscall.SYS_WRITE, uintptr(fds[1]), addr(&b[0]), 1)
+		wantCall(t, call, 1, "read", syscall.SYS_READ, uintptr(fds[0]), addr(&b[0]), 1)
+		must(t, call, "close", syscall.SYS_CLOSE, uintptr(fds[0]))
+		must(t, call, "close", syscall.SYS_CLOSE, uintptr(fds[1]))
+	})
+}
+
+func TestCosmoNumericGetdents64(t *testing.T) {
+	forEachCall(t, func(t *testing.T, call numericCall) {
+		dir := t.TempDir()
+		want := map[string]bool{".": true, "..": true}
+		for i := range 60 {
+			name := fmt.Sprintf("%02d-%s", i, strings.Repeat("x", i))
+			if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			want[name] = true
+		}
+		fd := must(t, call, "openat", syscall.SYS_OPENAT, atFDCWD, cstr(t, dir), syscall.O_RDONLY|syscall.O_DIRECTORY, 0)
+		defer call(syscall.SYS_CLOSE, fd)
+		buf := make([]byte, 2048) // too small for the whole directory
+		read := func() []byte {
+			r, errno := call(syscall.SYS_GETDENTS64, fd, addr(&buf[0]), uintptr(len(buf)))
+			if errno == syscall.ENOSYS && !syscall.CosmoHostIsLinux() {
+				t.Skip("getdents64 is not supported on this host")
+			} else if errno != 0 {
+				t.Fatalf("getdents64: %v", errno)
+			}
+			return buf[:r]
+		}
+		type entry struct {
+			name string
+			off  int64
+		}
+		var entries []entry
+		calls := 0
+		for b := read(); len(b) > 0; b = read() {
+			calls++
+			for len(b) > 0 {
+				name, _, _ := strings.Cut(string(b[19:binary.LittleEndian.Uint16(b[16:])]), "\x00")
+				entries = append(entries, entry{name, int64(binary.LittleEndian.Uint64(b[8:]))})
+				if !want[name] {
+					t.Errorf("unexpected or repeated entry %q", name)
+				}
+				delete(want, name)
+				b = b[binary.LittleEndian.Uint16(b[16:]):]
+			}
+		}
+		if len(want) != 0 || calls < 2 {
+			t.Fatalf("read the directory in %d calls, missing entries: %v", calls, want)
+		}
+
+		// d_off is the position of the next entry.
+		for i, e := range entries[:len(entries)-1] {
+			if _, errno := call(syscall.SYS_LSEEK, fd, uintptr(e.off), 0); errno != 0 {
+				t.Fatalf("lseek to %#x: %v", e.off, errno)
+			}
+			b := read()
+			if len(b) == 0 {
+				t.Fatalf("no entry after %q", e.name)
+			}
+			name, _, _ := strings.Cut(string(b[19:binary.LittleEndian.Uint16(b[16:])]), "\x00")
+			if name != entries[i+1].name {
+				t.Fatalf("entry after %q = %q; want %q", e.name, name, entries[i+1].name)
+			}
 		}
 	})
 }

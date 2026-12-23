@@ -6,6 +6,11 @@
 
 package syscall
 
+import (
+	"internal/abi"
+	"unsafe"
+)
+
 var CosmoSyscallNumber = func(trap uintptr) uint8 { return uint8(cosmoSyscallNumber(trap)) }
 
 const (
@@ -21,3 +26,29 @@ const (
 	CosmoSyscallWait4       = uint8(cosmoSyscallWait4)
 	CosmoSyscallDup         = uint8(cosmoSyscallDup)
 )
+
+const CosmoControlMax = cosmoControlMax
+
+type HostCmsghdr = hostCmsghdr
+
+var (
+	CosmoHostIsLinux      = socketHostIsLinux
+	CosmoHostIsWindows    = hostIsWindows
+	CosmoCmsgToBSD        = cosmoCmsgToBSD
+	CosmoCmsgFromBSD      = cosmoCmsgFromBSD
+	CosmoSockaddrToHost   = cosmoSockaddrToHost
+	CosmoPortableSendto   = cosmoPortableSendto
+	CosmoPortableRecvfrom = cosmoPortableRecvfrom
+	CosmoPortableSendmsg  = cosmoPortableSendmsg
+	CosmoPortableRecvmsg  = cosmoPortableRecvmsg
+)
+
+func CosmoPortableBind(fd uintptr, sa unsafe.Pointer, n uintptr) Errno {
+	_, _, errno := cosmoPortableSetName(abi.FuncPCABI0(libc_bind_trampoline), fd, uintptr(sa), n)
+	return errno
+}
+
+func CosmoPortableGetsockname(fd uintptr, sa unsafe.Pointer, n *uint32) Errno {
+	_, _, errno := cosmoPortableGetName(abi.FuncPCABI0(libc_getsockname_trampoline), fd, uintptr(sa), uintptr(unsafe.Pointer(n)), 0)
+	return errno
+}

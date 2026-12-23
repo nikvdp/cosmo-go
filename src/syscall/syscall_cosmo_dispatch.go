@@ -308,9 +308,16 @@ func RawSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errn
 	case cosmoSyscallShutdown:
 		return cosmoCallShutdown(a1, a2, a3, a4, a5, a6)
 	case cosmoSyscallSendmsg:
-		return cosmoCallSendmsg(a1, a2, a3, a4, a5, a6)
+		// These two are called without a wrapper to save stack.
+		if !socketHostIsLinux() {
+			return cosmoPortableSendmsg(a1, a2, a3)
+		}
+		return rawSyscall6X(abi.FuncPCABI0(libc_sendmsg_trampoline), a1, a2, a3, 0, 0, 0)
 	case cosmoSyscallRecvmsg:
-		return cosmoCallRecvmsg(a1, a2, a3, a4, a5, a6)
+		if !socketHostIsLinux() {
+			return cosmoPortableRecvmsg(a1, a2, a3)
+		}
+		return rawSyscall6X(abi.FuncPCABI0(libc_recvmsg_trampoline), a1, a2, a3, 0, 0, 0)
 	case cosmoSyscallReadv:
 		return cosmoCallReadv(a1, a2, a3, a4, a5, a6)
 	case cosmoSyscallWritev:
