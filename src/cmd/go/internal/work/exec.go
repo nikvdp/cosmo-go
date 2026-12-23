@@ -2684,6 +2684,18 @@ func BuildInstallFunc(b *Builder, ctx context.Context, a *Action) (err error) {
 	if err := sh.moveOrCopyFile(a.Target, a1.built, perm, false); err != nil {
 		return err
 	}
+	if a1.Mode == "link" && cfg.Goos == "cosmo" && cfg.CmdName != "install" && a.Target != os.DevNull {
+		debug := a1.built + ".dbg"
+		if _, err := os.Stat(debug); err == nil {
+			if err := sh.moveOrCopyFile(a.Target+".dbg", debug, 0666, false); err != nil {
+				return err
+			}
+		} else if !cfg.BuildN {
+			if err := sh.RemoveAll(a.Target + ".dbg"); err != nil {
+				return err
+			}
+		}
+	}
 
 	// Move the split DWARF file to the output directory, except for "go install"
 	// (so we don't clutter the install directory).
