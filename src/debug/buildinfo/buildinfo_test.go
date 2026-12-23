@@ -294,6 +294,46 @@ func Test117(t *testing.T) {
 	}
 }
 
+func TestReadAPE(t *testing.T) {
+	if testing.Short() {
+		t.Skip("test requires compiling and linking")
+	}
+	testenv.MustHaveGoBuild(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\nfunc main() {}\n"), 0666); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "a.out")
+	cmd := exec.Command(testenv.GoToolPath(t), "build", "-o", out, "main.go")
+	cmd.Dir = dir
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, output)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const loaderSize = 256
+	ape := make([]byte, loaderSize+len(b))
+	copy(ape, "MZqFpD='")
+	copy(ape[loaderSize:], b)
+
+	info, err := buildinfo.Read(bytes.NewReader(ape))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.GoVersion == "" {
+		t.Fatal("Read(APE) returned an empty Go version")
+	}
+}
+
+func TestRejectMalformedAPE(t *testing.T) {
+	ape := append([]byte("MZqFpD='"), bytes.Repeat([]byte{0}, 1024)...)
+	if _, err := buildinfo.Read(bytes.NewReader(ape)); err == nil {
+		t.Fatal("Read accepted APE header without a valid loader")
+	}
+}
+
 // TestNotGo verifies that parsing of a non-Go binary returns the proper error.
 func TestNotGo(t *testing.T) {
 	b, err := obscuretestdata.ReadFile("testdata/notgo/notgo.base64")
