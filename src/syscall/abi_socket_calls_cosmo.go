@@ -8,6 +8,7 @@ package syscall
 
 import (
 	"internal/abi"
+	"runtime"
 	"unsafe"
 )
 
@@ -61,8 +62,8 @@ func cosmoCallGetsockname(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Err
 	if !socketHostIsLinux() {
 		return ^uintptr(0), 0, EOPNOTSUPP
 	}
-	return rawSyscall(abi.FuncPCABI0(libc_getsockname_trampoline), a1, a2, a3)
-
+	// Like the typed Getsockname, keep the kernel's Unix address length.
+	return rawSyscall(abi.FuncPCABI0(libc___sys_getsockname_trampoline), a1, a2, a3)
 }
 
 //go:nosplit
@@ -70,8 +71,7 @@ func cosmoCallGetpeername(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Err
 	if !socketHostIsLinux() {
 		return ^uintptr(0), 0, EOPNOTSUPP
 	}
-	return rawSyscall(abi.FuncPCABI0(libc_getpeername_trampoline), a1, a2, a3)
-
+	return rawSyscall(abi.FuncPCABI0(libc___sys_getpeername_trampoline), a1, a2, a3)
 }
 
 //go:nosplit
@@ -84,12 +84,19 @@ func cosmoCallSendto(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
 }
 
 //go:nosplit
-func cosmoCallRecvfrom(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+func cosmoCallRecvfrom(a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) {
 	if !socketHostIsLinux() {
 		return ^uintptr(0), 0, EOPNOTSUPP
 	}
-	return rawSyscall6X(abi.FuncPCABI0(libc_recvfrom_trampoline), a1, a2, a3, uintptr(msgFlagsToHost(int(a4))), a5, a6)
-
+	// Linux ignores the length if there is no address, but libc stores through
+	// it, even if it is nil, when the message has no source address.
+	var n uint32
+	if a5 == 0 {
+		a6 = uintptr(unsafe.Pointer(&n))
+	}
+	r1, r2, err = rawSyscall6X(abi.FuncPCABI0(libc_recvfrom_trampoline), a1, a2, a3, uintptr(msgFlagsToHost(int(a4))), a5, a6)
+	runtime.KeepAlive(&n)
+	return
 }
 
 //go:nosplit

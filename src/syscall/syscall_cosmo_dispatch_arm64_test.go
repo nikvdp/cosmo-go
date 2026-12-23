@@ -11,6 +11,8 @@ import (
 	"testing"
 )
 
+const sysFstatat = syscall.SYS_FSTATAT
+
 func TestCosmoSyscallNumberARM64(t *testing.T) {
 	for trap, want := range map[uintptr]uint8{
 		23: syscall.CosmoSyscallDup, 56: syscall.CosmoSyscallOpenat, 63: syscall.CosmoSyscallRead,
