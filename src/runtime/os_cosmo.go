@@ -5,6 +5,7 @@
 package runtime
 
 import (
+	"internal/abi"
 	"internal/runtime/atomic"
 	"unsafe"
 )
@@ -18,6 +19,12 @@ type mOS struct {
 	// signalLock serializes signalM with the exit of the target thread.
 	signalLock atomic.Uint32
 }
+
+//go:cgo_import_static pthread_create
+//go:cgo_import_static pthread_attr_init
+//go:cgo_import_static pthread_attr_setdetachstate
+//go:cgo_import_static pthread_attr_setstacksize
+//go:cgo_import_static pthread_attr_destroy
 
 func getCPUCount() int32 {
 	if n := sysconf(__SC_NPROCESSORS_ONLN); n > 0 {
@@ -53,21 +60,131 @@ func goenvs() {
 	}
 }
 
-// Cosmopolitan programs always link runtime/cgo, which creates all threads.
-// See newm1 and libInit.
+const (
+	_PTHREAD_CREATE_DETACHED = 1
+	cosmoThreadStackSize     = 512 << 10
+)
 
+type pthreadattr struct {
+	opaque [9]uintptr
+}
+
+// newosproc is the fallback for configurations where runtime/cgo's pure-Go
+// thread hook is unavailable. Normal cosmo executables take that hook in
+// newm1, but both paths use the same libcosmo pthread ABI and system stack.
+//
+// May run with m.p==nil, so write barriers are not allowed.
+//
 //go:nowritebarrierrec
 func newosproc(mp *m) {
-	throw("newosproc")
+	var attr pthreadattr
+	var thread pthread
+	var oset sigset
+
+	if pthread_attr_init(&attr) != 0 ||
+		pthread_attr_setdetachstate(&attr, _PTHREAD_CREATE_DETACHED) != 0 ||
+		pthread_attr_setstacksize(&attr, cosmoThreadStackSize) != 0 {
+		writeErrStr(failthreadcreate)
+		exit(1)
+	}
+	mp.g0.stack.hi = cosmoThreadStackSize
+
+	sigprocmask(_SIG_SETMASK, &sigset_all, &oset)
+	err := retryOnEAGAIN(func() int32 {
+		return pthread_create(&thread, &attr, abi.FuncPCABI0(mstart_stub), unsafe.Pointer(mp))
+	})
+	sigprocmask(_SIG_SETMASK, &oset, nil)
+	pthread_attr_destroy(&attr)
+	if err != 0 {
+		print("runtime: failed to create new OS thread (have ", mcount(), " already; errno=", err, ")\n")
+		if err == _EAGAIN {
+			println("runtime: may need to increase max user processes (ulimit -u)")
+		}
+		throw("newosproc")
+	}
 }
 
+// newosproc0 is used during C archive/shared-library startup when no
+// runtime/cgo thread hook is installed yet.
+//
+//go:nosplit
+//go:nowritebarrierrec
 func newosproc0(stacksize uintptr, fn unsafe.Pointer) {
-	throw("newosproc0")
+	var attr pthreadattr
+	var thread pthread
+
+	if stacksize < cosmoThreadStackSize {
+		stacksize = cosmoThreadStackSize
+	}
+	if pthread_attr_init(&attr) != 0 ||
+		pthread_attr_setdetachstate(&attr, _PTHREAD_CREATE_DETACHED) != 0 ||
+		pthread_attr_setstacksize(&attr, stacksize) != 0 {
+		writeErrStr(failthreadcreate)
+		exit(1)
+	}
+	err := pthread_create(&thread, &attr, uintptr(fn), nil)
+	pthread_attr_destroy(&attr)
+	if err != 0 {
+		writeErrStr(failthreadcreate)
+		exit(1)
+	}
 }
 
+// Cosmo threads are always pthread-created on system-owned stacks, so mstart
+// returns to pthread_create's entry wrapper and never calls exitThread.
 func exitThread(wait *atomic.Uint32) {
-	throw("exitThread")
+	throw("exitThread reached on system-allocated cosmo stack")
 }
+
+// mstart_stub is the C ABI entry point for newosproc.
+func mstart_stub()
+
+//go:nosplit
+//go:cgo_unsafe_args
+func pthread_attr_init(attr *pthreadattr) int32 {
+	ret := libcCall(unsafe.Pointer(abi.FuncPCABI0(pthread_attr_init_trampoline)), unsafe.Pointer(&attr))
+	KeepAlive(attr)
+	return ret
+}
+func pthread_attr_init_trampoline()
+
+//go:nosplit
+//go:cgo_unsafe_args
+func pthread_attr_setdetachstate(attr *pthreadattr, state int32) int32 {
+	ret := libcCall(unsafe.Pointer(abi.FuncPCABI0(pthread_attr_setdetachstate_trampoline)), unsafe.Pointer(&attr))
+	KeepAlive(attr)
+	return ret
+}
+func pthread_attr_setdetachstate_trampoline()
+
+//go:nosplit
+//go:cgo_unsafe_args
+func pthread_attr_setstacksize(attr *pthreadattr, size uintptr) int32 {
+	ret := libcCall(unsafe.Pointer(abi.FuncPCABI0(pthread_attr_setstacksize_trampoline)), unsafe.Pointer(&attr))
+	KeepAlive(attr)
+	return ret
+}
+func pthread_attr_setstacksize_trampoline()
+
+//go:nosplit
+//go:cgo_unsafe_args
+func pthread_attr_destroy(attr *pthreadattr) int32 {
+	ret := libcCall(unsafe.Pointer(abi.FuncPCABI0(pthread_attr_destroy_trampoline)), unsafe.Pointer(&attr))
+	KeepAlive(attr)
+	return ret
+}
+func pthread_attr_destroy_trampoline()
+
+//go:nosplit
+//go:cgo_unsafe_args
+func pthread_create(thread *pthread, attr *pthreadattr, start uintptr, arg unsafe.Pointer) int32 {
+	ret := libcCall(unsafe.Pointer(abi.FuncPCABI0(pthread_create_trampoline)), unsafe.Pointer(&thread))
+	KeepAlive(thread)
+	KeepAlive(attr)
+	KeepAlive(arg)
+	return ret
+}
+func pthread_create_trampoline()
 
 //go:nosplit
 func libpreinit() {

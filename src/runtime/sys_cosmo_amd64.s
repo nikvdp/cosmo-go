@@ -7,7 +7,53 @@
 // contains trampolines that convert from Go to C calling convention.
 //
 
+#include "go_asm.h"
+#include "go_tls.h"
 #include "textflag.h"
+#include "cgo/abi_amd64.h"
+
+// mstart_stub is the C ABI entry point for a pthread created by newosproc.
+TEXT runtime·mstart_stub(SB),NOSPLIT|NOFRAME,$0
+	PUSH_REGS_HOST_TO_ABI0()
+	MOVQ	m_g0(DI), DX
+	get_tls(CX)
+	MOVQ	DX, g(CX)
+	MOVQ	DX, R14
+	CALL	runtime·mstart(SB)
+	POP_REGS_HOST_TO_ABI0()
+	XORL	AX, AX
+	RET
+
+TEXT runtime·pthread_attr_init_trampoline(SB),NOSPLIT,$0
+	MOVQ	0(DI), DI
+	CALL	pthread_attr_init(SB)
+	RET
+
+TEXT runtime·pthread_attr_setdetachstate_trampoline(SB),NOSPLIT,$0
+	MOVL	8(DI), SI
+	MOVQ	0(DI), DI
+	CALL	pthread_attr_setdetachstate(SB)
+	RET
+
+TEXT runtime·pthread_attr_setstacksize_trampoline(SB),NOSPLIT,$0
+	MOVQ	8(DI), SI
+	MOVQ	0(DI), DI
+	CALL	pthread_attr_setstacksize(SB)
+	RET
+
+TEXT runtime·pthread_attr_destroy_trampoline(SB),NOSPLIT,$0
+	MOVQ	0(DI), DI
+	CALL	pthread_attr_destroy(SB)
+	RET
+
+TEXT runtime·pthread_create_trampoline(SB),NOSPLIT,$0
+	MOVQ	DI, BX
+	MOVQ	8(BX), SI
+	MOVQ	16(BX), DX
+	MOVQ	24(BX), CX
+	MOVQ	0(BX), DI
+	CALL	pthread_create(SB)
+	RET
 
 // Bits of libcosmo's __hostos.
 #define HOSTOPENBSD	16

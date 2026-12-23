@@ -10,6 +10,50 @@
 #include "go_asm.h"
 #include "go_tls.h"
 #include "textflag.h"
+#include "cgo/abi_arm64.h"
+
+// mstart_stub is the C ABI entry point for a pthread created by newosproc.
+TEXT runtime·mstart_stub(SB),NOSPLIT,$160
+	SAVE_R19_TO_R28(8)
+	SAVE_F8_TO_F15(88)
+	MOVD	m_g0(R0), g
+	BL	runtime·save_g(SB)
+	BL	runtime·mstart(SB)
+	RESTORE_R19_TO_R28(8)
+	RESTORE_F8_TO_F15(88)
+	MOVD	$0, R0
+	RET
+
+TEXT runtime·pthread_attr_init_trampoline(SB),NOSPLIT,$0
+	MOVD	0(R0), R0
+	BL	pthread_attr_init(SB)
+	RET
+
+TEXT runtime·pthread_attr_setdetachstate_trampoline(SB),NOSPLIT,$0
+	MOVW	8(R0), R1
+	MOVD	0(R0), R0
+	BL	pthread_attr_setdetachstate(SB)
+	RET
+
+TEXT runtime·pthread_attr_setstacksize_trampoline(SB),NOSPLIT,$0
+	MOVD	8(R0), R1
+	MOVD	0(R0), R0
+	BL	pthread_attr_setstacksize(SB)
+	RET
+
+TEXT runtime·pthread_attr_destroy_trampoline(SB),NOSPLIT,$0
+	MOVD	0(R0), R0
+	BL	pthread_attr_destroy(SB)
+	RET
+
+TEXT runtime·pthread_create_trampoline(SB),NOSPLIT,$0
+	MOVD	R0, R19
+	MOVD	8(R19), R1
+	MOVD	16(R19), R2
+	MOVD	24(R19), R3
+	MOVD	0(R19), R0
+	BL	pthread_create(SB)
+	RET
 
 // Bit number of _HOSTXNU in libcosmo's __hostos.
 #define HOSTXNU_BIT	3
