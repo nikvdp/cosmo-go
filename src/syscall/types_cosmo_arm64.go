@@ -6,21 +6,11 @@
 
 package syscall
 
-type Stat_t struct {
-	Dev      uint64
-	Ino      uint64
-	Nlink    uint64
-	Mode     uint32
-	Uid      uint32
-	Gid      uint32
-	Flags    uint32
-	Rdev     uint64
-	Size     int64
-	Blksize  int64
-	Blocks   int64
-	Atim     Timespec
-	Mtim     Timespec
-	Ctim     Timespec
-	Birthtim Timespec
-	Gen      uint64
+func (r *PtraceRegs) cosmoPC() uint64      { return r.Pc }
+func (r *PtraceRegs) cosmoSetPC(pc uint64) { r.Pc = pc }
+
+//go:nosplit
+func statArchFromLibc(dst *Stat_t, src *libcStat) {
+	dst.Nlink = uint32(src.Nlink)
+	dst.Blksize = int32(src.Blksize)
 }

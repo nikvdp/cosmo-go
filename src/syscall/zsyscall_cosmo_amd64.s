@@ -193,3 +193,19 @@ TEXT ·libc_getpeername_trampoline(SB),NOSPLIT,$0-0
 	JMP	getpeername(SB)
 TEXT ·libc_getsockname_trampoline(SB),NOSPLIT,$0-0
 	JMP	getsockname(SB)
+TEXT ·libc_fstatfs_trampoline(SB),NOSPLIT,$0-0
+	JMP	fstatfs(SB)
+TEXT ·libc_statfs_trampoline(SB),NOSPLIT,$0-0
+	JMP	statfs(SB)
+TEXT ·libc_poll_trampoline(SB),NOSPLIT,$0-0
+	JMP	poll(SB)
+TEXT ·libc_clock_gettime_trampoline(SB),NOSPLIT,$0-0
+	JMP	clock_gettime(SB)
+TEXT ·libc_clock_getres_trampoline(SB),NOSPLIT,$0-0
+	JMP	clock_getres(SB)
+TEXT ·libc_readv_trampoline(SB),NOSPLIT,$0-0
+	JMP	readv(SB)
+TEXT ·libc_writev_trampoline(SB),NOSPLIT,$0-0
+	JMP	writev(SB)
+TEXT ·libc_dup3_trampoline(SB),NOSPLIT,$0-0
+	JMP	dup3(SB)

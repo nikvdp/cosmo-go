@@ -75,6 +75,25 @@ var hostTIOCSpgrp uint64
 //go:linkname hostTIOCGWinsz TIOCGWINSZ
 var hostTIOCGWinsz uint64
 
+//go:cgo_import_static CLOCK_REALTIME
+//go:linkname hostClockRealtime CLOCK_REALTIME
+var hostClockRealtime int32
+
+//go:cgo_import_static CLOCK_MONOTONIC
+//go:linkname hostClockMonotonic CLOCK_MONOTONIC
+var hostClockMonotonic int32
+
+func clockToHost(clock int) int {
+	switch clock {
+	case 0: // Linux CLOCK_REALTIME
+		return int(hostClockRealtime)
+	case 1: // Linux CLOCK_MONOTONIC
+		return int(hostClockMonotonic)
+	default:
+		return clock
+	}
+}
+
 func dirfdToHost(fd int) int {
 	if fd == atFDCWD {
 		return int(hostATFDCWD)

@@ -93,7 +93,7 @@ func cmsgFromHost(dst, src []byte, cloexec bool) (n int, flags int, err error) {
 			continue
 		}
 		gh := (*Cmsghdr)(unsafe.Pointer(&dst[n]))
-		gh.Len = uint32(goLen)
+		gh.Len = uint64(goLen)
 		gh.Level = SOL_SOCKET
 		gh.Type = SCM_RIGHTS
 		copy(dst[n+SizeofCmsghdr:n+goLen], data)

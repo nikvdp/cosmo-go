@@ -6,97 +6,46 @@
 
 package syscall
 
-const (
-	sizeofPtr      = 8
-	sizeofShort    = 2
-	sizeofInt      = 4
-	sizeofLong     = 8
-	sizeofLongLong = 8
-	PathMax        = 4096
-)
-
-type (
-	_C_short     int16
-	_C_int       int32
-	_C_long      int64
-	_C_long_long int64
-	_Gid_t       uint32
-)
-
-type Timespec struct {
-	Sec  int64
-	Nsec int64
+type libcStat struct {
+	Dev, Ino, Nlink            uint64
+	Mode, Uid, Gid, Flags      uint32
+	Rdev                       uint64
+	Size, Blksize, Blocks      int64
+	Atim, Mtim, Ctim, Birthtim Timespec
+	Gen                        uint64
 }
 
-type Timeval struct {
-	Sec  int64
-	Usec int64
+type libcStatfs struct {
+	Type, Bsize, Blocks, Bfree, Bavail, Files, Ffree int64
+	Fsid                                             Fsid
+	Namelen, Frsize, Flags                           int64
+	Spare                                            [4]int64
+	Owner                                            uint32
+	Fstypename                                       [16]int8
 }
 
-type Rusage struct {
-	Utime, Stime                            Timeval
-	Maxrss, Ixrss, Idrss, Isrss             int64
-	Minflt, Majflt, Nswap, Inblock, Oublock int64
-	Msgsnd, Msgrcv, Nsignals, Nvcsw, Nivcsw int64
+type libcTermios struct {
+	Iflag, Oflag, Cflag, Lflag uint32
+	Cc                         [20]uint8
+	Ispeed, Ospeed             uint32
 }
 
-type Rlimit struct {
-	Cur uint64
-	Max uint64
+type libcUtsname struct {
+	Sysname, Nodename, Release, Version, Machine, Domainname [150]int8
 }
 
-type Dirent struct {
-	Ino       uint64
-	Off       int64
-	Reclen    uint16
-	Type      uint8
-	Name      [256]int8
-	Pad_cgo_0 [5]byte
-}
-type Termios struct {
-	Iflag  uint32
-	Oflag  uint32
-	Cflag  uint32
-	Lflag  uint32
-	Cc     [20]uint8
-	Ispeed uint32
-	Ospeed uint32
+type libcCmsghdr struct {
+	Len         uint32
+	_           uint32
+	Level, Type int32
 }
 
-type Winsize struct {
-	Row    uint16
-	Col    uint16
-	Xpixel uint16
-	Ypixel uint16
-}
-
-type Utsname struct {
-	Sysname    [150]int8
-	Nodename   [150]int8
-	Release    [150]int8
-	Version    [150]int8
-	Machine    [150]int8
-	Domainname [150]int8
-}
-
-type Iovec struct {
-	Base *byte
-	Len  uint64
-}
-
-func (iov *Iovec) SetLen(length int) { iov.Len = uint64(length) }
-
-type Flock_t struct {
-	Type      int16
-	Whence    int16
-	Pad_cgo_0 [4]byte
-	Start     int64
-	Len       int64
-	Pid       int32
-	Pad_cgo_1 [4]byte
-}
-
-type FdSet struct{ Bits [16]int64 }
+type Winsize struct{ Row, Col, Xpixel, Ypixel uint16 }
 
 func setTimespec(sec, nsec int64) Timespec { return Timespec{Sec: sec, Nsec: nsec} }
 func setTimeval(sec, usec int64) Timeval   { return Timeval{Sec: sec, Usec: usec} }
+func (iov *Iovec) SetLen(length int)       { iov.Len = uint64(length) }
+func (m *Msghdr) SetControllen(length int) { m.Controllen = uint64(length) }
+func (c *Cmsghdr) SetLen(length int)       { c.Len = uint64(length) }
+func (r *PtraceRegs) PC() uint64           { return r.cosmoPC() }
+func (r *PtraceRegs) SetPC(pc uint64)      { r.cosmoSetPC(pc) }

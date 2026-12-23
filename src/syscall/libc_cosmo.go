@@ -60,17 +60,3 @@ func getProgramExecutableName() string {
 	}
 	return string(unsafe.Slice(p, n))
 }
-
-//go:cgo_import_static writev
-func libc_writev_trampoline()
-func writev(fd int, iovecs []Iovec) (uintptr, error) {
-	var p unsafe.Pointer
-	if len(iovecs) != 0 {
-		p = unsafe.Pointer(&iovecs[0])
-	}
-	r1, _, errno := syscallX(abi.FuncPCABI0(libc_writev_trampoline), uintptr(fd), uintptr(p), uintptr(len(iovecs)))
-	if errno != 0 {
-		return 0, errno
-	}
-	return r1, nil
-}

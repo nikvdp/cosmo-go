@@ -310,10 +310,12 @@ func IoctlGetTermios(fd int, req int) (*Termios, error) {
 	if req != TCGETS {
 		return nil, EINVAL
 	}
-	var value Termios
-	if err := tcgetattr(fd, &value); err != nil {
+	var host libcTermios
+	if err := tcgetattrLibc(fd, &host); err != nil {
 		return nil, err
 	}
+	var value Termios
+	termiosFromLibc(&value, &host)
 	return &value, nil
 }
 
@@ -321,7 +323,9 @@ func IoctlSetTermios(fd int, req int, value *Termios) error {
 	if req != TCSETSF || value == nil {
 		return EINVAL
 	}
-	return tcsetattr(fd, 2, value)
+	var host libcTermios
+	termiosToLibc(&host, value)
+	return tcsetattrLibc(fd, 2, &host)
 }
 
 func IoctlGetWinsize(fd int, req int) (*Winsize, error) {

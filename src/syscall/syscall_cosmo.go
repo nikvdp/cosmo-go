@@ -71,6 +71,69 @@ const (
 	atEmptyPath       = 0x1000
 )
 
+func Fstat(fd int, stat *Stat_t) error {
+	var host libcStat
+	if err := fstatLibc(fd, &host); err != nil {
+		return err
+	}
+	statFromLibc(stat, &host)
+	return nil
+}
+
+func Stat(path string, stat *Stat_t) error {
+	var host libcStat
+	if err := statLibc(path, &host); err != nil {
+		return err
+	}
+	statFromLibc(stat, &host)
+	return nil
+}
+
+func Lstat(path string, stat *Stat_t) error {
+	var host libcStat
+	if err := lstatLibc(path, &host); err != nil {
+		return err
+	}
+	statFromLibc(stat, &host)
+	return nil
+}
+
+func fstatatHost(dirfd int, path string, stat *Stat_t, flags int) error {
+	var host libcStat
+	if err := fstatatLibc(dirfd, path, &host, flags); err != nil {
+		return err
+	}
+	statFromLibc(stat, &host)
+	return nil
+}
+
+func Uname(buf *Utsname) error {
+	var host libcUtsname
+	if err := unameLibc(&host); err != nil {
+		return err
+	}
+	unameFromLibc(buf, &host)
+	return nil
+}
+
+func Fstatfs(fd int, stat *Statfs_t) error {
+	var host libcStatfs
+	if err := fstatfsLibc(fd, &host); err != nil {
+		return err
+	}
+	statfsFromLibc(stat, &host)
+	return nil
+}
+
+func Statfs(path string, stat *Statfs_t) error {
+	var host libcStatfs
+	if err := statfsLibc(path, &host); err != nil {
+		return err
+	}
+	statfsFromLibc(stat, &host)
+	return nil
+}
+
 func Pipe(p []int) error { return Pipe2(p, 0) }
 func Pipe2(p []int, flags int) error {
 	if len(p) != 2 {
@@ -272,7 +335,7 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sys symlinkatHost(oldpath string, newdirfd int, newpath string) (err error) = symlinkat
 //sys unlinkatHost(dirfd int, path string, flags int) (err error) = unlinkat
 //sys getcwd(buf []byte) (n int, err error) = __getcwd
-//sys fstatatHost(dirfd int, path string, stat *Stat_t, flags int) (err error) = fstatat
+//sys fstatatLibc(dirfd int, path string, stat *libcStat, flags int) (err error) = fstatat
 //sys utimensatHost(dirfd int, path string, times *[2]Timespec, flag int) (err error) = utimensat
 //sys mknodatHost(dirfd int, path string, mode uint32, dev uint64) (err error) = sys_mknodat
 //sysnb pipe2(p *[2]_C_int, flags int) (err error)
@@ -285,7 +348,7 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sys Fchmod(fd int, mode uint32) (err error)
 //sys Fchown(fd int, uid int, gid int) (err error)
 //sys Flock(fd int, how int) (err error)
-//sys Fstat(fd int, stat *Stat_t) (err error)
+//sys fstatLibc(fd int, stat *libcStat) (err error) = fstat
 //sys Fsync(fd int) (err error)
 //sys Ftruncate(fd int, length int64) (err error)
 //sysnb Getegid() (egid int)
@@ -301,18 +364,18 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sys Getpriority(which int, who int) (prio int, err error)
 //sysnb Gettimeofday(tv *Timeval) (err error)
 //sys Kill(pid int, signum Signal) (err error)
-//sys Lstat(path string, stat *Stat_t) (err error)
+//sys lstatLibc(path string, stat *libcStat) (err error) = lstat
 //sys Nanosleep(time *Timespec, leftover *Timespec) (err error)
 //sys pread(fd int, p []byte, offset int64) (n int, err error)
 //sys Madvise(b []byte, advice int) (err error)
-//sys Uname(buf *Utsname) (err error)
+//sys unameLibc(buf *libcUtsname) (err error) = uname
 //sys Mlock(b []byte) (err error)
 //sys Msync(b []byte, flags int) (err error)
 //sys Munlock(b []byte) (err error)
 //sys pwrite(fd int, p []byte, offset int64) (n int, err error)
 //sys Mprotect(b []byte, prot int) (err error)
 //sys seekHost(fd int, offset int64, whence int) (newoffset int64, err error) = lseek
-//sys Stat(path string, stat *Stat_t) (err error)
+//sys statLibc(path string, stat *libcStat) (err error) = stat
 //sys Truncate(path string, length int64) (err error)
 //sys Utimes(path string, times *[2]Timeval) (err error) = utimes
 //sys Umask(mask int) (oldmask int)
@@ -333,9 +396,21 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sysnb chroot(path string) (err error)
 //sysnb setgroups(ngid int, gid *_Gid_t) (err error)
 //sysnb setgid(gid int) (err error)
-//sys tcgetattr(fd int, termios *Termios) (err error)
-//sys tcsetattr(fd int, action int, termios *Termios) (err error)
+//sys tcgetattrLibc(fd int, termios *libcTermios) (err error) = tcgetattr
+//sys tcsetattrLibc(fd int, action int, termios *libcTermios) (err error) = tcsetattr
 //sysnb setuid(uid int) (err error)
+
+// Credential setters need process-wide coordination that Cosmopolitan's raw
+// libc calls don't provide to a multithreaded Go process. Keep the child-side
+// private setters used after fork, but fail public calls rather than changing
+// only one OS thread.
+func Setuid(uid int) error                         { return ENOTSUP }
+func Setgid(gid int) error                         { return ENOTSUP }
+func Setreuid(ruid int, euid int) error            { return ENOTSUP }
+func Setregid(rgid int, egid int) error            { return ENOTSUP }
+func Setresuid(ruid int, euid int, suid int) error { return ENOTSUP }
+func Setresgid(rgid int, egid int, sgid int) error { return ENOTSUP }
+
 //sysnb dup2(oldfd int, newfd int) (err error)
 //sysnb fcntlHost(fd int, cmd int, arg uintptr) (val int, err error) = fcntl
 //sysnb setrlimit(which int, lim *Rlimit) (err error)

@@ -123,8 +123,12 @@ aix_ppc64)
 	mktypes="GOARCH=$GOARCH go tool cgo -godefs"
 	;;
 cosmo_amd64 | cosmo_arm64)
-	# The errno, signal and type tables are the same on every host and
-	# are maintained by hand in syscall_cosmo.go and types_cosmo.go.
+	# GOOS=cosmo exposes the Linux syscall source ABI while implementing calls
+	# through Cosmopolitan libc. Regenerate its public constants and types with:
+	#
+	#   go run mkcosmoabi.go $GOARCH
+	#
+	# The libc-facing types and generated call wrappers remain Cosmo-specific.
 	GOOSARCH_in="syscall_cosmo_sock.go syscall_cosmo_$GOARCH.go"
 	mkerrors=
 	mksyscall="./mksyscall.pl -cosmo"
