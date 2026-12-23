@@ -138,9 +138,18 @@ environment variable when building the toolchain using make.bash,
 or you can set the CC environment variable any time you run the go tool.
 
 GOOS=cosmo is an exception: its programs always link against Cosmopolitan
-Libc, so cgo is enabled by default even when cross-compiling. The default
-C compiler is x86_64-unknown-cosmo-cc or aarch64-unknown-cosmo-cc, which
-must be on the system PATH.
+Libc, so cgo is enabled by default even when cross-compiling. This port has
+been tested with the Cosmopolitan 5.1.0 SDK. Put that SDK's bin directory on
+PATH; it must provide apelink and the architecture driver selected by GOARCH:
+x86_64-unknown-cosmo-cc for GOARCH=amd64 or aarch64-unknown-cosmo-cc for
+GOARCH=arm64. For example:
+
+	PATH=/path/to/cosmocc-5.1.0/bin:$PATH GOOS=cosmo GOARCH=amd64 go build
+
+Each build produces one native APE for the selected GOARCH. The Go runtime
+uses a private ABI with the matching Cosmopolitan libc and APE loader, so the
+compiler, linker, libc archive, loaders, and apelink must come from the same
+SDK. Other SDK releases may work, but have not been tested by this port.
 
 The CXX_FOR_TARGET, CXX_FOR_${GOOS}_${GOARCH}, and CXX
 environment variables work in a similar way for C++ code.
