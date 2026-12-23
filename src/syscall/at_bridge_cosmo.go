@@ -6,6 +6,9 @@
 
 package syscall
 
+func CosmoFaccessat(dirfd int, path string, mode uint32, flags int) error {
+	return faccessatHost(dirfdToHost(dirfd), path, mode, atFlagsToHost(flags))
+}
 func CosmoUnlinkat(dirfd int, path string, flags int) error {
 	return unlinkatHost(dirfdToHost(dirfd), path, atFlagsToHost(flags))
 }

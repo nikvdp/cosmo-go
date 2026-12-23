@@ -6,7 +6,8 @@
 
 package unix
 
-import _ "unsafe"
+import "syscall"
 
-//go:linkname faccessat syscall.faccessat
-func faccessat(dirfd int, path string, mode uint32, flags int) error
+func faccessat(dirfd int, path string, mode uint32, flags int) error {
+	return syscall.CosmoFaccessat(dirfd, path, mode, flags)
+}
