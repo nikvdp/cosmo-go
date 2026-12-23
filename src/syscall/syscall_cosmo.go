@@ -354,7 +354,7 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sysnb Getuid() (uid int)
 //sys Getrlimit(which int, lim *Rlimit) (err error)
 //sysnb Getrusage(who int, rusage *Rusage) (err error)
-//sys Getpriority(which int, who int) (prio int, err error)
+//sys getpriorityLibc(which int, who int) (prio int, err error) = getpriority
 //sysnb Gettimeofday(tv *Timeval) (err error)
 //sys Kill(pid int, signum Signal) (err error)
 //sys lstatLibc(path string, stat *libcStat) (err error) = lstat
@@ -363,7 +363,7 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sys Madvise(b []byte, advice int) (err error)
 //sys unameLibc(buf *libcUtsname) (err error) = uname
 //sys Mlock(b []byte) (err error)
-//sys Msync(b []byte, flags int) (err error)
+//sys msyncHost(b []byte, flags int) (err error) = msync
 //sys Munlock(b []byte) (err error)
 //sys pwrite(fd int, p []byte, offset int64) (n int, err error)
 //sys Mprotect(b []byte, prot int) (err error)
@@ -376,6 +376,18 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sys mmapHost(addr uintptr, length uintptr, prot int, flags int, fd int, offset int64) (xaddr uintptr, err error) = mmap
 //sys read(fd int, p []byte) (n int, err error)
 //sys readlen(fd int, buf *byte, nbuf int) (n int, err error) = read
+
+func Getpriority(which int, who int) (int, error) {
+	r1, _, err := Syscall(SYS_GETPRIORITY, uintptr(which), uintptr(who), 0)
+	if err != 0 {
+		return 0, err
+	}
+	return int(r1), nil
+}
+
+func Msync(b []byte, flags int) error {
+	return msyncHost(b, msyncFlagsToHost(flags))
+}
 //sys sendfile(outfd int, infd int, offset *int64, count int) (written int, err error)
 //sysnb ioctlExec(fd int, req uintptr, arg uintptr) (err error) = ioctl
 //sys munmap(addr uintptr, length uintptr) (err error)

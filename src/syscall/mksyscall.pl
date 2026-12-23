@@ -374,7 +374,7 @@ while(<>) {
 		$text .= "\t\terr = errnoErr(e1)\n";
 		$text .= "\t}\n";
 	}
-	if($cosmo && $func =~ /^(Madvise|Mlock|Mprotect|Msync|Munlock)$/) {
+	if($cosmo && $func =~ /^(Madvise|Mlock|Mprotect|msyncHost|Munlock)$/) {
 		$text .= "\truntime.KeepAlive(b)\n";
 	}
 	$text .= "\treturn\n";
