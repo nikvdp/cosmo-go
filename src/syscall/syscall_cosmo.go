@@ -246,6 +246,14 @@ func UtimesNano(path string, ts []Timespec) error {
 	return utimensatHost(int(hostATFDCWD), path, (*[2]Timespec)(unsafe.Pointer(&ts[0])), 0)
 }
 
+func utimensat(dirfd int, path string, times *[2]Timespec, flags int) error {
+	return utimensatHost(dirfdToHost(dirfd), path, times, atFlagsToHost(flags))
+}
+
+func Mkfifo(path string, mode uint32) error {
+	return mkfifoHost(path, mode)
+}
+
 func Mmap(fd int, offset int64, length int, prot, flags int) ([]byte, error) {
 	return mapper.Mmap(fd, offset, length, prot, flags)
 }
@@ -266,6 +274,7 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sys getcwd(buf []byte) (n int, err error) = __getcwd
 //sys fstatatHost(dirfd int, path string, stat *Stat_t, flags int) (err error) = fstatat
 //sys utimensatHost(dirfd int, path string, times *[2]Timespec, flag int) (err error) = utimensat
+//sys mkfifoHost(path string, mode uint32) (err error) = sys_mkfifo
 //sysnb pipe2(p *[2]_C_int, flags int) (err error)
 //sys getgroups(n int, list *_Gid_t) (nn int, err error)
 //sys Chdir(path string) (err error)
@@ -296,6 +305,7 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sys Nanosleep(time *Timespec, leftover *Timespec) (err error)
 //sys pread(fd int, p []byte, offset int64) (n int, err error)
 //sys Madvise(b []byte, advice int) (err error)
+//sys Uname(buf *Utsname) (err error)
 //sys Mlock(b []byte) (err error)
 //sys Msync(b []byte, flags int) (err error)
 //sys Munlock(b []byte) (err error)
