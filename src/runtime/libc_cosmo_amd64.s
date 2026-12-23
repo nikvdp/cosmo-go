@@ -2,8 +2,6 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build cosmo && amd64
-
 // Calls from Go into Cosmopolitan libc.
 // All of these must be called on the g0 stack with the
 // C calling convention (use libcCall).
