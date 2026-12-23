@@ -31,16 +31,20 @@
 package x86
 
 import (
+	"encoding/binary"
+	"log"
+	"math"
+	"path"
+	"strings"
+
 	"cmd/internal/obj"
 	"cmd/internal/objabi"
 	"cmd/internal/src"
 	"cmd/internal/sys"
 	"internal/abi"
 	"internal/buildcfg"
-	"log"
-	"math"
-	"path"
-	"strings"
+
+	"golang.org/x/arch/x86/x86asm"
 )
 
 func CanUse1InsnTLS(ctxt *obj.Link) bool {
@@ -176,6 +180,14 @@ func progedit(ctxt *obj.Link, p *obj.Prog, newprog obj.ProgAlloc) {
 		p.As = obj.ACALL
 		p.From = obj.Addr{}
 		p.To = obj.Addr{Type: obj.TYPE_BRANCH, Name: obj.NAME_EXTERN, Sym: ctxt.Lookup("__get_tls_" + dst)}
+	}
+
+	// APE programs must never execute the host kernel's syscall instruction.
+	// Preserve the Linux instruction ABI and mediate it in the runtime instead.
+	if ctxt.Headtype == objabi.Hcosmo && p.As == ASYSCALL {
+		p.As = obj.ACALL
+		p.From = obj.Addr{}
+		p.To = obj.Addr{Type: obj.TYPE_BRANCH, Name: obj.NAME_EXTERN, Sym: ctxt.LookupABI("runtime.cosmoLinuxSyscall", obj.ABI0)}
 	}
 
 	// Android uses a tls offset determined at runtime. Rewrite
@@ -1422,7 +1434,101 @@ func progWritesR15(p *obj.Prog) bool {
 	return false
 }
 
+func cosmoRawX86Bytes(p *obj.Prog) ([]byte, bool) {
+	var n int
+	switch p.As {
+	case ABYTE:
+		n = 1
+	case AWORD:
+		n = 2
+	case ALONG:
+		n = 4
+	case AQUAD:
+		n = 8
+	default:
+		return nil, false
+	}
+	b := make([]byte, n)
+	v := uint64(p.From.Offset)
+	switch n {
+	case 1:
+		b[0] = byte(v)
+	case 2:
+		binary.LittleEndian.PutUint16(b, uint16(v))
+	case 4:
+		binary.LittleEndian.PutUint32(b, uint32(v))
+	case 8:
+		binary.LittleEndian.PutUint64(b, v)
+	}
+	return b, true
+}
+
+func checkCosmoRawX86(ctxt *obj.Link, s *obj.LSym) {
+	for p := s.Func().Text; p != nil; {
+		start := p
+		var code []byte
+		for p != nil {
+			b, ok := cosmoRawX86Bytes(p)
+			if !ok {
+				break
+			}
+			code = append(code, b...)
+			p = p.Link
+		}
+		if len(code) == 0 {
+			p = p.Link
+			continue
+		}
+		for off := 0; off < len(code); {
+			inst, err := x86asm.Decode(code[off:], 64)
+			if err != nil || inst.Len == 0 {
+				pos := ctxt.PosTable.Pos(start.Pos)
+				ctxt.Diag("%s:%s: cosmo cannot verify raw executable bytes; use named assembly instructions", path.Base(pos.Filename()), pos.LineNumber())
+				break
+			}
+			if inst.Op.String() == "SYSCALL" {
+				pos := ctxt.PosTable.Pos(start.Pos)
+				ctxt.Diag("%s:%s: raw SYSCALL encoding is unsafe on cosmo; use the SYSCALL instruction for portable mediation", path.Base(pos.Filename()), pos.LineNumber())
+				break
+			}
+			off += inst.Len
+		}
+	}
+}
+
+func cosmoUsesUnsupportedX86State(s *obj.LSym) bool {
+	for p := s.Func().Text; p != nil; p = p.Link {
+		name := p.As.String()
+		if strings.Contains(name, "X87") || strings.HasPrefix(name, "F") && !strings.HasPrefix(name, "FENCE") {
+			return true
+		}
+		regs := []int16{p.From.Reg, p.From.Index, p.Reg, p.To.Reg, p.To.Index}
+		if a := p.GetFrom3(); a != nil {
+			regs = append(regs, a.Reg, a.Index)
+		}
+		for _, a := range p.RestArgs {
+			regs = append(regs, a.Reg, a.Index)
+		}
+		for _, r := range regs {
+			if REG_F0 <= r && r <= REG_F7 || REG_K0 <= r && r <= REG_K7 || REG_X0 <= r && r <= REG_X31 || REG_Y0 <= r && r <= REG_Y31 || REG_Z0 <= r && r <= REG_Z31 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func errorCheck(ctxt *obj.Link, s *obj.LSym) {
+	if ctxt.Headtype == objabi.Hcosmo {
+		checkCosmoRawX86(ctxt, s)
+		for p := s.Func().Text; p != nil; p = p.Link {
+			if p.As == ASYSCALL && cosmoUsesUnsupportedX86State(s) {
+				ctxt.Diag("cosmo cannot mediate SYSCALL in a function using floating-point, vector, or mask register state")
+				break
+			}
+		}
+	}
+
 	// When dynamic linking, R15 is used to access globals. Reject code that
 	// uses R15 after a global variable access.
 	if !ctxt.Flag_dynlink {

@@ -303,11 +303,59 @@ func (c *ctxt7) stacksplit(p *obj.Prog, framesize int32) *obj.Prog {
 	return end
 }
 
+func cosmoUsesUnsupportedARMState(s *obj.LSym) bool {
+	for p := s.Func().Text; p != nil; p = p.Link {
+		regs := []int16{p.From.Reg, p.From.Index, p.Reg, p.To.Reg, p.To.Index}
+		if a := p.GetFrom3(); a != nil {
+			regs = append(regs, a.Reg, a.Index)
+		}
+		for _, a := range p.RestArgs {
+			regs = append(regs, a.Reg, a.Index)
+		}
+		for _, r := range regs {
+			if REG_F0 <= r && r <= REG_F31 || REG_V0 <= r && r <= REG_V31 || REG_Z0 <= r && r <= REG_Z31 || REG_P0 <= r && r <= REG_P15 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func errorCheck(ctxt *obj.Link, s *obj.LSym) {
+	if ctxt.Headtype != objabi.Hcosmo || !cosmoUsesUnsupportedARMState(s) {
+		return
+	}
+	for p := s.Func().Text; p != nil; p = p.Link {
+		if p.As == ASVC {
+			ctxt.Diag("cosmo cannot mediate SVC in a function using floating-point, vector, or predicate register state")
+			return
+		}
+	}
+}
+
+func checkCosmoRawSVC(ctxt *obj.Link, p *obj.Prog) {
+	if ctxt.Headtype != objabi.Hcosmo || p.As != AWORD && p.As != ADWORD {
+		return
+	}
+	v := uint64(p.To.Offset)
+	for i := range 2 {
+		word := uint32(v >> (32 * i))
+		if word&0xffe0001f == 0xd4000001 {
+			ctxt.Diag("raw SVC encoding is unsafe on cosmo; use the SVC instruction for portable mediation")
+			return
+		}
+		if p.As == AWORD {
+			return
+		}
+	}
+}
+
 func progedit(ctxt *obj.Link, p *obj.Prog, newprog obj.ProgAlloc) {
 	c := ctxt7{ctxt: ctxt, newprog: newprog}
 
 	p.From.Class = 0
 	p.To.Class = 0
+	checkCosmoRawSVC(ctxt, p)
 
 	// Previously we rewrote $0 to ZR, but we have now removed this change.
 	// In order to be compatible with some previous legal instruction formats,
@@ -324,6 +372,18 @@ func progedit(ctxt *obj.Link, p *obj.Prog, newprog obj.ProgAlloc) {
 			p.To.Type = obj.TYPE_BRANCH
 		}
 		break
+	}
+
+	// APE programs must never execute the host kernel's supervisor-call
+	// instruction. Linux system calls use SVC #0; mediate that ABI in runtime.
+	if ctxt.Headtype == objabi.Hcosmo && p.As == ASVC {
+		if p.From.Type == obj.TYPE_CONST && p.From.Offset != 0 {
+			ctxt.Diag("cosmo cannot mediate SVC immediate %d; only Linux SVC $0 is supported", p.From.Offset)
+			return
+		}
+		p.As = ABL
+		p.From = obj.Addr{}
+		p.To = obj.Addr{Type: obj.TYPE_BRANCH, Name: obj.NAME_EXTERN, Sym: ctxt.LookupABI("runtime.cosmoLinuxSyscall", obj.ABI0)}
 	}
 
 	// Rewrite float and vector constants to values stored in memory.
@@ -990,6 +1050,7 @@ var unaryDst = map[obj.As]bool{
 var Linkarm64 = obj.LinkArch{
 	Arch:           sys.ArchARM64,
 	Init:           buildop,
+	ErrorCheck:     errorCheck,
 	Preprocess:     preprocess,
 	Assemble:       span7,
 	Progedit:       progedit,

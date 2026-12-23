@@ -5,14 +5,16 @@
 package x86
 
 import (
-	"cmd/internal/obj"
-	"cmd/internal/objabi"
+	"fmt"
 	"internal/testenv"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+
+	"cmd/internal/obj"
+	"cmd/internal/objabi"
 )
 
 type oclassTest struct {
@@ -227,6 +229,63 @@ func TestOclass(t *testing.T) {
 		ctxt386.Headtype = objabi.Hlinux // See #32028
 		runTest(t, ctxt386, oclassTests386)
 	})
+}
+
+func TestCosmoSyscallMediation(t *testing.T) {
+	ctxt := obj.Linknew(&Linkamd64)
+	ctxt.Headtype = objabi.Hcosmo
+	p := &obj.Prog{As: ASYSCALL}
+	progedit(ctxt, p, ctxt.NewProg)
+	if p.As != obj.ACALL || p.To.Sym == nil || p.To.Sym.Name != "runtime.cosmoLinuxSyscall" {
+		t.Fatalf("SYSCALL mediation = %v %v, want CALL runtime.cosmoLinuxSyscall", p.As, p.To.Sym)
+	}
+
+	linux := obj.Linknew(&Linkamd64)
+	linux.Headtype = objabi.Hlinux
+	p = &obj.Prog{As: ASYSCALL}
+	progedit(linux, p, linux.NewProg)
+	if p.As != ASYSCALL {
+		t.Fatalf("non-cosmo SYSCALL changed to %v", p.As)
+	}
+}
+
+func TestCosmoRawSyscallEncoding(t *testing.T) {
+	ctxt := obj.Linknew(&Linkamd64)
+	ctxt.Headtype = objabi.Hcosmo
+	var diagnostics []string
+	ctxt.DiagFunc = func(format string, args ...any) {
+		diagnostics = append(diagnostics, fmt.Sprintf(format, args...))
+	}
+	s := ctxt.Lookup("raw")
+	s.NewFuncInfo()
+	text := &obj.Prog{As: obj.ATEXT, From: obj.Addr{Sym: s}}
+	raw := &obj.Prog{As: AWORD, From: obj.Addr{Type: obj.TYPE_CONST, Offset: 0x050f}}
+	text.Link = raw
+	s.Func().Text = text
+	errorCheck(ctxt, s)
+	if len(diagnostics) != 1 || !strings.Contains(diagnostics[0], "raw SYSCALL encoding") {
+		t.Fatalf("diagnostics = %q, want raw SYSCALL rejection", diagnostics)
+	}
+}
+
+func TestCosmoSyscallRejectsVectorState(t *testing.T) {
+	ctxt := obj.Linknew(&Linkamd64)
+	ctxt.Headtype = objabi.Hcosmo
+	var diagnostics []string
+	ctxt.DiagFunc = func(format string, args ...any) {
+		diagnostics = append(diagnostics, fmt.Sprintf(format, args...))
+	}
+	s := ctxt.Lookup("vector")
+	s.NewFuncInfo()
+	text := &obj.Prog{As: obj.ATEXT, From: obj.Addr{Sym: s}}
+	vec := &obj.Prog{As: AMOVUPS, From: obj.Addr{Type: obj.TYPE_REG, Reg: REG_X0}, To: obj.Addr{Type: obj.TYPE_REG, Reg: REG_X1}}
+	call := &obj.Prog{As: ASYSCALL}
+	text.Link, vec.Link = vec, call
+	s.Func().Text = text
+	errorCheck(ctxt, s)
+	if len(diagnostics) != 1 || !strings.Contains(diagnostics[0], "vector") {
+		t.Fatalf("diagnostics = %q, want vector-state rejection", diagnostics)
+	}
 }
 
 func TestRegisterListEncDec(t *testing.T) {

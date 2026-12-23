@@ -11,7 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
+
+	"cmd/internal/obj"
+	"cmd/internal/objabi"
 )
 
 func runAssembler(t *testing.T, srcdata string) []byte {
@@ -27,6 +31,58 @@ func runAssembler(t *testing.T, srcdata string) []byte {
 		t.Errorf("The build failed: %v, output:\n%s", err, out)
 	}
 	return out
+}
+
+func TestCosmoSVCMediation(t *testing.T) {
+	ctxt := obj.Linknew(&Linkarm64)
+	ctxt.Headtype = objabi.Hcosmo
+	p := &obj.Prog{As: ASVC}
+	progedit(ctxt, p, ctxt.NewProg)
+	if p.As != ABL || p.To.Sym == nil || p.To.Sym.Name != "runtime.cosmoLinuxSyscall" {
+		t.Fatalf("SVC mediation = %v %v, want BL runtime.cosmoLinuxSyscall", p.As, p.To.Sym)
+	}
+
+	linux := obj.Linknew(&Linkarm64)
+	linux.Headtype = objabi.Hlinux
+	p = &obj.Prog{As: ASVC}
+	progedit(linux, p, linux.NewProg)
+	if p.As != ASVC {
+		t.Fatalf("non-cosmo SVC changed to %v", p.As)
+	}
+}
+
+func TestCosmoRawSVCEncoding(t *testing.T) {
+	ctxt := obj.Linknew(&Linkarm64)
+	ctxt.Headtype = objabi.Hcosmo
+	var diagnostics []string
+	ctxt.DiagFunc = func(format string, args ...any) {
+		diagnostics = append(diagnostics, fmt.Sprintf(format, args...))
+	}
+	p := &obj.Prog{As: AWORD, To: obj.Addr{Type: obj.TYPE_CONST, Offset: 0xd4000001}}
+	checkCosmoRawSVC(ctxt, p)
+	if len(diagnostics) != 1 || !strings.Contains(diagnostics[0], "raw SVC encoding") {
+		t.Fatalf("diagnostics = %q, want raw SVC rejection", diagnostics)
+	}
+}
+
+func TestCosmoSVCRejectsVectorState(t *testing.T) {
+	ctxt := obj.Linknew(&Linkarm64)
+	ctxt.Headtype = objabi.Hcosmo
+	var diagnostics []string
+	ctxt.DiagFunc = func(format string, args ...any) {
+		diagnostics = append(diagnostics, fmt.Sprintf(format, args...))
+	}
+	s := ctxt.Lookup("vector")
+	s.NewFuncInfo()
+	text := &obj.Prog{As: obj.ATEXT, From: obj.Addr{Sym: s}}
+	vec := &obj.Prog{As: AVMOVD, From: obj.Addr{Type: obj.TYPE_REG, Reg: REG_V0}, To: obj.Addr{Type: obj.TYPE_REG, Reg: REG_V1}}
+	call := &obj.Prog{As: ASVC}
+	text.Link, vec.Link = vec, call
+	s.Func().Text = text
+	errorCheck(ctxt, s)
+	if len(diagnostics) != 1 || !strings.Contains(diagnostics[0], "vector") {
+		t.Fatalf("diagnostics = %q, want vector-state rejection", diagnostics)
+	}
 }
 
 func TestSplitImm24uScaled(t *testing.T) {

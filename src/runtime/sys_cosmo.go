@@ -21,6 +21,22 @@ import (
 //go:cgo_import_static getpagesize
 //go:cgo_import_static arc4random_buf
 //go:cgo_import_static environ
+// Direct Linux syscall instructions in selected source are mediated through
+// these typed libc entry points instead of entering the host kernel.
+//go:cgo_import_static getpid
+//go:cgo_import_static getppid
+//go:cgo_import_static gettid
+//go:cgo_import_static getuid
+//go:cgo_import_static geteuid
+//go:cgo_import_static getgid
+//go:cgo_import_static getegid
+//go:cgo_import_static getresuid
+//go:cgo_import_static getresgid
+//go:cgo_import_static umask
+//go:cgo_import_static sync
+
+func cosmoLinuxSyscall()
+func cosmoLinuxSyscallTrampoline()
 
 type pthread uintptr
 
