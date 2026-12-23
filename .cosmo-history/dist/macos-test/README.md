@@ -4,9 +4,9 @@ This is the v1 offline test harness for **one native Cosmopolitan fat APE per
 program**. A plain `GOOS=cosmo go build` artifact must contain both amd64 and
 arm64 payloads; the exact same file and SHA-256 run on Intel and Apple Silicon.
 
-`run.sh` reads only `manifest-fat.tsv` and `bin/fat/`. The old `manifest.tsv`
-and `bin/amd64` / `bin/arm64` payloads are retained as historical diagnostics
-and never satisfy the v1 gate.
+`run.sh` reads the single `manifest.tsv` and only `bin/fat/`. Historical thin
+payloads and their manifest are preserved outside this directory in private
+cache and never satisfy the v1 gate.
 
 No macOS result is claimed until this kit is run on a Mac.
 
@@ -24,8 +24,8 @@ Each accepted row requires:
   `arch:e_machine:entry:loads_filesz:loads_sha256`;
 - actual amd64 and arm64 receipts for that same whole-file SHA.
 
-The final manifest requires one row for each class: `smoke`, `runtime`,
-`syscall`, `cgocore`, `cli`, `web`, and `sqlite`.
+The final manifest requires one row for each pure-Go class: `smoke`, `runtime`,
+`syscall`, `cli`, `web`, and `sqlite`.
 
 ## Verify and run
 
@@ -53,7 +53,6 @@ For a non-Mac harness check after real fat inputs arrive:
 - Smoke: native `ARCH=<runtime.GOARCH>`, real PID bridge, host-function marker,
   file roundtrip, and `OK`.
 - Runtime and syscall: focused native regression markers.
-- CGO: native architecture and functional pass marker.
 - gojq: exact deterministic JSON transform.
 - Hugo: offline two-page render with two exact content markers.
 - SQLite: transaction/reopen/integrity workload and nonempty database.

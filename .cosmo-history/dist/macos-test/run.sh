@@ -3,7 +3,7 @@ set -u
 
 SELF=$0
 ROOT=$(CDPATH= cd -- "$(dirname -- "$SELF")" && pwd -P) || exit 2
-MANIFEST=$ROOT/manifest-fat.tsv
+MANIFEST=$ROOT/manifest.tsv
 VERIFY_ONLY=0
 ALLOW_NON_MACOS=0
 ARCH_OVERRIDE=
@@ -12,9 +12,9 @@ usage() {
   cat <<'EOF'
 usage: ./run.sh [--verify-only] [--allow-non-macos] [--arch amd64|arm64]
 
-Verifies one fat Cosmopolitan APE per required class, then runs the same files
-on the detected CPU. Results go below results/ unless MACOS_TEST_RESULTS_DIR is
-set. Legacy per-CPU artifacts and manifest.tsv are never read.
+Verifies one fat Cosmopolitan APE per required pure-Go class, then runs the
+same files on the detected CPU. Results go below results/ unless
+MACOS_TEST_RESULTS_DIR is set.
 EOF
 }
 
@@ -86,7 +86,7 @@ verify_manifest_shape() {
   awk -F "$TAB" '
     NR == 1 { if (NF != 10) bad=1; next }
     NF != 10 { bad=1 }
-    $1 !~ /^(smoke|runtime|syscall|cgocore|cli|web|sqlite)$/ { bad=1 }
+    $1 !~ /^(smoke|runtime|syscall|cli|web|sqlite)$/ { bad=1 }
     $2 !~ /^bin\/fat\/[A-Za-z0-9._-]+$/ { bad=1 }
     $3 !~ /^[0-9a-f]{64}$/ { bad=1 }
     $4 !~ /^[1-9][0-9]*$/ { bad=1 }
@@ -100,7 +100,7 @@ verify_manifest_shape() {
 }
 
 verify_required_classes() {
-  for required in smoke runtime syscall cgocore cli web sqlite; do
+  for required in smoke runtime syscall cli web sqlite; do
     if ! awk -F "$TAB" -v id="$required" 'NR > 1 && $1 == id { found=1 } END { exit !found }' "$MANIFEST"; then
       echo "VERIFY FAIL required fat class $required: no eligible artifact" | tee -a "$REPORT" >&2
       FAILURES=$((FAILURES + 1))
@@ -182,7 +182,6 @@ run_check() {
   ok=1; [ "$rc" -eq 0 ] || ok=0; [ "$pre" = "$post" ] || ok=0
   case "$id" in
     smoke) check_markers "$out" "ARCH=$ARCH" "PID_BRIDGE=" "HOST_FUNCTION=cosmo-fat-host-function" "OK" || ok=0 ;;
-    cgocore) check_markers "$out" "cosmo/$ARCH" "PASS" || ok=0 ;;
     runtime) check_markers "$out" "=== RUN   TestCosmoPlatform" "--- PASS: TestCosmoPlatform" "PASS" || ok=0 ;;
     syscall) check_markers "$out" "--- PASS: TestCosmoForkExec" "--- PASS: TestEnv" "--- PASS: TestGettimeofday" "--- PASS: TestByteSliceFromStringAlloc" "PASS" || ok=0 ;;
     cli) [ "$(tr -d '\r' < "$out")" = '{"names":["alpha","beta","gamma"],"sum":6}' ] || ok=0 ;;
@@ -193,9 +192,8 @@ run_check() {
   else echo "CHECK FAIL $id exit=$rc started=$started pre_sha256=$pre post_sha256=$post stdout=$(basename "$out") stderr=$(basename "$err")" >> "$REPORT"; FAILURES=$((FAILURES + 1)); fi
 }
 
-SMOKE=$(artifact_path smoke); RUNTIME_TEST=$(artifact_path runtime); SYSCALL_TEST=$(artifact_path syscall); CGO=$(artifact_path cgocore); CLI=$(artifact_path cli); WEB=$(artifact_path web); SQLITE=$(artifact_path sqlite)
+SMOKE=$(artifact_path smoke); RUNTIME_TEST=$(artifact_path runtime); SYSCALL_TEST=$(artifact_path syscall); CLI=$(artifact_path cli); WEB=$(artifact_path web); SQLITE=$(artifact_path sqlite)
 run_check smoke smoke "$SMOKE"
-run_check cgocore plain "$CGO"
 run_check runtime plain "$RUNTIME_TEST" -test.run '^TestCosmoPlatform$' -test.v -test.timeout=4m
 run_check syscall plain "$SYSCALL_TEST" -test.v -test.run '^(TestCosmoForkExec|TestEnv|TestGettimeofday|TestByteSliceFromStringAlloc)$' -test.timeout=4m
 run_check cli cli "$CLI"
