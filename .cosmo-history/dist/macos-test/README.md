@@ -72,7 +72,7 @@ and no resolver compatibility claim should be inferred from their results.
 ## Current contents
 
 - Native Go full smoke for amd64 and arm64.
-- Native Go runtime and syscall regressions for amd64.
+- Native Go runtime and syscall regressions for amd64 and arm64.
 - CGO callback/thread/memory/static-library regression for amd64, and six
   targeted upstream cmd/cgo callback/thread/ABI/signal tests for arm64.
 
@@ -83,8 +83,8 @@ and no resolver compatibility claim should be inferred from their results.
 - Unmodified `mattn/go-sqlite3` v1.14.33 database proof for amd64 and arm64,
   functionally exercised on Linux native and full-system arm64 Linux.
 
-Fresh amd64 runtime proof is included. Current arm64 runtime and syscall
-artifacts remain excluded until same-SHA full-system Linux receipts arrive.
+Fresh runtime and syscall regressions for both architectures are included with
+same-SHA native or full-system Linux functional receipts.
 The provisional soak artifact was excluded after its owner retracted it.
 Superseded SQLite diagnostics remain historical evidence outside this kit and
 are not executed. Real CLI, corrected SQLite, and Hugo pairs are

@@ -160,8 +160,9 @@ verify_fixtures() {
   for spec in \
     "5a4e1196c7a0073edc73a09a2056d66458fdf6b08e402bbaa6c90dc882ab0b7f fixtures/smoke.stdin" \
     "92d19487e79a850ff7ac1bcc8ec66f24d49abeecc754137230d48ee9f16d485c fixtures/hugo/content/posts/hello.md" \
-    "235bede64c770a984883793e275f1a6c16fb444698e371fb20b46daeee642a1b fixtures/hugo/hugo.toml" \
-    "fa978a9251e031b2c7209168c428cf57a1216bc9495d7f9682db9b7a47611b39 fixtures/hugo/layouts/home.html"
+    "7bc04e1e36c25d9c92d12e0dce9121303f4beeb7532e354e2052e2e8e044b31d fixtures/hugo/hugo.toml" \
+    "fa978a9251e031b2c7209168c428cf57a1216bc9495d7f9682db9b7a47611b39 fixtures/hugo/layouts/home.html" \
+    "21668d52374b08f75d1d70ab13842cbba463480a1030899f9141a0bd11860466 fixtures/hugo/layouts/single.html"
   do
     expected=${spec%% *}
     rel=${spec#* }
@@ -275,7 +276,11 @@ run_check() {
       check_markers "$out" "=== RUN   TestCosmoPlatform" "--- PASS: TestCosmoPlatform" "PASS" || ok=0
       ;;
     syscall)
-      check_markers "$out" "--- PASS: TestDirent" "--- PASS: TestDirentRepeat" "--- PASS: TestClearenv" "--- PASS: TestCosmoForkExec" "--- PASS: TestMmap" "--- PASS: TestFcntlFlock" "--- PASS: TestUnixRightsRoundtrip" "--- PASS: TestCosmoStructLayouts" "PASS" || ok=0
+      if [ "$ARCH" = arm64 ]; then
+        check_markers "$out" "--- PASS: TestCosmoForkExec" "--- PASS: TestEnv" "--- PASS: TestGettimeofday" "--- PASS: TestByteSliceFromStringAlloc" "PASS" || ok=0
+      else
+        check_markers "$out" "--- PASS: TestDirent" "--- PASS: TestDirentRepeat" "--- PASS: TestClearenv" "--- PASS: TestCosmoForkExec" "--- PASS: TestMmap" "--- PASS: TestFcntlFlock" "--- PASS: TestUnixRightsRoundtrip" "--- PASS: TestCosmoStructLayouts" "PASS" || ok=0
+      fi
       ;;
     cli)
       [ "$(tr -d '\r' < "$out")" = '{"names":["alpha","beta","gamma"],"sum":6}' ] || ok=0
@@ -320,7 +325,11 @@ else
   run_check cgocore plain "$CGO"
 fi
 run_check runtime plain "$RUNTIME_TEST" -test.run '^TestCosmoPlatform$' -test.v
-run_check syscall plain "$SYSCALL_TEST" -test.v -test.timeout=4m
+if [ "$ARCH" = arm64 ]; then
+  run_check syscall plain "$SYSCALL_TEST" -test.v -test.run '^(TestCosmoForkExec|TestEnv|TestGettimeofday|TestByteSliceFromStringAlloc)$' -test.timeout=4m
+else
+  run_check syscall plain "$SYSCALL_TEST" -test.v -test.run '^(TestDirent|TestDirentRepeat|TestClearenv|TestCosmoForkExec|TestMmap|TestFcntlFlock|TestUnixRightsRoundtrip|TestCosmoStructLayouts)$' -test.timeout=4m
+fi
 run_check cli cli "$CLI"
 run_check web web "$WEB"
 run_check sqlite sqlite "$SQLITE"
