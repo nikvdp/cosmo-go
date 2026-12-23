@@ -233,6 +233,7 @@ func socketFamilyFromHost(family uint16) uint16 {
 	}
 	return family
 }
+func hostIsWindows() bool { return socketHostOS&hostWindows != 0 }
 
 func socketHostIsLinux() bool { return socketHostOS&hostLinux != 0 }
 func socketHostIsBSD() bool {
