@@ -295,6 +295,10 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sys Lstat(path string, stat *Stat_t) (err error)
 //sys Nanosleep(time *Timespec, leftover *Timespec) (err error)
 //sys pread(fd int, p []byte, offset int64) (n int, err error)
+//sys Madvise(b []byte, advice int) (err error)
+//sys Mlock(b []byte) (err error)
+//sys Msync(b []byte, flags int) (err error)
+//sys Munlock(b []byte) (err error)
 //sys pwrite(fd int, p []byte, offset int64) (n int, err error)
 //sys Mprotect(b []byte, prot int) (err error)
 //sys seekHost(fd int, offset int64, whence int) (newoffset int64, err error) = lseek
