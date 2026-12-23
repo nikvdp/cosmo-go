@@ -95,7 +95,7 @@ done
 
 while IFS= read -r -d '' path; do
   case "$path" in
-    src/*|doc/next/*|api/next/*) ;;
+    src/*|misc/cosmo/*|doc/initial/7-ports.md|doc/next/*|api/next/*) ;;
     *)
       echo "review-series: refusing unrelated changed path: $path" >&2
       exit 1
@@ -106,7 +106,7 @@ while IFS= read -r -d '' path; do
     *_test.go|test/*)
       group=tests
       ;;
-    src/internal/goos/*|src/internal/syslist/*|src/internal/platform/*|src/go/build/*|src/cmd/dist/*|src/cmd/go/internal/cfg/*|src/cmd/cgo/doc.go)
+    src/internal/goos/*|src/internal/syslist/*|src/internal/platform/*|src/go/build/*|src/cmd/dist/*|src/cmd/go/internal/cfg/*|src/cmd/cgo/doc.go|doc/initial/7-ports.md)
       group=target
       ;;
     src/cmd/internal/*|src/cmd/link/*|src/cmd/go/internal/work/*|src/debug/buildinfo/*)
@@ -117,6 +117,9 @@ while IFS= read -r -d '' path; do
       ;;
     src/syscall/*|src/internal/syscall/*)
       group=syscall
+      ;;
+    misc/cosmo/*)
+      group=tests
       ;;
     *)
       group=std
