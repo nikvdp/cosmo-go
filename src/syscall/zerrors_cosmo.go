@@ -52,6 +52,7 @@ const (
 	PROT_EXEC     = 4
 	MAP_SHARED    = 1
 	MAP_PRIVATE   = 2
+	MAP_FILE      = 0
 	MAP_FIXED     = 0x10
 	MAP_ANON      = 0x20
 	MAP_ANONYMOUS = MAP_ANON
