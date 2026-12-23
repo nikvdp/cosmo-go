@@ -295,6 +295,7 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sys Nanosleep(time *Timespec, leftover *Timespec) (err error)
 //sys pread(fd int, p []byte, offset int64) (n int, err error)
 //sys pwrite(fd int, p []byte, offset int64) (n int, err error)
+//sys Mprotect(b []byte, prot int) (err error)
 //sys seekHost(fd int, offset int64, whence int) (newoffset int64, err error) = lseek
 //sys Stat(path string, stat *Stat_t) (err error)
 //sys Truncate(path string, length int64) (err error)
