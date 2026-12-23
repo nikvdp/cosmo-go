@@ -187,7 +187,7 @@ func ReadDirent(fd int, buf []byte) (int, error) {
 		putCosmoUint64(rec[8:16], uint64(d.pending.Off))
 		rec[16], rec[17] = byte(reclen), byte(reclen>>8)
 		rec[18] = d.pending.Type
-		copy(rec[19:], name[:nameLen])
+		copy(rec[int(unsafe.Offsetof(Dirent{}.Name)):], name[:nameLen])
 		n += reclen
 		d.has = false
 	}
@@ -211,13 +211,33 @@ func Close(fd int) error {
 	return closeHost(fd)
 }
 
+func resetCosmoDir(fd int) {
+	cosmoDirs.Lock()
+	if d := cosmoDirs.m[fd]; d != nil {
+		delete(cosmoDirs.m, fd)
+		closeCosmoDir(d.dir)
+	}
+	cosmoDirs.Unlock()
+}
+
+func Seek(fd int, offset int64, whence int) (int64, error) {
+	resetCosmoDir(fd)
+	return seekHost(fd, offset, whence)
+}
+
 func direntIno(buf []byte) (uint64, bool) {
 	return readInt(buf, unsafe.Offsetof(Dirent{}.Ino), unsafe.Sizeof(Dirent{}.Ino))
 }
 func direntReclen(buf []byte) (uint64, bool) {
 	return readInt(buf, unsafe.Offsetof(Dirent{}.Reclen), unsafe.Sizeof(Dirent{}.Reclen))
 }
-func direntNamlen(buf []byte) (uint64, bool) { return 0, false }
+func direntNamlen(buf []byte) (uint64, bool) {
+	reclen, ok := direntReclen(buf)
+	if !ok || reclen < uint64(unsafe.Offsetof(Dirent{}.Name)) {
+		return 0, false
+	}
+	return reclen - uint64(unsafe.Offsetof(Dirent{}.Name)), true
+}
 
 func UtimesNano(path string, ts []Timespec) error {
 	if len(ts) != 2 {
@@ -275,7 +295,7 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sys Nanosleep(time *Timespec, leftover *Timespec) (err error)
 //sys pread(fd int, p []byte, offset int64) (n int, err error)
 //sys pwrite(fd int, p []byte, offset int64) (n int, err error)
-//sys Seek(fd int, offset int64, whence int) (newoffset int64, err error) = lseek
+//sys seekHost(fd int, offset int64, whence int) (newoffset int64, err error) = lseek
 //sys Stat(path string, stat *Stat_t) (err error)
 //sys Truncate(path string, length int64) (err error)
 //sys Utimes(path string, times *[2]Timeval) (err error) = utimes
