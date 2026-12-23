@@ -294,7 +294,7 @@ while(<>) {
 	}
 	if($libc) {
 		if($funcname eq "") {
-			if ($cosmo && $sysname =~ /^(?i)_?SYS_/) {
+			if ($cosmo && $sysname =~ /^_?SYS_/) {
 				$sysname = substr $sysname, 4;
 				$sysname =~ y/A-Z/a-z/;
 				$funcname = "libc_$sysname";
