@@ -19,6 +19,22 @@ unset GOROOT
 GOOS=cosmo ./go/bin/go build -o app.com .
 ```
 
+The clean module path was verified with no `GOARCH`, `CC`, or `CGO_ENABLED`
+override. `GOARCH` defaults to the host architecture; the port supports
+`cosmo/amd64` and `cosmo/arm64`. Both targets build the standard library.
+
+The SDK compiler, architecture driver, libc, APE loaders, and `apelink` must
+come from one compatible SDK release. On Apple Silicon, an independently
+installed or cached `ape` loader must be compatible with that same SDK; the Go
+toolchain deliberately does not replace user loader caches.
+
+Current native proof uses one unchanged executable per architecture. The amd64
+full smoke has passed on Linux, FreeBSD 14.4, OpenBSD 7.3, and NetBSD 10.1. The
+arm64 full smoke has passed on Linux, with startup additionally proven on
+FreeBSD 14.4. macOS and real Windows still require execution on those systems;
+Wine/QEMU evidence is compatibility or emulation evidence rather than a claim
+of native hardware coverage.
+
 ## Upstream review series
 
 `./review-series` turns committed net changes from a local `go/` development
