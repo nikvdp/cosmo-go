@@ -151,6 +151,14 @@ uses a private ABI with the matching Cosmopolitan libc and APE loader, so the
 compiler, linker, libc archive, loaders, and apelink must come from the same
 SDK. Other SDK releases may work, but have not been tested by this port.
 
+On Apple Silicon macOS, the APE bootstrap may use a loader installed as the
+ape command or cached by the installed Cosmopolitan SDK before it compiles the
+loader source embedded in the program. That loader must be compatible with the
+same SDK ABI. If the runtime reports that the APE loader is too old, remove or
+upgrade that separately installed loader using the Cosmopolitan SDK's
+documented procedure, then run the program again. The runtime check is
+intentional; the Go toolchain does not replace or modify user loader caches.
+
 The CXX_FOR_TARGET, CXX_FOR_${GOOS}_${GOARCH}, and CXX
 environment variables work in a similar way for C++ code.
 
