@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"go/scanner"
 	"go/token"
+	"internal/buildcfg"
 	"internal/godebug"
 	"internal/platform"
 	"io/fs"
@@ -2690,7 +2691,7 @@ func LinkerDeps(s *modload.Loader, p *Package) ([]string, error) {
 		if cfg.RestrictedBuild() {
 			return nil, fmt.Errorf("%s requires external linking, which is not allowed when GORESTRICTEDBUILD=1", what)
 		}
-		if cfg.BuildContext.CgoEnabled == build.CgoDisabled {
+		if cfg.BuildContext.CgoEnabled == build.CgoDisabled && !cosmoRuntimeCgoPurego() {
 			return nil, fmt.Errorf("%s requires external (cgo) linking, but cgo is not enabled", what)
 		}
 		deps = append(deps, "runtime/cgo")
@@ -2717,6 +2718,10 @@ func LinkerDeps(s *modload.Loader, p *Package) ([]string, error) {
 	}
 
 	return deps, nil
+}
+
+func cosmoRuntimeCgoPurego() bool {
+	return cfg.Goos == "cosmo" && buildcfg.Experiment.RuntimeCgoPurego
 }
 
 // externalLinkingReason reports the reason external linking is required
