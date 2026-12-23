@@ -59,6 +59,10 @@ TEXT ·libc_geteuid_trampoline(SB),NOSPLIT,$0-0
 	JMP	geteuid(SB)
 TEXT ·libc_getgid_trampoline(SB),NOSPLIT,$0-0
 	JMP	getgid(SB)
+TEXT ·libc_getpgid_trampoline(SB),NOSPLIT,$0-0
+	JMP	getpgid(SB)
+TEXT ·libc_getpgrp_trampoline(SB),NOSPLIT,$0-0
+	JMP	getpgrp(SB)
 TEXT ·libc_getpid_trampoline(SB),NOSPLIT,$0-0
 	JMP	getpid(SB)
 TEXT ·libc_getppid_trampoline(SB),NOSPLIT,$0-0
@@ -69,6 +73,10 @@ TEXT ·libc_getrlimit_trampoline(SB),NOSPLIT,$0-0
 	JMP	getrlimit(SB)
 TEXT ·libc_getrusage_trampoline(SB),NOSPLIT,$0-0
 	JMP	getrusage(SB)
+TEXT ·libc_getpriority_trampoline(SB),NOSPLIT,$0-0
+	JMP	getpriority(SB)
+TEXT ·libc_gettimeofday_trampoline(SB),NOSPLIT,$0-0
+	JMP	gettimeofday(SB)
 TEXT ·libc_kill_trampoline(SB),NOSPLIT,$0-0
 	JMP	kill(SB)
 TEXT ·libc_lstat_trampoline(SB),NOSPLIT,$0-0
@@ -107,6 +115,12 @@ TEXT ·libc_execve_trampoline(SB),NOSPLIT,$0-0
 	JMP	execve(SB)
 TEXT ·libc_setsid_trampoline(SB),NOSPLIT,$0-0
 	JMP	setsid(SB)
+TEXT ·libc_setpriority_trampoline(SB),NOSPLIT,$0-0
+	JMP	setpriority(SB)
+TEXT ·libc_tcgetpgrp_trampoline(SB),NOSPLIT,$0-0
+	JMP	tcgetpgrp(SB)
+TEXT ·libc_tcsetpgrp_trampoline(SB),NOSPLIT,$0-0
+	JMP	tcsetpgrp(SB)
 TEXT ·libc_setpgid_trampoline(SB),NOSPLIT,$0-0
 	JMP	setpgid(SB)
 TEXT ·libc_chroot_trampoline(SB),NOSPLIT,$0-0

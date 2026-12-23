@@ -73,6 +73,9 @@ const (
 	TIOCNOTTY      = 0x5422
 	TIOCSCTTY      = 0x540e
 	TIOCSPGRP      = 0x5410
+	TCIFLUSH       = 0
+	TCOFLUSH       = 1
+	TCIOFLUSH      = 2
 	S_IFCHR        = 0x2000
 	S_IFDIR        = 0x4000
 	S_IFBLK        = 0x6000
