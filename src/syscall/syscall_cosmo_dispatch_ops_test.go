@@ -551,6 +551,7 @@ func TestCosmoNumericSocketAddress(t *testing.T) {
 func TestCosmoNumericUnsupported(t *testing.T) {
 	forEachCall(t, func(t *testing.T, call numericCall) {
 		for name, trap := range map[string]uintptr{
+			"exit":          syscall.SYS_EXIT,
 			"ioctl":         syscall.SYS_IOCTL,
 			"epoll_create1": syscall.SYS_EPOLL_CREATE1,
 			"setuid":        syscall.SYS_SETUID,

@@ -85,7 +85,7 @@ func cosmoSyscallNumber(trap uintptr) cosmoSyscallOp {
 		return cosmoSyscallSetsockopt
 	case SYS_GETSOCKOPT:
 		return cosmoSyscallGetsockopt
-	case SYS_EXIT, SYS_EXIT_GROUP:
+	case SYS_EXIT_GROUP: // SYS_EXIT ends one thread, which the Go runtime cannot survive
 		return cosmoSyscallExit
 	case SYS_WAIT4:
 		return cosmoSyscallWait4
