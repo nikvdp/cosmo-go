@@ -88,6 +88,7 @@ var okgoarch = []string{
 
 // The known operating systems.
 var okgoos = []string{
+	"cosmo",
 	"darwin",
 	"dragonfly",
 	"illumos",
@@ -347,10 +348,26 @@ func compilerEnvLookup(kind string, m map[string]string, goos, goarch string) st
 			return "clang"
 		}
 	}
+	if goos == "cosmo" {
+		return cosmoCC(kind, goarch)
+	}
 	if kind == "CXX" {
 		return "g++"
 	}
 	return "gcc"
+}
+
+// cosmoCC returns the name of the Cosmopolitan cross compiler for goarch.
+// kind is "CC" or "CXX".
+func cosmoCC(kind, goarch string) string {
+	cc := "x86_64-unknown-cosmo-cc"
+	if goarch == "arm64" {
+		cc = "aarch64-unknown-cosmo-cc"
+	}
+	if kind == "CXX" {
+		cc = strings.TrimSuffix(cc, "cc") + "c++"
+	}
+	return cc
 }
 
 // rmworkdir deletes the work directory.
@@ -660,6 +677,10 @@ func mustLinkExternal(goos, goarch string, cgoEnabled bool) bool {
 		if goarch != "arm64" {
 			return true
 		}
+	case "cosmo":
+		// The operating system interface is Cosmopolitan Libc,
+		// which is a static C library.
+		return true
 	case "ios":
 		if goarch == "arm64" {
 			return true
@@ -1287,6 +1308,8 @@ func checkNotStale(env []string, goBinary string, targets ...string) {
 // by 'go tool dist list'.
 var cgoEnabled = map[string]bool{
 	"aix/ppc64":       true,
+	"cosmo/amd64":     true,
+	"cosmo/arm64":     true,
 	"darwin/amd64":    true,
 	"darwin/arm64":    true,
 	"dragonfly/amd64": true,

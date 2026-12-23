@@ -130,6 +130,10 @@ func MustLinkExternal(goos, goarch string, withCgo bool) bool {
 		if goarch != "arm64" {
 			return true
 		}
+	case "cosmo":
+		// The operating system interface is Cosmopolitan Libc,
+		// which is a static C library.
+		return true
 	case "ios":
 		if goarch == "arm64" {
 			return true

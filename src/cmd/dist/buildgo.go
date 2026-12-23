@@ -85,9 +85,9 @@ func defaultCCFunc(name string, defaultcc map[string]string) string {
 	if cc := defaultcc[""]; cc != "" {
 		fmt.Fprintf(&buf, "\treturn %s\n", quote(cc))
 	} else {
-		clang, gcc := "clang", "gcc"
+		clang, gcc, kind := "clang", "gcc", "CC"
 		if strings.HasSuffix(name, "CXX") {
-			clang, gcc = "clang++", "g++"
+			clang, gcc, kind = "clang++", "g++", "CXX"
 		}
 		fmt.Fprintf(&buf, "\tswitch goos {\n")
 		fmt.Fprintf(&buf, "\tcase ")
@@ -99,6 +99,11 @@ func defaultCCFunc(name string, defaultcc map[string]string) string {
 		}
 		fmt.Fprintf(&buf, ":\n")
 		fmt.Fprintf(&buf, "\t\treturn %s\n", quote(clang))
+		fmt.Fprintf(&buf, "\tcase %s:\n", quote("cosmo"))
+		fmt.Fprintf(&buf, "\t\tif goarch == %s {\n", quote("arm64"))
+		fmt.Fprintf(&buf, "\t\t\treturn %s\n", quote(cosmoCC(kind, "arm64")))
+		fmt.Fprintf(&buf, "\t\t}\n")
+		fmt.Fprintf(&buf, "\t\treturn %s\n", quote(cosmoCC(kind, "amd64")))
 		fmt.Fprintf(&buf, "\t}\n")
 		fmt.Fprintf(&buf, "\treturn %s\n", quote(gcc))
 	}
