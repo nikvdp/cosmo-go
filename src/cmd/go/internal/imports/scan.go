@@ -17,6 +17,7 @@ import (
 )
 
 func ScanDir(path string, tags map[string]bool) ([]string, []string, error) {
+	tags = TagsForDir(path, tags)
 	dirs, err := fsys.ReadDir(path)
 	if err != nil {
 		return nil, nil, err

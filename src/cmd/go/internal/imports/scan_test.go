@@ -6,6 +6,7 @@ package imports
 
 import (
 	"bytes"
+	"cmd/go/internal/cfg"
 	"internal/testenv"
 	"os"
 	"path"
@@ -89,5 +90,41 @@ func TestScanDir(t *testing.T) {
 				t.Errorf("ScanDir: got imports:\n%s\n\nwant:\n%s", got, want)
 			}
 		})
+	}
+}
+
+func TestCosmoLinuxCompatibility(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"x_cosmo.go": "//go:build cosmo\n\npackage p\nimport _ \"cosmo\"\n",
+		"x_linux.go": "//go:build linux\n\npackage p\nimport _ \"linux\"\n",
+		"x_other.go": "//go:build !linux\n\npackage p\nimport _ \"other\"\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tags := map[string]bool{"cosmo": true, "amd64": true, "gc": true}
+	got, _, err := ScanDir(dir, tags)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"cosmo", "linux"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("imports = %v, want %v", got, want)
+	}
+
+	oldGOROOT := cfg.GOROOT
+	cfg.GOROOT = t.TempDir()
+	t.Cleanup(func() { cfg.GOROOT = oldGOROOT })
+	gorootDir := filepath.Join(cfg.GOROOT, "src", "vendor", "example")
+	if err := os.MkdirAll(gorootDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(gorootDir, "x_linux.go"), []byte("//go:build linux\n\npackage p\nimport _ \"linux\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ScanDir(gorootDir, tags); err != ErrNoGo {
+		t.Fatalf("GOROOT scan error = %v, want %v", err, ErrNoGo)
 	}
 }

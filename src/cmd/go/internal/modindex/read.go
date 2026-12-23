@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -453,6 +454,9 @@ func (rp *IndexPackage) Import(bctxt build.Context, mode build.ImportMode) (p *b
 			}
 		}
 	}
+	if ctxt.GOOS == "cosmo" && !p.Goroot && !slices.Contains(ctxt.BuildTags, "linux") {
+		ctxt.BuildTags = append(slices.Clone(ctxt.BuildTags), "linux")
+	}
 
 	if rp.error != nil {
 		if errors.Is(rp.error, errCannotFindPackage) && ctxt.Compiler == "gccgo" && p.Goroot {
@@ -774,6 +778,7 @@ func (rp *IndexPackage) ScanDir(tags map[string]bool) (sortedImports []string, s
 	hasCgoBindings := false
 	numCgoFiles := 0
 	numFiles := 0
+	tags = imports.TagsForDir(filepath.Join(rp.modroot, rp.dir), tags)
 
 	for _, sf := range rp.sourceFiles {
 		name := sf.name()

@@ -8,9 +8,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"internal/diff"
+	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"testing"
 
 	"cmd/go/internal/build"
@@ -85,6 +87,32 @@ func TestIndex(t *testing.T) {
 			checkPkg(t, m, pkg, data)
 		}
 	})
+}
+
+func TestCosmoLinuxCompatibility(t *testing.T) {
+	root := t.TempDir()
+	for name, constraint := range map[string]string{
+		"x_linux.go": "linux",
+		"x_other.go": "!linux",
+		"x_cosmo.go": "cosmo",
+	} {
+		content := "//go:build " + constraint + "\n\npackage example\n"
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw := importRaw(root, ".")
+	m, err := fromBytes(root, encodeModuleBytes([]*rawPackage{raw}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bp, err := m.Package(".").Import(build.Context{GOOS: "cosmo", GOARCH: "amd64", Compiler: "gc"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(bp.GoFiles, "x_cosmo.go") || !slices.Contains(bp.GoFiles, "x_linux.go") || slices.Contains(bp.GoFiles, "x_other.go") {
+		t.Fatalf("indexed files = %v, ignored = %v", bp.GoFiles, bp.IgnoredGoFiles)
+	}
 }
 
 func TestImportRaw_IgnoreNonGo(t *testing.T) {

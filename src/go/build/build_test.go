@@ -424,6 +424,59 @@ func TestMatchFile(t *testing.T) {
 	}
 }
 
+func TestCosmoLinuxCompatibility(t *testing.T) {
+	root := t.TempDir()
+	gorootDir := filepath.Join(root, "src", "example")
+	moduleDir := t.TempDir()
+	for _, dir := range []string{gorootDir, moduleDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "x_linux.go"), []byte("//go:build linux\n\npackage example\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "x_other.go"), []byte("//go:build !linux\n\npackage example\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "x_cosmo.go"), []byte("//go:build cosmo\n\npackage example\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctxt := Context{GOOS: "cosmo", GOARCH: "amd64", GOROOT: root, Compiler: "gc"}
+	module, err := ctxt.ImportDir(moduleDir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(module.GoFiles, "x_cosmo.go") || !slices.Contains(module.GoFiles, "x_linux.go") || slices.Contains(module.GoFiles, "x_other.go") {
+		t.Fatalf("module files = %v, ignored = %v", module.GoFiles, module.IgnoredGoFiles)
+	}
+	if err := os.WriteFile(filepath.Join(moduleDir, "y_linux_amd64.s"), []byte("TEXT ·f(SB),$0-0\nRET\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	module, err = ctxt.ImportDir(moduleDir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(module.SFiles, "y_linux_amd64.s") {
+		t.Fatalf("module assembly = %v, want y_linux_amd64.s", module.SFiles)
+	}
+	standard, err := ctxt.ImportDir(gorootDir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(standard.GoFiles, "x_cosmo.go") || !slices.Contains(standard.GoFiles, "x_other.go") || slices.Contains(standard.GoFiles, "x_linux.go") {
+		t.Fatalf("GOROOT files = %v, ignored = %v", standard.GoFiles, standard.IgnoredGoFiles)
+	}
+	match, err := ctxt.MatchFile(moduleDir, "x_linux.go")
+	if err != nil || !match {
+		t.Fatalf("module MatchFile = %v, %v", match, err)
+	}
+	match, err = ctxt.MatchFile(gorootDir, "x_linux.go")
+	if err != nil || match {
+		t.Fatalf("GOROOT MatchFile = %v, %v", match, err)
+	}
+}
+
 func TestImportCmd(t *testing.T) {
 	if runtime.GOOS == "ios" {
 		t.Skipf("skipping on %s/%s, no valid GOROOT", runtime.GOOS, runtime.GOARCH)

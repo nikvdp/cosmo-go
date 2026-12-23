@@ -7,6 +7,8 @@ package imports
 import (
 	"cmd/go/internal/build"
 	"cmd/go/internal/cfg"
+	"cmd/go/internal/str"
+	"path/filepath"
 	"sync"
 )
 
@@ -15,6 +17,21 @@ import (
 // release tags like "go1.13", and user-specified build tags.
 func Tags() map[string]bool {
 	return loadTagsOnce()
+}
+
+// TagsForDir returns tags adjusted for source files in dir. Non-GOROOT
+// GOOS=cosmo packages inherit Linux source selection; GOROOT, including its
+// vendored packages, keeps the native cosmo implementation.
+func TagsForDir(dir string, base map[string]bool) map[string]bool {
+	if !base["cosmo"] || base["*"] || str.HasFilePathPrefix(dir, filepath.Join(cfg.GOROOT, "src")) {
+		return base
+	}
+	tags := make(map[string]bool, len(base)+1)
+	for tag, ok := range base {
+		tags[tag] = ok
+	}
+	tags["linux"] = true
+	return tags
 }
 
 var loadTagsOnce = sync.OnceValue(loadTags)

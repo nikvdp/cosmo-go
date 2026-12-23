@@ -346,6 +346,11 @@ func defaultContext() Context {
 	defaultReleaseTags = append([]string{}, c.ReleaseTags...) // our own private copy
 
 	env := os.Getenv("CGO_ENABLED")
+	if env == "" && c.GOOS == "cosmo" {
+		// Mandatory libcosmo runtime linkage is independent of application cgo.
+		c.CgoEnabled = CgoDisabled
+		return c
+	}
 	if env == "" {
 		env = buildcfg.DefaultCGO_ENABLED
 	}
@@ -357,14 +362,9 @@ func defaultContext() Context {
 	case "bindings":
 		c.CgoEnabled = CgoBindings
 	default:
-		// cgo must be explicitly enabled for cross compilation builds
-		if runtime.GOARCH == c.GOARCH && runtime.GOOS == c.GOOS {
-			if platform.CgoSupported(c.GOOS, c.GOARCH) {
-				c.CgoEnabled = CgoEnabled
-			}
-			break
+		if runtime.GOARCH == c.GOARCH && runtime.GOOS == c.GOOS && platform.CgoSupported(c.GOOS, c.GOARCH) {
+			c.CgoEnabled = CgoEnabled
 		}
-		c.CgoEnabled = CgoDisabled
 	}
 
 	return c
@@ -803,6 +803,7 @@ func (ctxt *Context) Import(path string, srcDir string, mode ImportMode) (*Packa
 	}
 
 Found:
+	ctxt = ctxt.withLinuxCompatibility(p.Goroot)
 	if p.Root != "" {
 		p.SrcRoot = ctxt.joinPath(p.Root, "src")
 		p.PkgRoot = ctxt.joinPath(p.Root, "pkg")
@@ -1444,6 +1445,7 @@ func parseWord(data []byte) (word, rest []byte) {
 // MatchFile considers the name of the file and may use ctxt.OpenFile to
 // read some or all of the file's content.
 func (ctxt *Context) MatchFile(dir, name string) (match bool, err error) {
+	ctxt = ctxt.forPackageDir(dir)
 	info, err := ctxt.matchFile(dir, name, nil, nil, nil)
 	return info != nil, err
 }
@@ -1943,6 +1945,27 @@ func splitQuoted(s string) (r []string, err error) {
 //
 // matchAuto is only used for testing of tag evaluation
 // and in #cgo lines, which accept either syntax.
+func (ctxt *Context) withLinuxCompatibility(goroot bool) *Context {
+	if ctxt.GOOS != "cosmo" || goroot || slices.Contains(ctxt.BuildTags, "linux") {
+		return ctxt
+	}
+	copy := *ctxt
+	copy.BuildTags = append(slices.Clone(ctxt.BuildTags), "linux")
+	return &copy
+}
+
+func (ctxt *Context) forPackageDir(dir string) *Context {
+	goroot := false
+	if ctxt.GOROOT != "" {
+		root := ctxt.joinPath(ctxt.GOROOT, "src")
+		goroot = filepath.Clean(dir) == filepath.Clean(root)
+		if !goroot {
+			_, goroot = ctxt.hasSubdir(root, dir)
+		}
+	}
+	return ctxt.withLinuxCompatibility(goroot)
+}
+
 func (ctxt *Context) matchAuto(text string, allTags map[string]bool) bool {
 	if strings.ContainsAny(text, "&|()") {
 		text = "//go:build " + text
@@ -1967,7 +1990,7 @@ func (ctxt *Context) eval(x constraint.Expr, allTags map[string]bool) bool {
 //	$GOOS
 //	$GOARCH
 //	ctxt.Compiler
-//	linux (if GOOS = android)
+//	linux (for android and non-GOROOT cosmo packages)
 //	solaris (if GOOS = illumos)
 //	darwin (if GOOS = ios)
 //	unix (if this is a Unix GOOS)
@@ -2024,7 +2047,8 @@ func (ctxt *Context) matchTag(name string, allTags map[string]bool) bool {
 //	name_$(GOOS)_$(GOARCH)_test.*
 //
 // Exceptions:
-// if GOOS=android, then files with GOOS=linux are also matched.
+// if GOOS=android or a non-GOROOT GOOS=cosmo package, then files with
+// GOOS=linux are also matched.
 // if GOOS=illumos, then files with GOOS=solaris are also matched.
 // if GOOS=ios, then files with GOOS=darwin are also matched.
 func (ctxt *Context) goodOSArchFile(name string, allTags map[string]bool) bool {

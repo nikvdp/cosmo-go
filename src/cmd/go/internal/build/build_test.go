@@ -424,6 +424,42 @@ func TestMatchFile(t *testing.T) {
 	}
 }
 
+func TestCosmoLinuxCompatibility(t *testing.T) {
+	root := t.TempDir()
+	gorootDir := filepath.Join(root, "src", "example")
+	moduleDir := t.TempDir()
+	for _, dir := range []string{gorootDir, moduleDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, constraint := range map[string]string{
+			"x_linux.go": "linux",
+			"x_other.go": "!linux",
+			"x_cosmo.go": "cosmo",
+		} {
+			content := "//go:build " + constraint + "\n\npackage example\n"
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	ctxt := Context{GOOS: "cosmo", GOARCH: "amd64", GOROOT: root, Compiler: "gc"}
+	module, err := ctxt.ImportDir(moduleDir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(module.GoFiles, "x_cosmo.go") || !slices.Contains(module.GoFiles, "x_linux.go") || slices.Contains(module.GoFiles, "x_other.go") {
+		t.Fatalf("module files = %v, ignored = %v", module.GoFiles, module.IgnoredGoFiles)
+	}
+	standard, err := ctxt.ImportDir(gorootDir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(standard.GoFiles, "x_cosmo.go") || !slices.Contains(standard.GoFiles, "x_other.go") || slices.Contains(standard.GoFiles, "x_linux.go") {
+		t.Fatalf("GOROOT files = %v, ignored = %v", standard.GoFiles, standard.IgnoredGoFiles)
+	}
+}
+
 func TestImportCmd(t *testing.T) {
 	if runtime.GOOS == "ios" {
 		t.Skipf("skipping on %s/%s, no valid GOROOT", runtime.GOOS, runtime.GOARCH)
