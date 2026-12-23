@@ -72,7 +72,7 @@ and no resolver compatibility claim should be inferred from their results.
 ## Current contents
 
 - Native Go full smoke for amd64 and arm64.
-- Native Go syscall regression for amd64.
+- Native Go runtime and syscall regressions for amd64.
 - CGO callback/thread/memory/static-library regression for amd64, and six
   targeted upstream cmd/cgo callback/thread/ABI/signal tests for arm64.
 
