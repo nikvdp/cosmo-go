@@ -131,13 +131,19 @@ func sigNoteSetup(*note) {
 	if sigNoteRead != 0 || sigNoteWrite != 0 {
 		throw("duplicate sigNoteSetup")
 	}
-	// The write end must be non-blocking because it is used from a signal
-	// handler. The read end may be non-blocking too: signal_recv only calls
-	// sigNoteSleep after the signal handler has requested a wakeup.
+	// The read end must block until sigsend requests a wakeup. Only the
+	// signal-handler write end is non-blocking.
 	var errno int32
-	sigNoteRead, sigNoteWrite, errno = pipe2(_O_NONBLOCK | _O_CLOEXEC)
+	sigNoteRead, sigNoteWrite, errno = pipe2(_O_CLOEXEC)
 	if errno != 0 {
 		throw("pipe failed")
+	}
+	flags, errno := fcntl(sigNoteWrite, _F_GETFL, 0)
+	if errno != 0 || flags == -1 {
+		throw("fcntl failed")
+	}
+	if _, errno = fcntl(sigNoteWrite, _F_SETFL, flags|_O_NONBLOCK); errno != 0 {
+		throw("fcntl failed")
 	}
 }
 

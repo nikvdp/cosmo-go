@@ -13,6 +13,9 @@ const (
 	_ENOMEM    = 12
 	_ETIMEDOUT = 110
 
+	_F_GETFL = 3
+	_F_SETFL = 4
+
 	_O_WRONLY   = 0x1
 	_O_CREAT    = 0x40
 	_O_TRUNC    = 0x200
