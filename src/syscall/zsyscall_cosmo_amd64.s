@@ -31,8 +31,6 @@ TEXT ·libc_getcwd_trampoline(SB),NOSPLIT,$0-0
 	JMP	getcwd(SB)
 TEXT ·libc_getgroups_trampoline(SB),NOSPLIT,$0-0
 	JMP	getgroups(SB)
-TEXT ·libc_sys_getdents_trampoline(SB),NOSPLIT,$0-0
-	JMP	sys_getdents(SB)
 TEXT ·libc_chdir_trampoline(SB),NOSPLIT,$0-0
 	JMP	chdir(SB)
 TEXT ·libc_chmod_trampoline(SB),NOSPLIT,$0-0
