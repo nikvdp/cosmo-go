@@ -166,6 +166,11 @@ func initConfVal() {
 // the cgo resolver.
 func goosPrefersCgo() bool {
 	switch runtime.GOOS {
+	// Cosmopolitan uses one executable on hosts with materially different DNS
+	// configuration mechanisms. Its libc resolver handles those differences.
+	case "cosmo":
+		return true
+
 	// Historically on Windows and Plan 9 we prefer the
 	// cgo resolver (which doesn't use the cgo tool) rather than
 	// the go resolver. This is because originally these
