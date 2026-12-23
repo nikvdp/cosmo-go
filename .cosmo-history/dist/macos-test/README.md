@@ -36,6 +36,23 @@ The final kit requires `smoke`, `runtime`, `syscall`, `cgocore`, `cli`, `web`,
 and `sqlite` entries for both amd64 and arm64. A missing class is a verification
 failure; the runner never reports a partial architecture as passing.
 
+## Optional `go test` workflow
+
+This kit directly launches prebuilt `.com` and `.test` files, so it does not
+need `go_cosmo_exec`. Developers running `GOOS=cosmo go test` from a Mac-hosted
+toolchain can build the Go tree's BSD-licensed helper from source commit
+`caf8ac8d1d` (`misc/cosmo/go_cosmo_exec.go`, SHA-256
+`297a1ca4f2e704792a76ef7a18fc20e0357ea92d9fb36c70fc5bf702bbff15f3`):
+
+```sh
+GOOS=darwin GOARCH=amd64 go build -trimpath -o bin/go_cosmo_amd64_exec ./misc/cosmo
+GOOS=darwin GOARCH=arm64 go build -trimpath -o bin/go_cosmo_arm64_exec ./misc/cosmo
+```
+
+Build it with a host Go toolchain and place the resulting Mach-O beside `go`
+or on `PATH`. Leave `GO_COSMO_EXEC` unset for native Mac proof. The helper is a
+launcher, not an emulator, and is not used by `run.sh`.
+
 ## Apple Silicon APE prerequisite
 
 The ARM64 artifact carries the official Cosmopolitan 5.1.0 Apple loader source.
