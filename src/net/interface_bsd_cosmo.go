@@ -11,13 +11,6 @@ import (
 	"internal/syscall/unix"
 )
 
-type routeInterface struct {
-	index int
-	mtu   int
-	name  string
-	addr  HardwareAddr
-	flags uint32
-}
 
 func readBSDInterfaces() ([]Interface, error) {
 	buf, err := unix.RouteRIB()
@@ -67,19 +60,21 @@ func readBSDInterfaces() ([]Interface, error) {
 		if link[1] != 18 || nameLen == 0 || 8+nameLen+addrLen > len(link) {
 			continue
 		}
-		r := routeInterface{
-			index: int(byteorder.LEUint16(msg[indexOff : indexOff+2])),
-			mtu:   int(byteorder.LEUint32(msg[mtuOff : mtuOff+4])),
-			name:  string(link[8 : 8+nameLen]),
-			flags: unix.IfFlagsFromHost(byteorder.LEUint32(msg[flagsOff : flagsOff+4])),
-		}
-		if r.index <= 0 {
+		index := int(byteorder.LEUint16(msg[indexOff : indexOff+2]))
+		if index <= 0 {
 			continue
 		}
+		var hw HardwareAddr
 		if addrLen > 0 {
-			r.addr = append(HardwareAddr(nil), link[8+nameLen:8+nameLen+addrLen]...)
+			hw = append(hw, link[8+nameLen:8+nameLen+addrLen]...)
 		}
-		ift = append(ift, Interface{Index: r.index, MTU: r.mtu, Name: r.name, HardwareAddr: r.addr, Flags: linkFlags(r.flags)})
+		ift = append(ift, Interface{
+			Index:        index,
+			MTU:          int(byteorder.LEUint32(msg[mtuOff : mtuOff+4])),
+			Name:         string(link[8 : 8+nameLen]),
+			HardwareAddr: hw,
+			Flags:        linkFlags(unix.IfFlagsFromHost(byteorder.LEUint32(msg[flagsOff : flagsOff+4]))),
+		})
 	}
 	return ift, nil
 }
