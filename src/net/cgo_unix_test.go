@@ -9,6 +9,7 @@ package net
 import (
 	"context"
 	"internal/testenv"
+	"runtime"
 	"testing"
 )
 
@@ -18,6 +19,32 @@ func TestCgoLookupIP(t *testing.T) {
 	_, err := cgoLookupIP(ctx, "ip", "localhost")
 	if err != nil {
 		t.Error(err)
+	}
+}
+
+func TestCgoLookupIPCosmoAddrinfoLayout(t *testing.T) {
+	if runtime.GOOS != "cosmo" {
+		t.Skip("Cosmopolitan addrinfo ABI")
+	}
+	defer dnsWaitGroup.Wait()
+	addrs, err := cgoLookupIP(context.Background(), "ip4", "localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundLoopback := false
+	for _, addr := range addrs {
+		if addr.IP.IsLoopback() {
+			foundLoopback = true
+		}
+		if addr.IP.Equal(IPv4(108, 104, 111, 115)) {
+			t.Fatalf("resolver interpreted the localhost string as an address: %v", addr.IP)
+		}
+	}
+	if !foundLoopback {
+		t.Fatalf("localhost resolved to %v; want a loopback address", addrs)
+	}
+	if _, err := cgoLookupIP(context.Background(), "ip4", "nonexistent.invalid."); err == nil {
+		t.Fatal("nonexistent.invalid unexpectedly resolved")
 	}
 }
 
