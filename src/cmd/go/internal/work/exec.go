@@ -2855,6 +2855,10 @@ func isObject(s string) bool {
 			return true
 		}
 	}
+	if bytes.HasPrefix(buf, []byte("MZqFpD='")) {
+		id, err := buildid.ReadFile(s)
+		return err == nil && id != ""
+	}
 	return false
 }
 
