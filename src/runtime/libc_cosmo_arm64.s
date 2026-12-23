@@ -11,21 +11,20 @@
 // cosmoTLSBase returns libcosmo's thread pointer in R0.
 // It clobbers only R0, R27 and LR.
 //
-// libcosmo keeps its thread pointer in R28, which Go uses for g, but it also
-// stores it where the host lets us find it again: in TPIDR_EL0, or on macOS,
-// which reserves that register, in a pthread key.
+// libcosmo initially keeps its thread pointer in TPIDR_EL0, except on macOS,
+// where startup switches it to a pthread key. cosmo_dlopen may also hand
+// TPIDR_EL0 to the host libc. In either foreign mode, libcosmo's getter finds
+// its thread pointer without relying on R28, which Go uses for g.
 TEXT runtime·cosmoTLSBase(SB),NOSPLIT,$0
-	MOVWU	__hostos(SB), R0
-	TBNZ	$3, R0, xnu		// _HOSTXNU
+	MOVD	$__tls_foreign(SB), R0
+	LDARB	(R0), R0
+	CBNZ	R0, foreign
 	// The Cosmopolitan toolchain rewrites MRS TPIDR_EL0 instructions
-	// to read R28, except in this function.
+	// to read R28, except in this libcosmo function.
 	BL	__tls_read_tpidr(SB)
 	RET
-xnu:
-	WORD	$0xd53bd060		// MRS TPIDRRO_EL0, R0
-	AND	$~7, R0
-	MOVWU	__tls_index(SB), R27
-	MOVD	(R0)(R27), R0
+foreign:
+	BL	__get_tls_x0(SB)
 	RET
 
 TEXT runtime·read_trampoline(SB),NOSPLIT,$0

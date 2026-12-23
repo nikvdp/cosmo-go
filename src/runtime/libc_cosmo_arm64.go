@@ -6,5 +6,5 @@ package runtime
 
 // Used by cosmoTLSBase.
 
-//go:cgo_import_static __tls_index
+//go:cgo_import_static __get_tls_x0
 //go:cgo_import_static __tls_read_tpidr
