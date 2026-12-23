@@ -185,3 +185,7 @@ TEXT ·libc_getpeername_trampoline(SB),NOSPLIT,$0-0
 	JMP	getpeername(SB)
 TEXT ·libc_getsockname_trampoline(SB),NOSPLIT,$0-0
 	JMP	getsockname(SB)
+TEXT ·libc___sys_getpeername_trampoline(SB),NOSPLIT,$0-0
+	JMP	__sys_getpeername(SB)
+TEXT ·libc___sys_getsockname_trampoline(SB),NOSPLIT,$0-0
+	JMP	__sys_getsockname(SB)
