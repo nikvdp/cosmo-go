@@ -1252,7 +1252,11 @@ TEXT runtime·addmoduledata(SB),NOSPLIT,$0-0
 // This function is injected from the signal handler for panicking
 // signals. It is quite painful to set X15 in the signal context,
 // so we do it here.
+#ifdef GOOS_cosmo
+TEXT ·sigpanic0(SB),NOSPLIT|NOFRAME,$0-0
+#else
 TEXT ·sigpanic0(SB),NOSPLIT,$0-0
+#endif
 	get_tls(R14)
 	MOVQ	g(R14), R14
 	XORPS	X15, X15
