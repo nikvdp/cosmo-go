@@ -6,13 +6,33 @@
 
 package syscall
 
-func CosmoUnlinkat(dirfd int, path string, flags int) error { return unlinkat(dirfd, path, flags) }
-func CosmoOpenat(dirfd int, path string, flags int, perm uint32) (int, error) { return openat(dirfd, path, flags, perm) }
-func CosmoFstatat(dirfd int, path string, stat *Stat_t, flags int) error { return fstatat(dirfd, path, stat, flags) }
-func CosmoFchmodat(dirfd int, path string, mode uint32) error { return fchmodat(dirfd, path, mode) }
-func CosmoFchownat(dirfd int, path string, uid, gid, flags int) error { return fchownat(dirfd, path, uid, gid, flags) }
-func CosmoLinkat(olddirfd int, oldpath string, newdirfd int, newpath string, flags int) error { return Linkat(olddirfd, oldpath, newdirfd, newpath, flags) }
-func CosmoMkdirat(dirfd int, path string, mode uint32) error { return Mkdirat(dirfd, path, mode) }
-func CosmoReadlinkat(dirfd int, path string, buf []byte) (int, error) { return readlinkat(dirfd, path, buf) }
-func CosmoRenameat(olddirfd int, oldpath string, newdirfd int, newpath string) error { return Renameat(olddirfd, oldpath, newdirfd, newpath) }
-func CosmoSymlinkat(oldpath string, newdirfd int, newpath string) error { return symlinkat(oldpath, newdirfd, newpath) }
+func CosmoUnlinkat(dirfd int, path string, flags int) error {
+	return unlinkatHost(dirfdToHost(dirfd), path, atFlagsToHost(flags))
+}
+func CosmoOpenat(dirfd int, path string, flags int, perm uint32) (int, error) {
+	return openatHost(dirfdToHost(dirfd), path, openFlagsToHost(flags), perm)
+}
+func CosmoFstatat(dirfd int, path string, stat *Stat_t, flags int) error {
+	return fstatatHost(dirfdToHost(dirfd), path, stat, atFlagsToHost(flags))
+}
+func CosmoFchmodat(dirfd int, path string, mode uint32) error {
+	return fchmodatHost(dirfdToHost(dirfd), path, mode, 0)
+}
+func CosmoFchownat(dirfd int, path string, uid, gid, flags int) error {
+	return fchownatHost(dirfdToHost(dirfd), path, uid, gid, atFlagsToHost(flags))
+}
+func CosmoLinkat(olddirfd int, oldpath string, newdirfd int, newpath string, flags int) error {
+	return linkatHost(dirfdToHost(olddirfd), oldpath, dirfdToHost(newdirfd), newpath, atFlagsToHost(flags))
+}
+func CosmoMkdirat(dirfd int, path string, mode uint32) error {
+	return mkdiratHost(dirfdToHost(dirfd), path, mode)
+}
+func CosmoReadlinkat(dirfd int, path string, buf []byte) (int, error) {
+	return readlinkatHost(dirfdToHost(dirfd), path, buf)
+}
+func CosmoRenameat(olddirfd int, oldpath string, newdirfd int, newpath string) error {
+	return renameatHost(dirfdToHost(olddirfd), oldpath, dirfdToHost(newdirfd), newpath)
+}
+func CosmoSymlinkat(oldpath string, newdirfd int, newpath string) error {
+	return symlinkatHost(oldpath, dirfdToHost(newdirfd), newpath)
+}

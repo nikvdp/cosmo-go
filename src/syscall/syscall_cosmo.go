@@ -42,16 +42,32 @@ func Mkdir(path string, mode uint32) error { return Mkdirat(atFDCWD, path, mode)
 func Open(path string, flags int, mode uint32) (int, error) {
 	return openatHost(int(hostATFDCWD), path, openFlagsToHost(flags), mode)
 }
-func Readlink(path string, buf []byte) (int, error) { return readlinkat(atFDCWD, path, buf) }
-func Rename(oldpath, newpath string) error          { return Renameat(atFDCWD, oldpath, atFDCWD, newpath) }
-func Rmdir(path string) error                       { return unlinkat(atFDCWD, path, atRemovedir) }
-func Symlink(oldpath, newpath string) error         { return symlinkat(oldpath, atFDCWD, newpath) }
-func Unlink(path string) error                      { return unlinkat(atFDCWD, path, 0) }
+func Readlink(path string, buf []byte) (int, error) {
+	return readlinkatHost(int(hostATFDCWD), path, buf)
+}
+func Rename(oldpath, newpath string) error  { return Renameat(atFDCWD, oldpath, atFDCWD, newpath) }
+func Rmdir(path string) error               { return unlinkatHost(int(hostATFDCWD), path, int(hostATRemovedir)) }
+func Symlink(oldpath, newpath string) error { return symlinkatHost(oldpath, int(hostATFDCWD), newpath) }
+func Unlink(path string) error              { return unlinkatHost(int(hostATFDCWD), path, 0) }
+func Linkat(olddirfd int, oldpath string, newdirfd int, newpath string, flags int) error {
+	return linkatHost(dirfdToHost(olddirfd), oldpath, dirfdToHost(newdirfd), newpath, atFlagsToHost(flags))
+}
+func Mkdirat(dirfd int, path string, mode uint32) error {
+	return mkdiratHost(dirfdToHost(dirfd), path, mode)
+}
+func Renameat(olddirfd int, oldpath string, newdirfd int, newpath string) error {
+	return renameatHost(dirfdToHost(olddirfd), oldpath, dirfdToHost(newdirfd), newpath)
+}
+func fcntl(fd int, cmd int, arg int) (int, error) {
+	return fcntlHost(fd, fcntlCmdToHost(cmd), uintptr(arg))
+}
 
 const (
 	atFDCWD           = -100
 	atSymlinkNofollow = 0x100
 	atRemovedir       = 0x200
+	atEaccess         = 0x200
+	atEmptyPath       = 0x1000
 )
 
 func Pipe(p []int) error { return Pipe2(p, 0) }
