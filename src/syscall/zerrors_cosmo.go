@@ -60,9 +60,10 @@ const (
 	LOCK_NB       = 4
 	LOCK_UN       = 8
 
-	MADV_NORMAL = 0
-	MADV_RANDOM = 1
-	MS_SYNC     = 4
+	MADV_NORMAL   = 0
+	MADV_RANDOM   = 1
+	MADV_DONTNEED = 4
+	MS_SYNC       = 4
 
 	RLIMIT_CPU    = 0
 	RLIMIT_FSIZE  = 1
