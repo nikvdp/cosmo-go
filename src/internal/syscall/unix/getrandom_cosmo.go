@@ -8,7 +8,6 @@ package unix
 
 import (
 	"internal/abi"
-	"syscall"
 	"unsafe"
 )
 
