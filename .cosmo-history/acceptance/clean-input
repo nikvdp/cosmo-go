@@ -45,6 +45,9 @@ receipt_final=$receipt_parent/$(basename -- "$receipt_arg")
 receipt=$receipt_final.tmp.$$
 [ ! -e "$receipt" ] || die "temporary receipt path already exists: $receipt"
 cleanup() {
+  # Downloaded module trees are intentionally read-only. Make only this fresh
+  # private receipt removable; never touch source, shared caches or prior output.
+  chmod -R u+w -- "$receipt" 2>/dev/null || true
   rm -rf -- "$receipt"
 }
 trap cleanup EXIT HUP INT TERM
