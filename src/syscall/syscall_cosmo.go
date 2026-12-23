@@ -31,16 +31,16 @@ func RawSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errn
 	return 0, 0, ENOSYS
 }
 
-func Access(path string, mode uint32) error       { return faccessat(atFDCWD, path, mode) }
-func Chown(path string, uid, gid int) error       { return fchownat(atFDCWD, path, uid, gid, 0) }
+func Access(path string, mode uint32) error       { return faccessatHost(int(hostATFDCWD), path, mode, 0) }
+func Chown(path string, uid, gid int) error       { return fchownatHost(int(hostATFDCWD), path, uid, gid, 0) }
 func Creat(path string, mode uint32) (int, error) { return Open(path, O_CREAT|O_WRONLY|O_TRUNC, mode) }
 func Link(oldpath, newpath string) error          { return Linkat(atFDCWD, oldpath, atFDCWD, newpath, 0) }
 func Lchown(path string, uid, gid int) error {
-	return fchownat(atFDCWD, path, uid, gid, atSymlinkNofollow)
+	return fchownatHost(int(hostATFDCWD), path, uid, gid, int(hostATSymlinkNofollow))
 }
 func Mkdir(path string, mode uint32) error { return Mkdirat(atFDCWD, path, mode) }
 func Open(path string, flags int, mode uint32) (int, error) {
-	return openat(atFDCWD, path, flags, mode)
+	return openatHost(int(hostATFDCWD), path, openFlagsToHost(flags), mode)
 }
 func Readlink(path string, buf []byte) (int, error) { return readlinkat(atFDCWD, path, buf) }
 func Rename(oldpath, newpath string) error          { return Renameat(atFDCWD, oldpath, atFDCWD, newpath) }
@@ -104,7 +104,7 @@ func Getgroups() ([]int, error) {
 	return g, nil
 }
 
-func ReadDirent(fd int, buf []byte) (int, error) { return getdents(fd, buf) }
+func ReadDirent(fd int, buf []byte) (int, error) { return getdentsHost(fd, buf) }
 func direntIno(buf []byte) (uint64, bool) {
 	return readInt(buf, unsafe.Offsetof(Dirent{}.Ino), unsafe.Sizeof(Dirent{}.Ino))
 }
@@ -117,7 +117,7 @@ func UtimesNano(path string, ts []Timespec) error {
 	if len(ts) != 2 {
 		return EINVAL
 	}
-	return utimensat(atFDCWD, path, (*[2]Timespec)(unsafe.Pointer(&ts[0])), 0)
+	return utimensatHost(int(hostATFDCWD), path, (*[2]Timespec)(unsafe.Pointer(&ts[0])), 0)
 }
 
 func Mmap(fd int, offset int64, length int, prot, flags int) ([]byte, error) {
@@ -125,23 +125,24 @@ func Mmap(fd int, offset int64, length int, prot, flags int) ([]byte, error) {
 }
 func Munmap(b []byte) error { return mapper.Munmap(b) }
 
-var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmap, munmap: munmap}
+var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munmap: munmap}
 
-//sys faccessat(dirfd int, path string, mode uint32) (err error)
-//sys fchmodat(dirfd int, path string, mode uint32) (err error)
-//sys fchownat(dirfd int, path string, uid int, gid int, flags int) (err error)
-//sys Linkat(olddirfd int, oldpath string, newdirfd int, newpath string, flags int) (err error)
-//sys Mkdirat(dirfd int, path string, mode uint32) (err error)
-//sys openat(dirfd int, path string, flags int, mode uint32) (fd int, err error)
-//sys readlinkat(dirfd int, path string, buf []byte) (n int, err error)
-//sys Renameat(olddirfd int, oldpath string, newdirfd int, newpath string) (err error)
-//sys symlinkat(oldpath string, newdirfd int, newpath string) (err error)
-//sys unlinkat(dirfd int, path string, flags int) (err error)
-//sys utimensat(dirfd int, path string, times *[2]Timespec, flag int) (err error)
+//sys faccessatHost(dirfd int, path string, mode uint32, flags int) (err error) = faccessat
+//sys fchmodatHost(dirfd int, path string, mode uint32, flags int) (err error) = fchmodat
+//sys fchownatHost(dirfd int, path string, uid int, gid int, flags int) (err error) = fchownat
+//sys linkatHost(olddirfd int, oldpath string, newdirfd int, newpath string, flags int) (err error) = linkat
+//sys mkdiratHost(dirfd int, path string, mode uint32) (err error) = mkdirat
+//sys openatHost(dirfd int, path string, flags int, mode uint32) (fd int, err error) = openat
+//sys readlinkatHost(dirfd int, path string, buf []byte) (n int, err error) = readlinkat
+//sys renameatHost(olddirfd int, oldpath string, newdirfd int, newpath string) (err error) = renameat
+//sys symlinkatHost(oldpath string, newdirfd int, newpath string) (err error) = symlinkat
+//sys unlinkatHost(dirfd int, path string, flags int) (err error) = unlinkat
+//sys fstatatHost(dirfd int, path string, stat *Stat_t, flags int) (err error) = fstatat
+//sys utimensatHost(dirfd int, path string, times *[2]Timespec, flag int) (err error) = utimensat
 //sysnb pipe2(p *[2]_C_int, flags int) (err error)
 //sys getcwd(buf []byte) (n int, err error)
 //sys getgroups(n int, list *_Gid_t) (nn int, err error)
-//sys getdents(fd int, buf []byte) (n int, err error) = sys_getdents
+//sys getdentsHost(fd int, buf []byte) (n int, err error) = sys_getdents
 //sys Chdir(path string) (err error)
 //sys Chmod(path string, mode uint32) (err error) = chmod
 //sys Close(fd int) (err error)
@@ -170,7 +171,7 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmap, munmap: munmap
 //sys Utimes(path string, times *[2]Timeval) (err error) = utimes
 //sys Umask(mask int) (oldmask int)
 //sys write(fd int, p []byte) (n int, err error)
-//sys mmap(addr uintptr, length uintptr, prot int, flags int, fd int, offset int64) (xaddr uintptr, err error)
+//sys mmapHost(addr uintptr, length uintptr, prot int, flags int, fd int, offset int64) (xaddr uintptr, err error) = mmap
 //sys read(fd int, p []byte) (n int, err error)
 //sys readlen(fd int, buf *byte, nbuf int) (n int, err error) = read
 //sys sendfile(outfd int, infd int, offset *int64, count int) (written int, err error)
@@ -185,10 +186,10 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmap, munmap: munmap
 //sysnb setgid(gid int) (err error)
 //sysnb setuid(uid int) (err error)
 //sysnb dup2(oldfd int, newfd int) (err error)
-//sysnb fcntl(fd int, cmd int, arg int) (val int, err error)
+//sysnb fcntlHost(fd int, cmd int, arg uintptr) (val int, err error) = fcntl
 //sysnb setrlimit(which int, lim *Rlimit) (err error)
 //sysnb exit(code int) (err error) = _exit
-//sys wait4(pid int, wstatus *_C_int, options int, rusage *Rusage) (wpid int, err error)
+//sys wait4Host(pid int, wstatus *_C_int, options int, rusage *Rusage) (wpid int, err error) = wait4
 
 var dupTrampoline = abi.FuncPCABI0(libc_dup2_trampoline)
 
@@ -220,7 +221,7 @@ func (w WaitStatus) StopSignal() Signal {
 func (w WaitStatus) TrapCause() int { return -1 }
 func Wait4(pid int, wstatus *WaitStatus, options int, rusage *Rusage) (int, error) {
 	var s _C_int
-	p, err := wait4(pid, &s, options, rusage)
+	p, err := wait4Translated(pid, &s, options, rusage)
 	if wstatus != nil {
 		*wstatus = WaitStatus(s)
 	}
