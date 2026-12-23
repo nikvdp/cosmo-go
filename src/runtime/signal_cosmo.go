@@ -4,7 +4,10 @@
 
 package runtime
 
-import "internal/abi"
+import (
+	"internal/abi"
+	_ "unsafe" // for go:linkname
+)
 
 // libcosmo presents signals the way Linux does on every host: it translates
 // signal numbers, signal sets, siginfo and ucontext on the way in, and copies
