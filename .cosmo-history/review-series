@@ -5,23 +5,25 @@ base=e580d345730fd53d8e8a2c660a9b8b91a781632a
 source_dir=go
 source_ref=HEAD
 output=review
+replace=false
 
 usage() {
   cat <<'EOF'
-Usage: ./review-series [--source DIR] [--source-ref REF] [--output DIR]
+Usage: ./review-series [--source DIR] [--source-ref REF] [--output DIR] [--replace]
 
 Builds a deterministic, logical upstream-review patch series from a clean,
 committed native GOOS=cosmo Go source tree. The source checkout must contain
-the pinned upstream base commit. Output must not already exist.
+the pinned upstream base commit. Existing output is replaced only when
+--replace is explicit.
 
 Defaults:
   --source go
   --source-ref HEAD
   --output review
 
-The command verifies the emitted series by applying it to the exact upstream
-base in a disposable repository and comparing the reconstructed Git tree to
-the source commit.
+The command generates into a temporary sibling directory, verifies the emitted
+series by applying it to the exact upstream base, compares the reconstructed Git
+tree to the source commit, and only then installs the output directory.
 EOF
 }
 
@@ -39,6 +41,10 @@ while (($#)); do
       output=$2
       shift 2
       ;;
+    --replace)
+      replace=true
+      shift
+      ;;
     -h|--help)
       usage
       exit 0
@@ -52,11 +58,11 @@ while (($#)); do
 done
 
 source_dir=$(realpath "$source_dir")
-if [[ -e $output ]]; then
-  echo "review-series: output already exists: $output" >&2
+output=$(realpath -m "$output")
+if [[ -e $output && $replace != true ]]; then
+  echo "review-series: output exists; pass --replace to refresh it: $output" >&2
   exit 1
 fi
-output=$(realpath -m "$output")
 
 if ! git -C "$source_dir" cat-file -e "$base^{commit}" 2>/dev/null; then
   echo "review-series: source repository lacks pinned base $base" >&2
@@ -79,8 +85,9 @@ source_email=$(git -C "$source_dir" show -s --format=%ae "$source_commit")
 source_epoch=$(git -C "$source_dir" show -s --format=%ct "$source_commit")
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/lists" "$output"
+stage_output=$(mktemp -d "$(dirname "$output")/.review-series.XXXXXX")
+trap 'rm -rf "$work" "$stage_output"' EXIT
+mkdir -p "$work/lists"
 
 for group in target toolchain runtime syscall std tests; do
   : >"$work/lists/$group"
@@ -175,14 +182,14 @@ if [[ $series_tree != "$source_tree" ]]; then
 fi
 
 git -C "$staging" format-patch --quiet --binary --full-index --no-signature \
-  --output-directory "$output" "$base..$series_head"
+  --output-directory "$stage_output" "$base..$series_head"
 
 verify=$work/verify
 git clone --quiet --shared --no-checkout "$source_dir" "$verify"
 git -C "$verify" checkout --quiet --detach "$base"
 git -C "$verify" config user.name "$source_name"
 git -C "$verify" config user.email "$source_email"
-mapfile -t patches < <(find "$output" -maxdepth 1 -type f -name '*.patch' -print | sort)
+mapfile -t patches < <(find "$stage_output" -maxdepth 1 -type f -name '*.patch' -print | sort)
 if ((${#patches[@]} == 0)); then
   echo "review-series: no patches emitted" >&2
   exit 1
@@ -210,7 +217,14 @@ fi
   for patch in "${patches[@]}"; do
     printf '  %s  %s\n' "$(sha256sum "$patch" | cut -d' ' -f1)" "$(basename "$patch")"
   done
-} >"$output/SERIES"
+} >"$stage_output/SERIES"
+
+if [[ -e $output ]]; then
+  old_output=$work/old-output
+  mv "$output" "$old_output"
+fi
+mv "$stage_output" "$output"
+stage_output=$work/installed
 
 echo "review-series: wrote ${#patches[@]} patches to $output"
 echo "review-series: verified tree $verified_tree"
