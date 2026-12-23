@@ -43,13 +43,19 @@ type adapterUnicastAddress struct {
 	onLinkPrefixLength               uint8
 }
 
+type adapterMulticastAddress struct {
+	length, flags uint32
+	next          *adapterMulticastAddress
+	address       adapterSocketAddress
+}
+
 type adapterAddress struct {
 	length, ifIndex uint32
 	next            *adapterAddress
 	adapterName     *byte
 	firstUnicast    *adapterUnicastAddress
 	firstAnycast    unsafe.Pointer
-	firstMulticast  unsafe.Pointer
+	firstMulticast  *adapterMulticastAddress
 	firstDNS        unsafe.Pointer
 	dnsSuffix       *uint16
 	description     *uint16
@@ -134,4 +140,39 @@ func readWindowsInterfaces() (*hostInterfaces, error) {
 		}
 	}
 	return hi, nil
+}
+
+func windowsMulticastAddrs(ifi *Interface) []Addr {
+	buf, err := unix.WindowsAdapterAddresses()
+	if err != nil {
+		return nil
+	}
+	var ifat []Addr
+	for aa := (*adapterAddress)(unsafe.Pointer(&buf[0])); aa != nil; aa = aa.next {
+		index := aa.ifIndex
+		if index == 0 {
+			index = aa.ipv6IfIndex
+		}
+		if ifi != nil && ifi.Index != int(index) {
+			continue
+		}
+		for ma := aa.firstMulticast; ma != nil; ma = ma.next {
+			if ma.address.addr == nil {
+				continue
+			}
+			var ip IP
+			switch ma.address.addr.Addr.Family {
+			case syscall.AF_INET:
+				sa := (*syscall.RawSockaddrInet4)(unsafe.Pointer(ma.address.addr))
+				ip = IPv4(sa.Addr[0], sa.Addr[1], sa.Addr[2], sa.Addr[3])
+			case uint16(unix.HostAFINET6()):
+				sa := (*syscall.RawSockaddrInet6)(unsafe.Pointer(ma.address.addr))
+				ip = append(IP(nil), sa.Addr[:]...)
+			}
+			if ip != nil {
+				ifat = append(ifat, &IPAddr{IP: ip})
+			}
+		}
+	}
+	return ifat
 }
