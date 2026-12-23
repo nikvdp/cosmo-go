@@ -31,9 +31,9 @@ toolchain deliberately does not replace user loader caches.
 Current native proof uses one unchanged executable per architecture. The amd64
 full smoke has passed on Linux, FreeBSD 14.4, OpenBSD 7.3, and NetBSD 10.1. The
 arm64 full smoke has passed on Linux, with startup additionally proven on
-FreeBSD 14.4. macOS and real Windows still require execution on those systems;
-Wine/QEMU evidence is compatibility or emulation evidence rather than a claim
-of native hardware coverage.
+FreeBSD 14.4. There is no actual macOS or Windows runtime proof yet. Wine
+compatibility checks used a private Wine build with adjusted DLL placement, and
+QEMU results are emulation evidence; neither is presented as native host proof.
 
 ## Upstream review series
 

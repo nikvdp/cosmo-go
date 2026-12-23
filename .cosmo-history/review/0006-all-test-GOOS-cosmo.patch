@@ -1,11 +1,11 @@
-From 7820b8540dd9b6797f3da1be9daa0835ac444664 Mon Sep 17 00:00:00 2001
+From 4498d385ecdacc22272b002cb22fe7e1a65d6e61 Mon Sep 17 00:00:00 2001
 From: Nik V <github@nikvdp.com>
-Date: Wed, 23 Dec 2026 04:23:29 +0000
+Date: Wed, 23 Dec 2026 04:25:33 +0000
 Subject: [PATCH 6/6] all: test GOOS=cosmo
 
 Synthetic review commit generated from the native GOOS=cosmo source tree.
 
-Source-Commit: f33788b49e475237c53b2ea8d815ca6dc0736d06
+Source-Commit: a0f664a8cdbebf42b901a89b311eae0ebdf25c62
 Base-Commit: e580d345730fd53d8e8a2c660a9b8b91a781632a
 ---
  src/cmd/go/internal/work/exec_test.go |  39 +++++

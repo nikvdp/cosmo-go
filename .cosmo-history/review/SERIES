@@ -1,8 +1,8 @@
 base-commit e580d345730fd53d8e8a2c660a9b8b91a781632a
-source-commit f33788b49e475237c53b2ea8d815ca6dc0736d06
-source-tree 3a78021ac489d42f47a1beed4728133b7c003a28
-series-head 7820b8540dd9b6797f3da1be9daa0835ac444664
-series-tree 3a78021ac489d42f47a1beed4728133b7c003a28
+source-commit a0f664a8cdbebf42b901a89b311eae0ebdf25c62
+source-tree f1fa3d494a81942cd818d86dc67cc45134d9f400
+series-head 4498d385ecdacc22272b002cb22fe7e1a65d6e61
+series-tree f1fa3d494a81942cd818d86dc67cc45134d9f400
 cosmopolitan-sdk 5.1.0
 
 Apply with:
@@ -10,9 +10,9 @@ Apply with:
   git am *.patch
 
 Patches:
-  c873d631cd1b52d849c39f9ae3708e6e156c1112b416cf94ca3a03a17ec699e1  0001-go-build-internal-register-GOOS-cosmo.patch
-  8c97e9c62275a2c46891063f633c5cc50dd872e7fc4ec752bb6af4bf6772dad9  0002-cmd-link-GOOS-cosmo-programs-with-Cosmopolitan.patch
-  a732b84f89e0fef9386308479d9bf6632188cefcaec950c692d7cebbdbe74d47  0003-runtime-support-GOOS-cosmo.patch
-  54af43b728491968b47c8de7562e88009a08731bc963adae8616e322fc99dbcc  0004-syscall-support-Cosmopolitan-libc.patch
-  119fec328b6df1fed3ff4be8c4a8ba1ae094233be5e402333cf88308b913804a  0005-std-support-GOOS-cosmo.patch
-  008494766e68fd65b94fd2c6ffeeae19712fbe2612cff69e4891cb9b08daec82  0006-all-test-GOOS-cosmo.patch
+  773173e47000c35ba051adb5a319da6e145f3ccd91cc49f2a1b2c8f1befd1356  0001-go-build-internal-register-GOOS-cosmo.patch
+  51c59aa80af573230778d405a83adbbb8c5a89240c63bde8b9a83e05ef3bf779  0002-cmd-link-GOOS-cosmo-programs-with-Cosmopolitan.patch
+  1baf844663d57fe5df91c0faee8f884d7162b9ec457a2f8ceb765925a2cfda3b  0003-runtime-support-GOOS-cosmo.patch
+  d10ae50678ef208e0506462d57f5bed3af2568dec4e142ec68dca4e9ad9caf3b  0004-syscall-support-Cosmopolitan-libc.patch
+  2a3a2ac749562b8681bed08d39d4c56c5a755e221c936b4dd50092e529e3fdc5  0005-std-support-GOOS-cosmo.patch
+  f9faf27eb69a217e99c491d58cc397241202a8ee84336024544fe2f82397c320  0006-all-test-GOOS-cosmo.patch

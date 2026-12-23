@@ -1,11 +1,11 @@
-From a8fff7ec7e453d714e7c65f987fbe65986910a2b Mon Sep 17 00:00:00 2001
+From 3575d1e8926ab52c711479624751beea54ad72ee Mon Sep 17 00:00:00 2001
 From: Nik V <github@nikvdp.com>
-Date: Wed, 23 Dec 2026 04:23:24 +0000
+Date: Wed, 23 Dec 2026 04:25:28 +0000
 Subject: [PATCH 1/6] go/build, internal: register GOOS=cosmo
 
 Synthetic review commit generated from the native GOOS=cosmo source tree.
 
-Source-Commit: f33788b49e475237c53b2ea8d815ca6dc0736d06
+Source-Commit: a0f664a8cdbebf42b901a89b311eae0ebdf25c62
 Base-Commit: e580d345730fd53d8e8a2c660a9b8b91a781632a
 ---
  src/cmd/cgo/doc.go                   | 34 ++++++++++++++++++++++++++++

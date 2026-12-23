@@ -1,11 +1,11 @@
-From 29ce537a14caa99ee90d2f480ecccebb08643c31 Mon Sep 17 00:00:00 2001
+From ce5cb82d73f6920b216295de60491949cdecac22 Mon Sep 17 00:00:00 2001
 From: Nik V <github@nikvdp.com>
-Date: Wed, 23 Dec 2026 04:23:26 +0000
+Date: Wed, 23 Dec 2026 04:25:30 +0000
 Subject: [PATCH 3/6] runtime: support GOOS=cosmo
 
 Synthetic review commit generated from the native GOOS=cosmo source tree.
 
-Source-Commit: f33788b49e475237c53b2ea8d815ca6dc0736d06
+Source-Commit: a0f664a8cdbebf42b901a89b311eae0ebdf25c62
 Base-Commit: e580d345730fd53d8e8a2c660a9b8b91a781632a
 ---
  src/internal/cpu/cpu_arm64_cosmo.go  |  13 +

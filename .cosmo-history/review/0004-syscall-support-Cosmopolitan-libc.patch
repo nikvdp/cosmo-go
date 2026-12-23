@@ -1,11 +1,11 @@
-From 7b75941d099c80984825b89270e0a57f75109d94 Mon Sep 17 00:00:00 2001
+From fbf3ccc5c886865c87cf36d974491b65540a40e8 Mon Sep 17 00:00:00 2001
 From: Nik V <github@nikvdp.com>
-Date: Wed, 23 Dec 2026 04:23:27 +0000
+Date: Wed, 23 Dec 2026 04:25:31 +0000
 Subject: [PATCH 4/6] syscall: support Cosmopolitan libc
 
 Synthetic review commit generated from the native GOOS=cosmo source tree.
 
-Source-Commit: f33788b49e475237c53b2ea8d815ca6dc0736d06
+Source-Commit: a0f664a8cdbebf42b901a89b311eae0ebdf25c62
 Base-Commit: e580d345730fd53d8e8a2c660a9b8b91a781632a
 ---
  src/internal/syscall/unix/at_cosmo.go         |   52 +
@@ -26,6 +26,7 @@ Base-Commit: e580d345730fd53d8e8a2c660a9b8b91a781632a
  src/syscall/exec_unix.go                      |   11 +-
  src/syscall/exec_windows_cosmo.go             |  169 ++
  src/syscall/exec_windows_cosmo_amd64.s        |   28 +
+ src/syscall/exec_windows_cosmo_arm64.s        |   28 +
  src/syscall/flock_cosmo.go                    |   27 +
  src/syscall/forkpipe2.go                      |    2 +-
  src/syscall/libc_cosmo.go                     |   76 +
@@ -55,7 +56,7 @@ Base-Commit: e580d345730fd53d8e8a2c660a9b8b91a781632a
  src/syscall/zsyscall_cosmo_amd64.s            |  171 ++
  src/syscall/zsyscall_cosmo_arm64.go           | 1373 +++++++++++++++++
  src/syscall/zsyscall_cosmo_arm64.s            |  171 ++
- 47 files changed, 6009 insertions(+), 22 deletions(-)
+ 48 files changed, 6037 insertions(+), 22 deletions(-)
  create mode 100644 src/internal/syscall/unix/at_cosmo.go
  create mode 100644 src/internal/syscall/unix/eaccess_cosmo.go
  create mode 100644 src/internal/syscall/unix/getrandom_cosmo.go
@@ -71,6 +72,7 @@ Base-Commit: e580d345730fd53d8e8a2c660a9b8b91a781632a
  create mode 100644 src/syscall/exec_cosmo_spawn.go
  create mode 100644 src/syscall/exec_windows_cosmo.go
  create mode 100644 src/syscall/exec_windows_cosmo_amd64.s
+ create mode 100644 src/syscall/exec_windows_cosmo_arm64.s
  create mode 100644 src/syscall/flock_cosmo.go
  create mode 100644 src/syscall/libc_cosmo.go
  create mode 100644 src/syscall/libc_cosmo.s
@@ -1231,6 +1233,40 @@ index 0000000000000000000000000000000000000000..d23c8cb08b38b4ea136215754e3daba7
 +// license that can be found in the LICENSE file.
 +
 +//go:build cosmo && amd64
++
++#include "textflag.h"
++
++TEXT ·libc_posix_spawn_trampoline(SB),NOSPLIT,$0-0
++	JMP	posix_spawn(SB)
++TEXT ·libc_posix_spawn_file_actions_init_trampoline(SB),NOSPLIT,$0-0
++	JMP	posix_spawn_file_actions_init(SB)
++TEXT ·libc_posix_spawn_file_actions_destroy_trampoline(SB),NOSPLIT,$0-0
++	JMP	posix_spawn_file_actions_destroy(SB)
++TEXT ·libc_posix_spawn_file_actions_adddup2_trampoline(SB),NOSPLIT,$0-0
++	JMP	posix_spawn_file_actions_adddup2(SB)
++TEXT ·libc_posix_spawn_file_actions_addclose_trampoline(SB),NOSPLIT,$0-0
++	JMP	posix_spawn_file_actions_addclose(SB)
++TEXT ·libc_posix_spawn_file_actions_addchdir_np_trampoline(SB),NOSPLIT,$0-0
++	JMP	posix_spawn_file_actions_addchdir_np(SB)
++TEXT ·libc_posix_spawnattr_init_trampoline(SB),NOSPLIT,$0-0
++	JMP	posix_spawnattr_init(SB)
++TEXT ·libc_posix_spawnattr_destroy_trampoline(SB),NOSPLIT,$0-0
++	JMP	posix_spawnattr_destroy(SB)
++TEXT ·libc_posix_spawnattr_setflags_trampoline(SB),NOSPLIT,$0-0
++	JMP	posix_spawnattr_setflags(SB)
++TEXT ·libc_posix_spawnattr_setpgroup_trampoline(SB),NOSPLIT,$0-0
++	JMP	posix_spawnattr_setpgroup(SB)
+diff --git a/src/syscall/exec_windows_cosmo_arm64.s b/src/syscall/exec_windows_cosmo_arm64.s
+new file mode 100644
+index 0000000000000000000000000000000000000000..0b072b54bde9d03f80de3cf119547d91134d2d1e
+--- /dev/null
++++ b/src/syscall/exec_windows_cosmo_arm64.s
+@@ -0,0 +1,28 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build cosmo && arm64
 +
 +#include "textflag.h"
 +
