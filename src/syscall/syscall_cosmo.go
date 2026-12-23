@@ -275,6 +275,7 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sys Fchdir(fd int) (err error)
 //sys Fchmod(fd int, mode uint32) (err error)
 //sys Fchown(fd int, uid int, gid int) (err error)
+//sys Flock(fd int, how int) (err error)
 //sys Fstat(fd int, stat *Stat_t) (err error)
 //sys Fsync(fd int) (err error)
 //sys Ftruncate(fd int, length int64) (err error)
