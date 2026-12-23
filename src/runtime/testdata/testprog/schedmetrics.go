@@ -81,9 +81,10 @@ func SchedMetrics() {
 	generalSlack := uint64(4)
 
 	// waitingSlack is the max number of blocked goroutines controlled
-	// by the runtime that we'll allow for. This includes GC goroutines
-	// as well as finalizer and cleanup goroutines.
-	waitingSlack := generalSlack + uint64(2*initialGMP)
+	// by the runtime that we'll allow for. This includes GC goroutines,
+	// the automatic GOMAXPROCS update goroutine, and the finalizer and cleanup
+	// goroutines.
+	waitingSlack := generalSlack + 1 + uint64(2*initialGMP)
 
 	// threadsSlack is the maximum number of threads left over
 	// from the runtime (sysmon, the template thread, etc.)

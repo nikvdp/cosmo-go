@@ -2694,7 +2694,9 @@ func LinkerDeps(s *modload.Loader, p *Package) ([]string, error) {
 		if cfg.BuildContext.CgoEnabled == build.CgoDisabled && !cosmoRuntimeCgoPurego() {
 			return nil, fmt.Errorf("%s requires external (cgo) linking, but cgo is not enabled", what)
 		}
-		deps = append(deps, "runtime/cgo")
+		if !cosmoRuntimeCgoPurego() {
+			deps = append(deps, "runtime/cgo")
+		}
 	}
 	// On ARM with GOARM=5, it forces an import of math, for soft floating point.
 	if cfg.Goarch == "arm" {
