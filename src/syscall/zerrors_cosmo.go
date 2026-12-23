@@ -39,12 +39,12 @@ const (
 	O_DIRECTORY = 0x10000
 	O_NOFOLLOW  = 0x20000
 	O_CLOEXEC   = 0x80000
-	F_GETLK = 5
-	F_SETLK = 6
-	F_SETLKW = 7
-	F_RDLCK = 0
-	F_WRLCK = 1
-	F_UNLCK = 2
+	F_GETLK     = 5
+	F_SETLK     = 6
+	F_SETLKW    = 7
+	F_RDLCK     = 0
+	F_WRLCK     = 1
+	F_UNLCK     = 2
 
 	PROT_NONE     = 0
 	PROT_READ     = 1
@@ -64,6 +64,7 @@ const (
 	RLIMIT_NOFILE = 7
 	RLIMIT_AS     = 9
 	RLIM_INFINITY = ^uint64(0)
+	RUSAGE_SELF   = 0
 
 	S_IFMT         = 0xf000
 	S_IFIFO        = 0x1000
