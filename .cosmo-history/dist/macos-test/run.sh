@@ -156,8 +156,24 @@ verify_required_classes() {
     fi
   done
 }
+verify_fixtures() {
+  for spec in \
+    "5a4e1196c7a0073edc73a09a2056d66458fdf6b08e402bbaa6c90dc882ab0b7f fixtures/smoke.stdin" \
+    "92d19487e79a850ff7ac1bcc8ec66f24d49abeecc754137230d48ee9f16d485c fixtures/hugo/content/posts/hello.md" \
+    "235bede64c770a984883793e275f1a6c16fb444698e371fb20b46daeee642a1b fixtures/hugo/hugo.toml" \
+    "fa978a9251e031b2c7209168c428cf57a1216bc9495d7f9682db9b7a47611b39 fixtures/hugo/layouts/home.html"
+  do
+    expected=${spec%% *}
+    rel=${spec#* }
+    file=$ROOT/$rel
+    if [ ! -f "$file" ]; then manifest_fail "missing fixture $rel"; continue; fi
+    actual=$(sha256_file "$file") || { manifest_fail "SHA-256 unavailable for fixture $rel"; continue; }
+    [ "$actual" = "$expected" ] || manifest_fail "fixture $rel expected $expected got $actual"
+  done
+}
 
 verify_manifest_shape
+verify_fixtures
 if [ "$VERIFY_ONLY" -eq 1 ]; then
   verify_manifest all
   verify_required_classes amd64
