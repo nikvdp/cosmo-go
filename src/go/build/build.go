@@ -367,8 +367,9 @@ func defaultContext() Context {
 	case "0":
 		c.CgoEnabled = false
 	default:
-		// cgo must be explicitly enabled for cross compilation builds
-		if runtime.GOARCH == c.GOARCH && runtime.GOOS == c.GOOS {
+		// cgo must be explicitly enabled for cross compilation builds,
+		// except on cosmo, which cannot link without it.
+		if runtime.GOARCH == c.GOARCH && runtime.GOOS == c.GOOS || c.GOOS == "cosmo" {
 			c.CgoEnabled = platform.CgoSupported(c.GOOS, c.GOARCH)
 			break
 		}

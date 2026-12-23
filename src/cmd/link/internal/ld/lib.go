@@ -491,6 +491,12 @@ func (ctxt *Link) extld() []string {
 		// This only matters when link tool is called directly without explicit -extld,
 		// go tool already passes the correct linker in other cases.
 		switch buildcfg.GOOS {
+		case "cosmo":
+			if buildcfg.GOARCH == "arm64" {
+				flagExtld = []string{"aarch64-unknown-cosmo-cc"}
+			} else {
+				flagExtld = []string{"x86_64-unknown-cosmo-cc"}
+			}
 		case "darwin", "freebsd", "openbsd":
 			flagExtld = []string{"clang"}
 		default:
@@ -1392,6 +1398,76 @@ INSERT AFTER .debug_types;
 	return path
 }
 
+// writeCosmoLinkerScript creates a linker script in the temp directory
+// that adds Go's sections to Cosmopolitan's amd64 linker script, and
+// returns its path.
+//
+// Cosmopolitan's script ends the read-only and data segments on page
+// boundaries, because the PE header describes the same bytes as the ELF
+// program headers. If Go's sections are left for the linker to place, they
+// follow that padding and the segments end mid-page, which apelink rejects.
+//
+// Cosmopolitan's script also gathers all notes into the one that the BSD
+// kernels read to identify the executable. Keep the Go build ID out of it.
+func writeCosmoLinkerScript() string {
+	name := "cosmo.ld"
+	path := filepath.Join(*flagTmpdir, name)
+	src := `SECTIONS
+{
+  .note.go.buildid : { *(.note.go.buildid) }
+  .gopclntab : { *(.gopclntab) }
+  .go.type : { *(.go.type) }
+  .go.func : { *(.go.func) . = ALIGN(CONSTANT(COMMONPAGESIZE)); }
+}
+INSERT AFTER .rodata;
+SECTIONS
+{
+  .go.buildinfo : { *(.go.buildinfo) }
+  .go.fipsinfo : { *(.go.fipsinfo) }
+  .go.module : { *(.go.module) }
+  .noptrdata : { *(.noptrdata) . = ALIGN(CONSTANT(COMMONPAGESIZE)); }
+}
+INSERT AFTER .data;
+`
+	err := os.WriteFile(path, []byte(src), 0666)
+	if err != nil {
+		Errorf("WriteFile %s failed: %v", name, err)
+	}
+	return path
+}
+
+// apelink converts elf, an ELF executable written by the host linker,
+// to an Actually Portable Executable named out, using the apelink tool
+// and program loaders installed next to the C compiler.
+func (ctxt *Link) apelink(elf, out string) {
+	cc, err := exec.LookPath(ctxt.extld()[0])
+	if err != nil {
+		Exitf("%s: finding apelink failed: %v", os.Args[0], err)
+	}
+	dir := filepath.Dir(cc)
+
+	// The apelink tool is itself an Actually Portable Executable.
+	// Not every kernel can execute those directly, but sh can.
+	argv := []string{"sh", filepath.Join(dir, "apelink"), "-o", out}
+	if *FlagS || debug_s {
+		argv = append(argv, "-s")
+	}
+	if ctxt.IsARM64() {
+		argv = append(argv, "-l", filepath.Join(dir, "ape-aarch64.elf"), "-M", filepath.Join(dir, "ape-m1.c"))
+	} else {
+		argv = append(argv, "-l", filepath.Join(dir, "ape-x86_64.elf"))
+	}
+	argv = append(argv, elf)
+
+	if ctxt.Debugvlog != 0 {
+		ctxt.Logf("apelink: %q\n", argv)
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		Exitf("%s: running apelink failed: %v\n%s\n%s", os.Args[0], err, cmd, out)
+	}
+}
+
 type machoUpdateFunc func(ctxt *Link, exef *os.File, exem *macho.File, outexe string) error
 
 // archive builds a .a archive from the hostobj object files.
@@ -1476,6 +1552,9 @@ func (ctxt *Link) hostlink() {
 			// Recent versions of macOS print
 			//	ld: warning: option -s is obsolete and being ignored
 			// so do not pass any arguments (but we strip symbols below).
+		} else if ctxt.HeadType == objabi.Hcosmo {
+			// apelink needs the symbol table, and drops it from its output.
+			argv = append(argv, "-Wl,-S")
 		} else {
 			argv = append(argv, "-s")
 		}
@@ -1832,7 +1911,12 @@ func (ctxt *Link) hostlink() {
 	// will decide that the file already has an extension. We
 	// only want to do this when producing a Windows output file
 	// on a Windows host.
-	outopt := *flagOutfile
+	outfile := *flagOutfile
+	if ctxt.HeadType == objabi.Hcosmo {
+		// The host linker writes an ELF file, which apelink converts below.
+		outfile = filepath.Join(*flagTmpdir, "a.elf")
+	}
+	outopt := outfile
 	if buildcfg.GOOS == "windows" && runtime.GOOS == "windows" && filepath.Ext(outopt) == "" {
 		outopt += "."
 	}
@@ -2045,6 +2129,9 @@ func (ctxt *Link) hostlink() {
 		}
 		argv = append(argv, peimporteddlls()...)
 	}
+	if ctxt.HeadType == objabi.Hcosmo && ctxt.IsAMD64() {
+		argv = append(argv, "-Wl,-T,"+writeCosmoLinkerScript())
+	}
 
 	argv = ctxt.passLongArgsInResponseFile(argv, altLinker)
 
@@ -2219,7 +2306,10 @@ func (ctxt *Link) hostlink() {
 			}
 		}
 	}
-	hostlinkfips(ctxt, *flagOutfile, *flagFipso)
+	hostlinkfips(ctxt, outfile, *flagFipso)
+	if ctxt.HeadType == objabi.Hcosmo {
+		ctxt.apelink(outfile, *flagOutfile)
+	}
 	if ctxt.NeedCodeSign() {
 		err := machoCodeSign(ctxt, *flagOutfile)
 		if err != nil {

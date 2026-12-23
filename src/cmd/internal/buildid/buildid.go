@@ -7,6 +7,7 @@ package buildid
 import (
 	"bytes"
 	"debug/elf"
+	"encoding/binary"
 	"fmt"
 	"internal/xcoff"
 	"io"
@@ -242,6 +243,7 @@ var (
 	goBuildEnd    = []byte("\"\n \xff")
 
 	elfPrefix = []byte("\x7fELF")
+	apePrefix = []byte("MZqFpD='")
 
 	machoPrefixes = [][]byte{
 		{0xfe, 0xed, 0xfa, 0xce},
@@ -293,7 +295,50 @@ func readBinary(name string, f *os.File) (id string, err error) {
 			return readMacho(name, f, data)
 		}
 	}
+	if bytes.HasPrefix(data, apePrefix) {
+		return readAPEBuildID(name, f)
+	}
 	return readRaw(name, data)
+}
+
+// readAPEBuildID finds the ELF Go build ID note inside an Actually Portable
+// Executable. The APE header precedes the embedded ELF image, so readELF
+// cannot find this note from offset zero.
+func readAPEBuildID(name string, f *os.File) (string, error) {
+	const chunkSize = 32 << 10
+	buf := make([]byte, chunkSize+15)
+	var off int64
+	keep := 0
+	for {
+		n, err := f.ReadAt(buf[keep:], off)
+		total := keep + n
+		for i := 0; i+16 <= total; i++ {
+			if binary.LittleEndian.Uint32(buf[i:]) != 4 ||
+				binary.LittleEndian.Uint32(buf[i+8:]) != 4 ||
+				!bytes.Equal(buf[i+12:i+16], elfGoNote) {
+				continue
+			}
+			size := binary.LittleEndian.Uint32(buf[i+4:])
+			if size == 0 || size > uint32(readSize) {
+				continue
+			}
+			desc := make([]byte, size)
+			pos := off - int64(keep) + int64(i+16)
+			if _, err := f.ReadAt(desc, pos); err != nil {
+				return "", err
+			}
+			return string(bytes.TrimRight(desc, "\x00")), nil
+		}
+		if err == io.EOF {
+			return "", nil
+		}
+		if err != nil {
+			return "", &fs.PathError{Op: "parse", Path: name, Err: err}
+		}
+		keep = min(total, 15)
+		copy(buf[:keep], buf[total-keep:total])
+		off += int64(n)
+	}
 }
 
 // readRaw finds the raw build ID stored in text segment data.
