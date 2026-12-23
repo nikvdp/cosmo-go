@@ -61,7 +61,7 @@ func init() {
 	flag.Var(&macOS, "macos", "mac OS version to write in build info (only used in internal linking)")
 	flag.Var(&macSDK, "macsdk", "mac SDK version to write in build info (only used in internal linking)")
 	flag.Var(&rpath, "r", "set the ELF dynamic linker search `path` to dir1:dir2:...")
-	flag.Var(&flagSplitDWARF, "splitdwarf", "emit DWARF in a separate file (darwin only)")
+	flag.Var(&flagSplitDWARF, "splitdwarf", "emit DWARF in a separate file (darwin and cosmo only)")
 	flag.Var(&flagW, "w", "disable DWARF generation")
 }
 
@@ -307,7 +307,7 @@ func Main(arch *sys.Arch, theArch Arch) {
 		// build modes (c-shared, plugin). See #82729.
 		*FlagSplitDWARF = ctxt.IsDarwin() && !ctxt.IsExe() && !ctxt.IsPIE()
 	}
-	if !ctxt.IsDarwin() || ctxt.BuildMode == BuildModeCArchive || *flagOutfile == os.DevNull {
+	if (!ctxt.IsDarwin() && ctxt.HeadType != objabi.Hcosmo) || ctxt.BuildMode == BuildModeCArchive || *flagOutfile == os.DevNull {
 		*FlagSplitDWARF = false
 	}
 

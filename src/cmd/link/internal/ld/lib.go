@@ -2361,6 +2361,15 @@ func (ctxt *Link) hostlink() {
 	hostlinkfips(ctxt, outfile, *flagFipso)
 	if ctxt.HeadType == objabi.Hcosmo {
 		ctxt.apelink(outfile, *flagOutfile)
+		if *FlagSplitDWARF {
+			debugOut := *flagOutfile + ".dbg"
+			if err := os.Remove(debugOut); err != nil && !os.IsNotExist(err) {
+				Exitf("%s: removing stale Cosmopolitan debug companion failed: %v", os.Args[0], err)
+			}
+			if err := os.Rename(outfile, debugOut); err != nil {
+				Exitf("%s: writing Cosmopolitan debug companion %s failed: %v", os.Args[0], debugOut, err)
+			}
+		}
 	}
 	if ctxt.NeedCodeSign() {
 		err := machoCodeSign(ctxt, *flagOutfile)
