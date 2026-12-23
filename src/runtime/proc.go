@@ -2155,6 +2155,10 @@ found:
 			pendingPreemptSignals.Add(-1)
 		}
 	}
+	if GOOS == "cosmo" && mp.signalPending.Swap(0) != 0 {
+		// As above. The swap keeps signalM from also subtracting this signal.
+		pendingPreemptSignals.Add(-1)
+	}
 
 	// Destroy all allocated resources. After this is called, we may no
 	// longer take any locks.
@@ -5380,7 +5384,7 @@ func syscall_runtime_AfterForkInChild() {
 }
 
 // pendingPreemptSignals is the number of preemption signals
-// that have been sent but not received. This is only used on Darwin.
+// that have been sent but not received. This is only used on Darwin and cosmo.
 // For #41702.
 var pendingPreemptSignals atomic.Int32
 
@@ -5393,7 +5397,7 @@ func syscall_runtime_BeforeExec() {
 
 	// On Darwin, wait for all pending preemption signals to
 	// be received. See issue #41702.
-	if GOOS == "darwin" || GOOS == "ios" {
+	if GOOS == "darwin" || GOOS == "ios" || GOOS == "cosmo" {
 		for pendingPreemptSignals.Load() > 0 {
 			osyield()
 		}
