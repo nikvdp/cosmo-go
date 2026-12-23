@@ -81,6 +81,9 @@ func Open(name string) (*File, error) {
 		r.Close()
 		return nil, fmt.Errorf("open %s: %v", name, err)
 	}
+	if raw, err := openCosmo(r); err == nil {
+		return &File{r, []*Entry{{raw: raw}}}, nil
+	}
 	for _, try := range openers {
 		if raw, err := try(r); err == nil {
 			return &File{r, []*Entry{{raw: raw}}}, nil
