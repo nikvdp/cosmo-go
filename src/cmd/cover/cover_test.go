@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"bytes"
 	cmdcover "cmd/cover"
+	"cmd/internal/quoted"
 	"cmp"
 	"flag"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -111,8 +113,19 @@ func tempDir(t *testing.T) string {
 // "-toolexec" wrapper program to invoke the cover test executable
 // itself via "go test -cover".
 func TestCoverWithToolExec(t *testing.T) {
-	toolexecArg := "-toolexec=" + testcover(t)
-
+	toolexec := []string{testcover(t)}
+	if runtime.GOOS == "cosmo" {
+		runner, err := exec.LookPath("go_cosmo_" + runtime.GOARCH + "_exec")
+		if err != nil {
+			t.Fatal(err)
+		}
+		toolexec = append([]string{runner}, toolexec...)
+	}
+	toolexecCmd, err := quoted.Join(toolexec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	toolexecArg := "-toolexec=" + toolexecCmd
 	t.Run("CoverHTML", func(t *testing.T) {
 		testCoverHTML(t, toolexecArg)
 	})
