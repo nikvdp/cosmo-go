@@ -6,15 +6,8 @@
 
 package user
 
-import (
-	"internal/abi"
-	"unsafe"
-)
-
-//go:cgo_import_static getgrouplist
-func libc_getgrouplist_trampoline()
+import "internal/syscall/unix"
 
 func getGroupList(name *_C_char, userGID _C_gid_t, gids *_C_gid_t, n *_C_int) _C_int {
-	r1, _, _ := syscall6(abi.FuncPCABI0(libc_getgrouplist_trampoline), uintptr(unsafe.Pointer(name)), uintptr(userGID), uintptr(unsafe.Pointer(gids)), uintptr(unsafe.Pointer(n)), 0, 0)
-	return _C_int(r1)
+	return unix.Getgrouplist(name, userGID, gids, n)
 }
