@@ -82,6 +82,9 @@ const (
 	PTRACE_TRACEME = 0
 	SYS_EXECVE     = 59
 	TIOCNOTTY      = 0x5422
+	TCGETS         = 0x5401
+	TCSETSF        = 0x5404
+	TIOCGWINSZ     = 0x5413
 	TIOCSCTTY      = 0x540e
 	TIOCSPGRP      = 0x5410
 	TCIFLUSH       = 0
