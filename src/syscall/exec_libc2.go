@@ -99,7 +99,7 @@ func forkAndExecInChild(argv0 *byte, argv, envv []*byte, chroot, dir *byte, attr
 
 	// Enable tracing if requested.
 	if sys.Ptrace {
-		if runtime.GOOS == "ios" {
+		if runtime.GOOS == "cosmo" || runtime.GOOS == "ios" {
 			err1 = ENOSYS
 			goto childerror
 		}

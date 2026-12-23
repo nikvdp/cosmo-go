@@ -178,7 +178,6 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmap, munmap: munmap
 //sys munmap(addr uintptr, length uintptr) (err error)
 //sysnb fork() (pid int, err error)
 //sysnb execve(path *byte, argv **byte, envp **byte) (err error)
-//sysnb ptrace(request int, pid int, addr uintptr, data uintptr) (err error)
 //sysnb setsid() (pid int, err error)
 //sysnb setpgid(pid int, pgid int) (err error)
 //sysnb chroot(path string) (err error)

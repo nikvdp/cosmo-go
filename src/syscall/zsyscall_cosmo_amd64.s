@@ -101,8 +101,6 @@ TEXT ·libc_fork_trampoline(SB),NOSPLIT,$0-0
 	JMP	fork(SB)
 TEXT ·libc_execve_trampoline(SB),NOSPLIT,$0-0
 	JMP	execve(SB)
-TEXT ·libc_ptrace_trampoline(SB),NOSPLIT,$0-0
-	JMP	ptrace(SB)
 TEXT ·libc_setsid_trampoline(SB),NOSPLIT,$0-0
 	JMP	setsid(SB)
 TEXT ·libc_setpgid_trampoline(SB),NOSPLIT,$0-0
