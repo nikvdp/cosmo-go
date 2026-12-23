@@ -1242,6 +1242,10 @@ func wrapperPathFor(goos, goarch string) string {
 		if gohostos != "ios" {
 			return pathf("%s/misc/ios/go_ios_exec.go", goroot)
 		}
+	case goos == "cosmo":
+		if gohostos != "cosmo" {
+			return pathf("%s/misc/cosmo/go_cosmo_exec.go", goroot)
+		}
 	}
 	return ""
 }

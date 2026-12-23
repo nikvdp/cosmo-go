@@ -1,0 +1,15 @@
+go_cosmo_exec provides the standard go_cosmo_$GOARCH_exec wrapper used by
+cmd/go and cmd/dist when running GOOS=cosmo target tests.
+
+On a host that loads Cosmopolitan APE executables directly, the wrapper runs
+the target unchanged. If the kernel returns ENOEXEC, it retries through the
+APE POSIX shell bootstrap.
+
+For explicit emulation, set GO_COSMO_EXEC to one executable that accepts the
+target path followed by its arguments. For example, a builder may install a
+small script that invokes qemu-aarch64-static with Cosmopolitan's official
+ape-arm64.elf loader, then set GO_COSMO_EXEC to that script's path.
+
+The wrapper preserves stdin, stdout, stderr, arguments, environment, and exit
+status. It does not download emulators or loaders and does not select another
+Go program.
