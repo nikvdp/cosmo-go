@@ -10,6 +10,7 @@ import (
 	"unsafe"
 )
 
+//go:cgo_import_static __tls_index
 //go:cgo_import_static __tls_foreign
 //go:cgo_import_static __tls_read_tpidrro
 //go:cgo_import_static __tls_xnu_key

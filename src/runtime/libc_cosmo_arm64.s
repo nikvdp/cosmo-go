@@ -21,11 +21,9 @@ TEXT runtime·cosmoTLSBase(SB),NOSPLIT,$0
 	CBNZ	R0, foreign
 	// The Cosmopolitan toolchain rewrites MRS TPIDR_EL0 instructions
 	// to read R28, except in this libcosmo function.
-	BL	__tls_read_tpidr(SB)
-	RET
+	B	__tls_read_tpidr(SB)
 foreign:
-	BL	__get_tls_x0(SB)
-	RET
+	B	__get_tls_x0(SB)
 
 TEXT runtime·read_trampoline(SB),NOSPLIT,$0
 	MOVD	8(R0), R1		// arg 2 buf
