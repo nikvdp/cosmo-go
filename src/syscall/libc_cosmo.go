@@ -24,8 +24,8 @@ func fdopendir(fd int) (uintptr, string, error) {
 //go:cgo_import_static readdir_r
 func libc_readdir_r_trampoline()
 func readdir_r(dir uintptr, entry *Dirent, result **Dirent) Errno {
-	_, _, errno := syscall(abi.FuncPCABI0(libc_readdir_r_trampoline), dir, uintptr(unsafe.Pointer(entry)), uintptr(unsafe.Pointer(result)))
-	return errno
+	r1, _, _ := syscall(abi.FuncPCABI0(libc_readdir_r_trampoline), dir, uintptr(unsafe.Pointer(entry)), uintptr(unsafe.Pointer(result)))
+	return Errno(r1)
 }
 
 //go:cgo_import_static closedir
