@@ -392,6 +392,8 @@ func ioctlToHost(req uintptr) uintptr {
 	return req
 }
 
+//go:linkname ifFlagsFromHost
+
 func ifFlagsFromHost(flags uint32) uint32 {
 	var out uint32
 	for _, x := range [...]struct {
