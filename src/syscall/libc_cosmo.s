@@ -16,3 +16,5 @@ TEXT ·libc_gethostname_trampoline(SB),NOSPLIT,$0-0
 	JMP gethostname(SB)
 TEXT ·libc_GetProgramExecutableName_trampoline(SB),NOSPLIT,$0-0
 	JMP GetProgramExecutableName(SB)
+TEXT ·libc_sys_getdents_trampoline(SB),NOSPLIT,$0-0
+	JMP sys_getdents(SB)
