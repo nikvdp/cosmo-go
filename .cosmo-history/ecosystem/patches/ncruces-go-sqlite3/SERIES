@@ -1,0 +1,6 @@
+module github.com/ncruces/go-sqlite3
+version v0.32.0
+base 299b996d25fc767d13d7b414b82e4a862d96944e
+final 450c38d3ad3912d4f5a57babe894fb5915ef9f3e
+
+b22a4892406837a70361113ee56a88074f8d00751969f30835ff62b5d8f01394  0001-vfs-enable-portable-flock-backend-on-cosmo.patch
