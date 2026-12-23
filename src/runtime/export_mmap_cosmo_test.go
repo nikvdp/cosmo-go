@@ -8,7 +8,11 @@
 
 package runtime
 
-var Mmap = mmap
+import "unsafe"
+
+func Mmap(addr unsafe.Pointer, n uintptr, prot, flags, fd int, off uint32) (unsafe.Pointer, int) {
+	return mmap(addr, n, int32(prot), int32(flags), int32(fd), off)
+}
 var Munmap = munmap
 
 const ENOMEM = _ENOMEM
@@ -24,3 +28,7 @@ func init() {
 }
 
 var MAP_ANON int
+
+func Pipe() (r, w int32, errno int32) {
+	return pipe2(0)
+}
