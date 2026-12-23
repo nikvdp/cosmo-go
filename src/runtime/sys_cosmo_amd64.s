@@ -10,7 +10,6 @@
 #include "textflag.h"
 
 // Bits of libcosmo's __hostos.
-#define HOSTWINDOWS	4
 #define HOSTOPENBSD	16
 
 TEXT runtime·settls(SB),NOSPLIT,$0
@@ -29,18 +28,10 @@ TEXT runtime·pthread_self_trampoline(SB),NOSPLIT,$0
 	MOVQ	AX, 0(BX)		// return value
 	RET
 
-// libcosmo's _Exit gives a Windows parent process a POSIX wait status
-// (code<<8) rather than the exit code, so on Windows hosts call the
-// function beneath it, which takes the exit code unchanged.
 TEXT runtime·exit_trampoline(SB),NOSPLIT,$0
 	MOVL	0(DI), DI		// arg 1 - exit status
-	MOVL	__hostos(SB), AX
-	TESTL	$HOSTWINDOWS, AX
-	JNZ	windows
 	CALL	_Exit(SB)
-windows:
-	CALL	TerminateThisProcess(SB)
-	MOVL	$0xf1, 0xf1  // crash
+	MOVL	$0xf1, 0xf1	// crash if _Exit returns
 	RET
 
 TEXT runtime·openbsdStackAlloc_trampoline(SB),NOSPLIT,$0

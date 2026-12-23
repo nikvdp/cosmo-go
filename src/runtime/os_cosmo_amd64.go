@@ -9,7 +9,6 @@ import (
 	"unsafe"
 )
 
-//go:cgo_import_static TerminateThisProcess
 //go:cgo_import_static TellOpenbsdThisIsStackMemory
 
 func osArchInit() {}
