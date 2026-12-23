@@ -1,7 +1,7 @@
 From 74ebf03ac6a2039c57299bfedcd7706ec9e430a1 Mon Sep 17 00:00:00 2001
 From: Nik V <github@nikvdp.com>
 Date: Wed, 23 Dec 2026 12:02:20 +0700
-Subject: [PATCH 1/2] unix: add cosmo memory mapping API
+Subject: [PATCH 1/3] unix: add cosmo memory mapping API
 
 ---
  unix/mmap_cosmo_test.go | 30 ++++++++++++++++++++++
@@ -115,7 +115,7 @@ index 0000000..21bf14e
 From 35222d1b6c09e6b3e706972f7ca7838adf3a5382 Mon Sep 17 00:00:00 2001
 From: Nik V <github@nikvdp.com>
 Date: Wed, 23 Dec 2026 12:15:41 +0700
-Subject: [PATCH 2/2] unix: add cosmo APIs used by server dependencies
+Subject: [PATCH 2/3] unix: add cosmo APIs used by server dependencies
 
 ---
  unix/mmap_cosmo_test.go | 15 +++++++++++++++
@@ -199,6 +199,62 @@ index 21bf14e..90df5b9 100644
 +
 +func Access(path string, mode uint32) error {
 +	return syscall.Access(path, mode)
++}
+-- 
+2.53.0
+
+
+From a68ce97032abba3cbde0068a83a6e09e00727f12 Mon Sep 17 00:00:00 2001
+From: Nik V <github@nikvdp.com>
+Date: Wed, 23 Dec 2026 12:33:18 +0700
+Subject: [PATCH 3/3] unix: add host-aware cosmo terminal APIs
+
+---
+ unix/syscall_cosmo.go | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/unix/syscall_cosmo.go b/unix/syscall_cosmo.go
+index 90df5b9..214f6fa 100644
+--- a/unix/syscall_cosmo.go
++++ b/unix/syscall_cosmo.go
+@@ -12,6 +12,9 @@ type Signal = syscall.Signal
+ type Errno = syscall.Errno
+ type SysProcAttr = syscall.SysProcAttr
+ 
++type Termios = syscall.Termios
++type Winsize = syscall.Winsize
++
+ const (
+ 	PROT_NONE  = syscall.PROT_NONE
+ 	PROT_READ  = syscall.PROT_READ
+@@ -34,6 +37,12 @@ const (
+ 	SO_KEEPALIVE = syscall.SO_KEEPALIVE
+ )
+ 
++const (
++	TCGETS     = syscall.TCGETS
++	TCSETSF    = syscall.TCSETSF
++	TIOCGWINSZ = syscall.TIOCGWINSZ
++)
++
+ const (
+ 	EPERM  = syscall.EPERM
+ 	ENOENT = syscall.ENOENT
+@@ -91,3 +100,15 @@ func Munlock(b []byte) error {
+ func Access(path string, mode uint32) error {
+ 	return syscall.Access(path, mode)
+ }
++
++func IoctlGetTermios(fd int, req uint) (*Termios, error) {
++	return syscall.IoctlGetTermios(fd, int(req))
++}
++
++func IoctlSetTermios(fd int, req uint, value *Termios) error {
++	return syscall.IoctlSetTermios(fd, int(req), value)
++}
++
++func IoctlGetWinsize(fd int, req uint) (*Winsize, error) {
++	return syscall.IoctlGetWinsize(fd, int(req))
 +}
 -- 
 2.53.0

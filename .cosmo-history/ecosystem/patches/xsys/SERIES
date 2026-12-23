@@ -1,5 +1,5 @@
 module golang.org/x/sys
 base d4690d67735d787b2bd65bdce698530bd833cda6
-final 35222d1b6c09e6b3e706972f7ca7838adf3a5382
+final a68ce97032abba3cbde0068a83a6e09e00727f12
 
-0347bf99417586d8a981c88c886ebdf206fc6b87e3b9baafa8f6db85d9873e6a  0001-unix-add-cosmo-memory-mapping-api.patch
+887d39c763b84d182be12faf99b11aacfbea801948ee4bc01d92b62312090d32  0001-unix-add-cosmo-memory-mapping-api.patch
