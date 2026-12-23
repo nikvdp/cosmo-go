@@ -1,0 +1,4 @@
+module github.com/mattn/go-isatty
+base c44dc0b9c702c76577fdb7898032969e0611efc2
+final a5e385035955eab81b613ff7ea41055b438d4151
+0001-add-cosmopolitan-terminal-detection.patch 9c8fb4e8c6ae45d37b106c02751f79be03986ddabc39e829b95afa51c36730f8

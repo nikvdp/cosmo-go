@@ -1,0 +1,4 @@
+module github.com/bep/mclib
+base da3e8a791c46d975bf2b7e30687c4290fa1714ef
+final 4a1219891072bb779d0ffca52f5ea329118ab862
+0001-add-cosmopolitan-truststore-fallback.patch 8273a5d1dbec122fe92e8e3395ec070a6966292339860fc0c64d6a7dd8ef830b

@@ -1,0 +1,20 @@
+diff --git a/gen/truststore_other.go.txt b/gen/truststore_other.go.txt
+index a98487d..e7f058d 100644
+--- a/gen/truststore_other.go.txt
++++ b/gen/truststore_other.go.txt
+@@ -1,4 +1,4 @@
+-//go:build dragonfly || freebsd || openbsd || netbsd || solaris
++//go:build cosmo || dragonfly || freebsd || openbsd || netbsd || solaris
+ 
+ package internal
+ 
+diff --git a/internal/truststore_other.go b/internal/truststore_other.go
+index a98487d..e7f058d 100644
+--- a/internal/truststore_other.go
++++ b/internal/truststore_other.go
+@@ -1,4 +1,4 @@
+-//go:build dragonfly || freebsd || openbsd || netbsd || solaris
++//go:build cosmo || dragonfly || freebsd || openbsd || netbsd || solaris
+ 
+ package internal
+ 

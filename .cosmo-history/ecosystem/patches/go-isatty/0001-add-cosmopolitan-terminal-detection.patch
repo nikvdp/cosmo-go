@@ -1,0 +1,52 @@
+diff --git a/isatty_cosmo.go b/isatty_cosmo.go
+new file mode 100644
+index 0000000..2d424f6
+--- /dev/null
++++ b/isatty_cosmo.go
+@@ -0,0 +1,17 @@
++//go:build cosmo && !appengine && !tinygo
++
++package isatty
++
++import "syscall"
++
++// IsTerminal reports whether fd refers to a terminal.
++func IsTerminal(fd uintptr) bool {
++	_, err := syscall.Tcgetpgrp(int(fd))
++	return err == nil
++}
++
++// IsCygwinTerminal reports whether fd refers to a Cygwin or MSYS2 terminal.
++// Cosmopolitan programs use native host terminals instead.
++func IsCygwinTerminal(fd uintptr) bool {
++	return false
++}
+diff --git a/isatty_cosmo_test.go b/isatty_cosmo_test.go
+new file mode 100644
+index 0000000..1951573
+--- /dev/null
++++ b/isatty_cosmo_test.go
+@@ -0,0 +1,23 @@
++//go:build cosmo
++
++package isatty
++
++import (
++	"os"
++	"testing"
++)
++
++func TestPipeIsNotTerminal(t *testing.T) {
++	r, w, err := os.Pipe()
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer r.Close()
++	defer w.Close()
++	if IsTerminal(r.Fd()) {
++		t.Fatal("pipe reported as terminal")
++	}
++	if IsCygwinTerminal(r.Fd()) {
++		t.Fatal("pipe reported as Cygwin terminal")
++	}
++}

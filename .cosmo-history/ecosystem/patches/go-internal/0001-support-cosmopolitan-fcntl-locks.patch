@@ -1,0 +1,26 @@
+diff --git a/lockedfile/internal/filelock/filelock_fcntl.go b/lockedfile/internal/filelock/filelock_fcntl.go
+index 8568048..03bf19e 100644
+--- a/lockedfile/internal/filelock/filelock_fcntl.go
++++ b/lockedfile/internal/filelock/filelock_fcntl.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build aix || (solaris && !illumos)
++//go:build aix || cosmo || (solaris && !illumos)
+ 
+ // This code implements the filelock API using POSIX 'fcntl' locks, which attach
+ // to an (inode, process) pair rather than a file descriptor. To avoid unlocking
+diff --git a/lockedfile/internal/filelock/filelock_test.go b/lockedfile/internal/filelock/filelock_test.go
+index 429969c..0f4439f 100644
+--- a/lockedfile/internal/filelock/filelock_test.go
++++ b/lockedfile/internal/filelock/filelock_test.go
+@@ -159,7 +159,7 @@ func TestRLockExcludesOnlyLock(t *testing.T) {
+ 
+ 	doUnlockTF := false
+ 	switch runtime.GOOS {
+-	case "aix", "solaris":
++	case "aix", "cosmo", "solaris":
+ 		// When using POSIX locks (as on Solaris), we can't safely read-lock the
+ 		// same inode through two different descriptors at the same time: when the
+ 		// first descriptor is closed, the second descriptor would still be open but
