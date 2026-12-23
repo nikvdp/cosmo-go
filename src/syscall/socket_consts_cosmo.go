@@ -209,29 +209,6 @@ var hostSIOCGIFINDEX uint64
 //go:linkname hostSIOCGIFHWADDR SIOCGIFHWADDR
 var hostSIOCGIFHWADDR uint64
 
-//go:cgo_import_static IFF_UP
-//go:linkname hostIFFUp IFF_UP
-var hostIFFUp int64
-
-//go:cgo_import_static IFF_BROADCAST
-//go:linkname hostIFFBroadcast IFF_BROADCAST
-var hostIFFBroadcast int64
-
-//go:cgo_import_static IFF_LOOPBACK
-//go:linkname hostIFFLoopback IFF_LOOPBACK
-var hostIFFLoopback int64
-
-//go:cgo_import_static IFF_POINTOPOINT
-//go:linkname hostIFFPointopoint IFF_POINTOPOINT
-var hostIFFPointopoint int64
-
-//go:cgo_import_static IFF_RUNNING
-//go:linkname hostIFFRunning IFF_RUNNING
-var hostIFFRunning int64
-
-//go:cgo_import_static IFF_MULTICAST
-//go:linkname hostIFFMulticast IFF_MULTICAST
-var hostIFFMulticast int64
 
 func socketFamilyToHost(family int) int {
 	if family == AF_INET6 {
@@ -392,21 +369,3 @@ func ioctlToHost(req uintptr) uintptr {
 	return req
 }
 
-//go:linkname ifFlagsFromHost
-
-func ifFlagsFromHost(flags uint32) uint32 {
-	var out uint32
-	for _, x := range [...]struct {
-		goValue   uint32
-		hostValue *int64
-	}{
-		{IFF_UP, &hostIFFUp}, {IFF_BROADCAST, &hostIFFBroadcast},
-		{IFF_LOOPBACK, &hostIFFLoopback}, {IFF_POINTOPOINT, &hostIFFPointopoint},
-		{IFF_RUNNING, &hostIFFRunning}, {IFF_MULTICAST, &hostIFFMulticast},
-	} {
-		if v := uint32(*x.hostValue); v != ^uint32(0) && flags&v != 0 {
-			out |= x.goValue
-		}
-	}
-	return out
-}
