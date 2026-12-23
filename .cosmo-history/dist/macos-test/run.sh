@@ -262,9 +262,13 @@ run_check() {
       check_markers "$err" "stderr-ok" || ok=0
       ;;
     cgocore)
-      expected="CGO CORE PASS cosmo/$ARCH"
-      actual=$(tr -d '\r' < "$out" | sed -e '/^$/d')
-      [ "$actual" = "$expected" ] || ok=0
+      if [ "$ARCH" = arm64 ]; then
+        check_markers "$out" "--- PASS: Test3775" "--- PASS: TestCthread" "--- PASS: TestCallback" "--- PASS: TestCallbackPanicLocked" "--- PASS: TestCallbackStack" "--- PASS: TestSigprocmask" "PASS" || ok=0
+      else
+        expected="CGO CORE PASS cosmo/$ARCH"
+        actual=$(tr -d '\r' < "$out" | sed -e '/^$/d')
+        [ "$actual" = "$expected" ] || ok=0
+      fi
       [ ! -s "$err" ] || ok=0
       ;;
     runtime)
@@ -310,7 +314,11 @@ SQLITE=$ROOT/bin/$ARCH/sqlite.com
 run_check smoke-default smoke "$SMOKE" alpha beta
 run_check smoke-rights smoke "$SMOKE" alpha beta --rights
 run_check smoke-selfexec smoke "$SMOKE" alpha beta --selfexec
-run_check cgocore plain "$CGO"
+if [ "$ARCH" = arm64 ]; then
+  run_check cgocore plain "$CGO" -test.v -test.run '^(Test3775|TestCthread|TestCallback|TestCallbackPanicLocked|TestCallbackStack|TestSigprocmask)$'
+else
+  run_check cgocore plain "$CGO"
+fi
 run_check runtime plain "$RUNTIME_TEST" -test.run '^TestCosmoPlatform$' -test.v
 run_check syscall plain "$SYSCALL_TEST" -test.run '^(TestDirent|TestDirentRepeat|TestCosmoStructLayouts)$' -test.v
 run_check cli cli "$CLI"

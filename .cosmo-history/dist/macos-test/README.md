@@ -69,7 +69,8 @@ modify the host.
 
 - Native Go full smoke for amd64 and arm64.
 - Native Go syscall regression for amd64.
-- CGO callback/thread/memory/static-library regression for amd64.
+- CGO callback/thread/memory/static-library regression for amd64, and six
+  targeted upstream cmd/cgo callback/thread/ABI/signal tests for arm64.
 
 - Unmodified gojq v0.12.21 CLI for amd64 and arm64, functionally exercised on
   Linux native and full-system arm64 Linux respectively.
