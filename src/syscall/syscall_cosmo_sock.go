@@ -114,6 +114,15 @@ func recvmsgRaw(fd int, p, oob []byte, flags int, rsa *RawSockaddrAny) (n, oobn,
 	msg.Name = (*byte)(unsafe.Pointer(rsa))
 	msg.Namelen = SizeofSockaddrAny
 	var iov Iovec
+	// libcosmo's BSD recvmsg veneer needs the output buffer's family to
+	// choose a native sockaddr layout before entering the kernel. Seed it
+	// from the socket's local address; recvmsg overwrites or clears it.
+	if socketHostIsBSD() && rsa != nil {
+		localLen := _Socklen(SizeofSockaddrAny)
+		if err = getsocknameHost(fd, rsa, &localLen); err != nil {
+			return
+		}
+	}
 	if len(p) > 0 {
 		iov.Base = &p[0]
 		iov.SetLen(len(p))
