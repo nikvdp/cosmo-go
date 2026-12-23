@@ -42,7 +42,7 @@ func (sa *SockaddrInet6) sockaddr() (unsafe.Pointer, _Socklen, error) {
 	if sa.Port < 0 || sa.Port > 0xffff {
 		return nil, 0, EINVAL
 	}
-	sa.raw.Family = AF_INET6
+	sa.raw.Family = uint16(socketFamilyToHost(AF_INET6))
 	p := (*[2]byte)(unsafe.Pointer(&sa.raw.Port))
 	p[0], p[1] = byte(sa.Port>>8), byte(sa.Port)
 	sa.raw.Scope_id = sa.ZoneId
