@@ -227,15 +227,16 @@ run_check() {
 }
 
 SMOKE=$ROOT/bin/$ARCH/smoke.com
-CGO=$ROOT/bin/$ARCH/cgocore.com
-RUNTIME_TEST=$ROOT/bin/$ARCH/runtime.test
-SYSCALL_TEST=$ROOT/bin/$ARCH/syscall.test
 run_check smoke-default smoke "$SMOKE" alpha beta
 run_check smoke-rights smoke "$SMOKE" alpha beta --rights
 run_check smoke-selfexec smoke "$SMOKE" alpha beta --selfexec
-run_check cgocore plain "$CGO"
-run_check runtime plain "$RUNTIME_TEST" -test.run '^TestCosmoPlatform$' -test.v
-run_check syscall plain "$SYSCALL_TEST" -test.run '^(TestDirent|TestDirentRepeat|TestCosmoStructLayouts)$' -test.v
+
+CGO=$ROOT/bin/$ARCH/cgocore.com
+if [ -x "$CGO" ]; then run_check cgocore plain "$CGO"; fi
+RUNTIME_TEST=$ROOT/bin/$ARCH/runtime.test
+if [ -x "$RUNTIME_TEST" ]; then run_check runtime plain "$RUNTIME_TEST" -test.run '^TestCosmoPlatform$' -test.v; fi
+SYSCALL_TEST=$ROOT/bin/$ARCH/syscall.test
+if [ -x "$SYSCALL_TEST" ]; then run_check syscall plain "$SYSCALL_TEST" -test.run '^(TestDirent|TestDirentRepeat|TestCosmoStructLayouts)$' -test.v; fi
 
 {
   echo "selected_arch=$ARCH"

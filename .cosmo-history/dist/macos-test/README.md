@@ -3,9 +3,10 @@
 This directory is an offline, relocatable test kit for later execution on a
 physical Intel Mac or Apple Silicon Mac. It contains exact native
 Cosmopolitan executables with checksummed provenance and prior proof recorded
-per artifact in `manifest.tsv`; some arm64 regressions are compile/link-only
-inputs until their queued execution completes. These are not macOS-specific
-rebuilds and do not contain host-specific Go payloads.
+per artifact in `manifest.tsv`. The current arm64 smoke passed Linux and
+FreeBSD; some other arm64 regressions remain compile/link-only until their
+queued execution completes. These are not macOS-specific rebuilds and do not
+contain host-specific Go payloads.
 
 No macOS result is claimed until this kit is run on a Mac.
 
@@ -45,15 +46,19 @@ modify the host.
 
 ## Current contents
 
-- Native Go full smoke, runtime and syscall regressions for amd64 and arm64.
-- CGO callback/thread/memory/static-library regression for amd64 and arm64.
+- Native Go full smoke for amd64 and arm64.
+- Native Go syscall regression for amd64.
+- CGO callback/thread/memory/static-library regression for amd64.
 
-The provisional soak artifact was deliberately excluded after its owner
-retracted it. The pre-Getwd-fix SQLite artifact is retained only as historical
-evidence outside this kit and is not executed. Real CLI, web, and corrected
-SQLite applications are added only as owner-certified amd64/arm64 pairs after
-functional acceptance. `manifest.tsv` records exact hashes, provenance, and
-prior execution environments.
+The signal-only amd64 runtime test, stale failing arm64 runtime test, and
+compile-only arm64 syscall/CGO files are excluded until fresh same-SHA full
+regressions pass on their target Linux architecture.
+The provisional soak artifact was excluded after its owner retracted it. The
+pre-Getwd-fix SQLite artifact is retained only as historical evidence outside
+this kit and is not executed. Real CLI, web, and corrected SQLite applications
+are added only as owner-certified amd64/arm64 pairs after functional
+acceptance. `manifest.tsv` records exact hashes, provenance, and prior
+execution environments.
 
 ## Reporting
 
