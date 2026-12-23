@@ -187,6 +187,8 @@ func cosmoSyscallNumber(trap uintptr) cosmoSyscallOp {
 		return cosmoSyscallGettid
 	case SYS_MKNODAT:
 		return cosmoSyscallMknodat
+	case SYS_GETDENTS64:
+		return cosmoSyscallGetdents64
 	default:
 		return cosmoSyscallUnsupported
 	}

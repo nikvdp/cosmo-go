@@ -118,6 +118,7 @@ const (
 	cosmoSyscallSync
 	cosmoSyscallGettid
 	cosmoSyscallMknodat
+	cosmoSyscallGetdents64
 )
 
 //go:linkname runtime_entersyscall runtime.entersyscall
@@ -363,6 +364,8 @@ func RawSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errn
 		return 0, 0, 0
 	case cosmoSyscallGettid:
 		return rawSyscall(abi.FuncPCABI0(libc_gettid_trampoline), 0, 0, 0)
+	case cosmoSyscallGetdents64:
+		return cosmoCallGetdents64(a1, a2, a3, 0, 0, 0)
 	case cosmoSyscallMknodat:
 		return cosmoCallMknodat(a1, a2, a3, a4, 0, 0)
 	default:
