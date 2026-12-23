@@ -71,6 +71,9 @@ modify the host.
 - Native Go syscall regression for amd64.
 - CGO callback/thread/memory/static-library regression for amd64.
 
+- Unmodified gojq v0.12.21 CLI for amd64 and arm64, functionally exercised on
+  Linux native and full-system arm64 Linux respectively.
+
 The signal-only amd64 runtime test, stale failing arm64 runtime test, and
 compile-only arm64 syscall/CGO files are excluded until fresh same-SHA full
 regressions pass on their target Linux architecture.
