@@ -56,10 +56,11 @@ TEXT runtime·sigtramp(SB),NOSPLIT|TOPFRAME|NOFRAME,$0
 	MOVQ	m_gsignal(R13), R13
 	MOVQ	(g_stack+stack_lo)(R13), R11
 	CMPQ	SP, R11
-	JB	windowsStackSwitch
+	JHI	windowsStackSwitch
 	MOVQ	(g_stack+stack_hi)(R13), R11
-	CMPQ	SP, R11
-	JB	windowsStackDone
+	CMPQ	R11, SP
+	JHS	windowsStackSwitch
+	JMP	windowsStackDone
 windowsStackSwitch:
 	MOVQ	SP, R12
 	MOVQ	(g_stack+stack_hi)(R13), SP
