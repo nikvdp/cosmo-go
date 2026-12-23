@@ -22,3 +22,5 @@ TEXT ·libc_sys_sendmsg_trampoline(SB),NOSPLIT,$0-0
 	JMP sys_sendmsg(SB)
 TEXT ·libc_sys_recvmsg_trampoline(SB),NOSPLIT,$0-0
 	JMP sys_recvmsg(SB)
+TEXT ·libc_sysinfo_trampoline(SB),NOSPLIT,$0-0
+	JMP sysinfo(SB)
