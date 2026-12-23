@@ -7,6 +7,7 @@
 package syscall
 
 import (
+	"internal/abi"
 	"unsafe"
 )
 
@@ -26,6 +27,25 @@ import (
 //sys getpeernameHost(fd int, rsa *RawSockaddrAny, addrlen *_Socklen) (err error) = getpeername
 //sys getsocknameHost(fd int, rsa *RawSockaddrAny, addrlen *_Socklen) (err error) = getsockname
 //sys ioctlHost(fd int, req uintptr, arg unsafe.Pointer) (err error) = ioctl
+
+// Cosmopolitan's public name wrappers normalize AF_UNIX lengths using
+// strlen, which makes an unnamed address indistinguishable from an empty
+// Linux abstract address. Use the raw host calls on Linux so callers retain
+// the kernel's actual sockaddr length.
+//
+//go:cgo_import_static __sys_getpeername
+func libc___sys_getpeername_trampoline()
+
+//go:cgo_import_static __sys_getsockname
+func libc___sys_getsockname_trampoline()
+
+func rawSocketName(fn uintptr, fd int, rsa *RawSockaddrAny, addrlen *_Socklen) error {
+	_, _, errno := syscall(fn, uintptr(fd), uintptr(unsafe.Pointer(rsa)), uintptr(unsafe.Pointer(addrlen)))
+	if errno != 0 {
+		return errnoErr(errno)
+	}
+	return nil
+}
 
 func (sa *SockaddrInet4) sockaddr() (unsafe.Pointer, _Socklen, error) {
 	if sa.Port < 0 || sa.Port > 0xffff {
@@ -73,27 +93,37 @@ func (sa *SockaddrUnix) sockaddr() (unsafe.Pointer, _Socklen, error) {
 }
 
 func anyToSockaddr(rsa *RawSockaddrAny) (Sockaddr, error) {
+	return anyToSockaddrLen(rsa, SizeofSockaddrAny)
+}
+
+func anyToSockaddrLen(rsa *RawSockaddrAny, addrlen _Socklen) (Sockaddr, error) {
 	family := socketFamilyFromHost(rsa.Addr.Family)
 	switch family {
 	case AF_UNIX:
 		pp := (*RawSockaddrUnix)(unsafe.Pointer(rsa))
 		sa := new(SockaddrUnix)
-		n := 0
+		pathlen := int(addrlen) - int(unsafe.Offsetof(pp.Path))
+		if pathlen <= 0 {
+			return sa, nil
+		}
+		if pathlen > len(pp.Path) {
+			pathlen = len(pp.Path)
+		}
 		if pp.Path[0] == 0 {
 			if !socketHostIsLinux() {
 				return sa, nil
 			}
 			sa.Name = "@"
-			n = 1
+			for n := 1; n < pathlen && pp.Path[n] != 0; n++ {
+				sa.Name += string(byte(pp.Path[n]))
+			}
+			return sa, nil
 		}
-		for n < len(pp.Path) && pp.Path[n] != 0 {
+		n := 0
+		for n < pathlen && pp.Path[n] != 0 {
 			n++
 		}
-		if sa.Name == "@" {
-			sa.Name += string(unsafe.Slice((*byte)(unsafe.Pointer(&pp.Path[1])), n-1))
-		} else {
-			sa.Name = string(unsafe.Slice((*byte)(unsafe.Pointer(&pp.Path[0])), n))
-		}
+		sa.Name = string(unsafe.Slice((*byte)(unsafe.Pointer(&pp.Path[0])), n))
 		return sa, nil
 	case AF_INET:
 		pp := (*RawSockaddrInet4)(unsafe.Pointer(rsa))
@@ -210,8 +240,18 @@ func sendmsgN(fd int, p, oob []byte, ptr unsafe.Pointer, salen _Socklen, flags i
 
 func bind(fd int, addr unsafe.Pointer, n _Socklen) error         { return bindHost(fd, addr, n) }
 func connect(fd int, addr unsafe.Pointer, n _Socklen) error      { return connectHost(fd, addr, n) }
-func getpeername(fd int, rsa *RawSockaddrAny, n *_Socklen) error { return getpeernameHost(fd, rsa, n) }
-func getsockname(fd int, rsa *RawSockaddrAny, n *_Socklen) error { return getsocknameHost(fd, rsa, n) }
+func getpeername(fd int, rsa *RawSockaddrAny, n *_Socklen) error {
+	if socketHostIsLinux() {
+		return rawSocketName(abi.FuncPCABI0(libc___sys_getpeername_trampoline), fd, rsa, n)
+	}
+	return getpeernameHost(fd, rsa, n)
+}
+func getsockname(fd int, rsa *RawSockaddrAny, n *_Socklen) error {
+	if socketHostIsLinux() {
+		return rawSocketName(abi.FuncPCABI0(libc___sys_getsockname_trampoline), fd, rsa, n)
+	}
+	return getsocknameHost(fd, rsa, n)
+}
 func recvfrom(fd int, p []byte, flags int, rsa *RawSockaddrAny, n *_Socklen) (int, error) {
 	return recvfromHost(fd, p, msgFlagsToHost(flags), rsa, n)
 }
@@ -235,7 +275,7 @@ func Accept4(fd, flags int) (nfd int, sa Sockaddr, err error) {
 	if err != nil {
 		return
 	}
-	sa, err = anyToSockaddr(&rsa)
+	sa, err = anyToSockaddrLen(&rsa, n)
 	if err != nil {
 		Close(nfd)
 		nfd = 0
@@ -245,10 +285,10 @@ func Accept4(fd, flags int) (nfd int, sa Sockaddr, err error) {
 func Getsockname(fd int) (Sockaddr, error) {
 	var rsa RawSockaddrAny
 	n := _Socklen(SizeofSockaddrAny)
-	if err := getsocknameHost(fd, &rsa, &n); err != nil {
+	if err := getsockname(fd, &rsa, &n); err != nil {
 		return nil, err
 	}
-	return anyToSockaddr(&rsa)
+	return anyToSockaddrLen(&rsa, n)
 }
 func Listen(fd, backlog int) error { return listenHost(fd, backlog) }
 func Shutdown(fd, how int) error   { return shutdownHost(fd, how) }
