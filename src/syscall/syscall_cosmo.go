@@ -10,6 +10,7 @@ package syscall
 
 import (
 	"internal/abi"
+	"sync"
 	"unsafe"
 )
 
@@ -120,7 +121,96 @@ func Getgroups() ([]int, error) {
 	return g, nil
 }
 
-func ReadDirent(fd int, buf []byte) (int, error) { return getdentsHost(fd, buf) }
+type cosmoDirState struct {
+	dir     uintptr
+	pending Dirent
+	has     bool
+}
+
+var cosmoDirs struct {
+	sync.Mutex
+	m map[int]*cosmoDirState
+}
+
+func ReadDirent(fd int, buf []byte) (int, error) {
+	cosmoDirs.Lock()
+	defer cosmoDirs.Unlock()
+	if cosmoDirs.m == nil {
+		cosmoDirs.m = make(map[int]*cosmoDirState)
+	}
+	d := cosmoDirs.m[fd]
+	if d == nil {
+		fd2, err := Dup(fd)
+		if err != nil {
+			return 0, err
+		}
+		r, _, err := fdopendir(fd2)
+		if err != nil {
+			closeHost(fd2)
+			return 0, err
+		}
+		d = &cosmoDirState{dir: r}
+		cosmoDirs.m[fd] = d
+	}
+	n := 0
+	for {
+		if !d.has {
+			var result *Dirent
+			errno := readdir_r(d.dir, &d.pending, &result)
+			if errno != 0 {
+				delete(cosmoDirs.m, fd)
+				closeCosmoDir(d.dir)
+				return n, errno
+			}
+			if result == nil {
+				delete(cosmoDirs.m, fd)
+				closeCosmoDir(d.dir)
+				return n, nil
+			}
+			d.has = true
+		}
+		name := (*[len(Dirent{}.Name)]byte)(unsafe.Pointer(&d.pending.Name))[:]
+		nameLen := 0
+		for nameLen < len(name) && name[nameLen] != 0 {
+			nameLen++
+		}
+		reclen := (int(unsafe.Offsetof(Dirent{}.Name)) + nameLen + 1 + 7) &^ 7
+		if reclen > len(buf)-n {
+			if n == 0 {
+				return 0, EINVAL
+			}
+			return n, nil
+		}
+		rec := buf[n : n+reclen]
+		clear(rec)
+		putCosmoUint64(rec[0:8], d.pending.Ino)
+		putCosmoUint64(rec[8:16], uint64(d.pending.Off))
+		rec[16], rec[17] = byte(reclen), byte(reclen>>8)
+		rec[18] = d.pending.Type
+		copy(rec[19:], name[:nameLen])
+		n += reclen
+		d.has = false
+	}
+}
+
+func putCosmoUint64(b []byte, x uint64) {
+	for i := range 8 {
+		b[i] = byte(x >> (8 * i))
+	}
+}
+
+func closeCosmoDir(dir uintptr) error { return closedir(dir) }
+
+func Close(fd int) error {
+	cosmoDirs.Lock()
+	if d := cosmoDirs.m[fd]; d != nil {
+		delete(cosmoDirs.m, fd)
+		closeCosmoDir(d.dir)
+	}
+	cosmoDirs.Unlock()
+	return closeHost(fd)
+}
+
 func direntIno(buf []byte) (uint64, bool) {
 	return readInt(buf, unsafe.Offsetof(Dirent{}.Ino), unsafe.Sizeof(Dirent{}.Ino))
 }
@@ -158,10 +248,9 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sysnb pipe2(p *[2]_C_int, flags int) (err error)
 //sys getcwd(buf []byte) (n int, err error)
 //sys getgroups(n int, list *_Gid_t) (nn int, err error)
-//sys getdentsHost(fd int, buf []byte) (n int, err error) = sys_getdents
 //sys Chdir(path string) (err error)
 //sys Chmod(path string, mode uint32) (err error) = chmod
-//sys Close(fd int) (err error)
+//sys closeHost(fd int) (err error) = close
 //sys Dup(fd int) (nfd int, err error)
 //sys Fchdir(fd int) (err error)
 //sys Fchmod(fd int, mode uint32) (err error)
