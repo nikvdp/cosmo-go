@@ -128,7 +128,7 @@ func (hi *hostInterfaces) add(s int, ifr ifreq) string {
 	// No host is known to support all of these,
 	// so leave the fields that are not available as zero.
 	if v, ok := get(syscall.SIOCGIFFLAGS); ok {
-		ifi.Flags = linkFlags(ifFlagsFromHost(uint32(*(*uint16)(unsafe.Pointer(&v)))))
+		ifi.Flags = linkFlags(unix.IfFlagsFromHost(uint32(*(*uint16)(unsafe.Pointer(&v)))))
 	}
 	if v, ok := get(syscall.SIOCGIFMTU); ok {
 		ifi.MTU = int(*(*int32)(unsafe.Pointer(&v)))
@@ -250,9 +250,3 @@ func interfaceMulticastAddrTable(ifi *Interface) ([]Addr, error) {
 	// libc has no portable way to list joined groups.
 	return nil, nil
 }
-
-// ifFlagsFromHost converts the host's interface flags to syscall.IFF_ values.
-// Implemented in package syscall.
-//
-//go:linkname ifFlagsFromHost syscall.ifFlagsFromHost
-func ifFlagsFromHost(f uint32) uint32
