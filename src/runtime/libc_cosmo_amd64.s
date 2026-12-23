@@ -223,3 +223,66 @@ TEXT runtime·syscall6X(SB),NOSPLIT,$16
 ok:
 	XORL	AX, AX        // no error (it's ignored anyway)
 	RET
+
+// syscall9 calls a function in libc with nine arguments. Arguments a7-a9
+// are passed on the stack per the x86-64 System V ABI.
+TEXT runtime·syscall9(SB),NOSPLIT,$48
+	MOVQ	(7*8)(DI), R10	// a7
+	MOVQ	(8*8)(DI), R11	// a8
+	MOVQ	(9*8)(DI), R12	// a9
+	MOVQ	R10, (0*8)(SP)
+	MOVQ	R11, (1*8)(SP)
+	MOVQ	R12, (2*8)(SP)
+	MOVQ	(0*8)(DI), R11	// fn
+	MOVQ	(2*8)(DI), SI	// a2
+	MOVQ	(3*8)(DI), DX	// a3
+	MOVQ	(4*8)(DI), CX	// a4
+	MOVQ	(5*8)(DI), R8	// a5
+	MOVQ	(6*8)(DI), R9	// a6
+	MOVQ	DI, (4*8)(SP)
+	MOVQ	(1*8)(DI), DI	// a1
+	XORL	AX, AX		// vararg: say "no float args"
+	CALL	R11
+	MOVQ	(4*8)(SP), DI
+	MOVQ	AX, (10*8)(DI)
+	MOVQ	DX, (11*8)(DI)
+	CMPL	AX, $-1
+	JNE	ok
+	CALL	__errno_location(SB)
+	MOVLQSX	(AX), AX
+	MOVQ	(4*8)(SP), DI
+	MOVQ	AX, (12*8)(DI)
+ok:
+	XORL	AX, AX
+	RET
+
+// syscall9X is like syscall9 but checks a 64-bit result for -1.
+TEXT runtime·syscall9X(SB),NOSPLIT,$48
+	MOVQ	(7*8)(DI), R10	// a7
+	MOVQ	(8*8)(DI), R11	// a8
+	MOVQ	(9*8)(DI), R12	// a9
+	MOVQ	R10, (0*8)(SP)
+	MOVQ	R11, (1*8)(SP)
+	MOVQ	R12, (2*8)(SP)
+	MOVQ	(0*8)(DI), R11	// fn
+	MOVQ	(2*8)(DI), SI	// a2
+	MOVQ	(3*8)(DI), DX	// a3
+	MOVQ	(4*8)(DI), CX	// a4
+	MOVQ	(5*8)(DI), R8	// a5
+	MOVQ	(6*8)(DI), R9	// a6
+	MOVQ	DI, (4*8)(SP)
+	MOVQ	(1*8)(DI), DI	// a1
+	XORL	AX, AX		// vararg: say "no float args"
+	CALL	R11
+	MOVQ	(4*8)(SP), DI
+	MOVQ	AX, (10*8)(DI)
+	MOVQ	DX, (11*8)(DI)
+	CMPQ	AX, $-1
+	JNE	ok
+	CALL	__errno_location(SB)
+	MOVLQSX	(AX), AX
+	MOVQ	(4*8)(SP), DI
+	MOVQ	AX, (12*8)(DI)
+ok:
+	XORL	AX, AX
+	RET

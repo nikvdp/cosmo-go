@@ -226,3 +226,54 @@ TEXT runtime·syscall6X(SB),NOSPLIT,$0
 
 ok:
 	RET
+
+// syscall9 calls a function in libc with nine arguments. The first eight are
+// passed in registers and a9 is passed on the stack per the AArch64 C ABI.
+TEXT runtime·syscall9(SB),NOSPLIT,$16
+	MOVD	R0, R19			// pointer to args
+	MOVD	(0*8)(R19), R11		// fn
+	MOVD	(9*8)(R19), R12		// a9
+	MOVD	R12, (RSP)
+	MOVD	(1*8)(R19), R0		// a1
+	MOVD	(2*8)(R19), R1		// a2
+	MOVD	(3*8)(R19), R2		// a3
+	MOVD	(4*8)(R19), R3		// a4
+	MOVD	(5*8)(R19), R4		// a5
+	MOVD	(6*8)(R19), R5		// a6
+	MOVD	(7*8)(R19), R6		// a7
+	MOVD	(8*8)(R19), R7		// a8
+	BL	(R11)
+	MOVD	R0, (10*8)(R19)
+	MOVD	R1, (11*8)(R19)
+	CMPW	$-1, R0
+	BNE	ok
+	BL	__errno_location(SB)
+	MOVW	(R0), R0
+	MOVD	R0, (12*8)(R19)
+ok:
+	RET
+
+// syscall9X is like syscall9 but checks a 64-bit result for -1.
+TEXT runtime·syscall9X(SB),NOSPLIT,$16
+	MOVD	R0, R19			// pointer to args
+	MOVD	(0*8)(R19), R11		// fn
+	MOVD	(9*8)(R19), R12		// a9
+	MOVD	R12, (RSP)
+	MOVD	(1*8)(R19), R0		// a1
+	MOVD	(2*8)(R19), R1		// a2
+	MOVD	(3*8)(R19), R2		// a3
+	MOVD	(4*8)(R19), R3		// a4
+	MOVD	(5*8)(R19), R4		// a5
+	MOVD	(6*8)(R19), R5		// a6
+	MOVD	(7*8)(R19), R6		// a7
+	MOVD	(8*8)(R19), R7		// a8
+	BL	(R11)
+	MOVD	R0, (10*8)(R19)
+	MOVD	R1, (11*8)(R19)
+	CMP	$-1, R0
+	BNE	ok
+	BL	__errno_location(SB)
+	MOVW	(R0), R0
+	MOVD	R0, (12*8)(R19)
+ok:
+	RET
