@@ -241,15 +241,7 @@ func validSIGPROF(mp *m, c *sigctxt) bool {
 // so signalLock keeps the thread from leaving unminit during the call.
 func signalM(mp *m, sig int) {
 	lockSignalTarget(mp)
-	if sig == sigPreempt && hostIsWindows() {
-		// Cosmopolitan 5.1 delivers a signal raised by the target thread on
-		// that thread's current stack even when the handler uses SA_ONSTACK.
-		// Keep the cooperative stack-guard request, but don't send an unsafe
-		// asynchronous preemption signal on Windows.
-		if mp.signalPending.CompareAndSwap(1, 0) {
-			pendingPreemptSignals.Add(-1)
-		}
-	} else if mp.procid != 0 {
+	if mp.procid != 0 {
 		pthread_kill(pthread(mp.procid), uint32(sig))
 	} else if sig == sigPreempt && mp.signalPending.CompareAndSwap(1, 0) {
 		// The signal that preemptM counted will never arrive.

@@ -10,6 +10,9 @@
 #include "textflag.h"
 #include "cgo/abi_amd64.h"
 
+// Bit from libcosmo's __hostos.
+#define HOSTWINDOWS 4
+
 TEXT runtime·sigfwd(SB),NOSPLIT,$0-32
 	MOVQ	fn+0(FP),    AX
 	MOVL	sig+8(FP),   DI
@@ -38,17 +41,48 @@ TEXT runtime·sigtramp(SB),NOSPLIT|TOPFRAME|NOFRAME,$0
 #endif
 	VXORPS	X15, X15, X15
 
+	// Cosmopolitan 5.1 invokes Windows signal handlers on the interrupted
+	// stack even when SA_ONSTACK is set. Switch to this M's gsignal stack
+	// before entering Go. Unix hosts already enter on that stack.
+	XORQ	R12, R12
+	MOVL	__hostos(SB), R13
+	TESTL	$HOSTWINDOWS, R13
+	JZ	windowsStackDone
+	TESTQ	R14, R14
+	JZ	windowsStackDone
+	MOVQ	g_m(R14), R13
+	TESTQ	R13, R13
+	JZ	windowsStackDone
+	MOVQ	m_gsignal(R13), R13
+	MOVQ	(g_stack+stack_lo)(R13), R11
+	CMPQ	SP, R11
+	JB	windowsStackSwitch
+	MOVQ	(g_stack+stack_hi)(R13), R11
+	CMPQ	SP, R11
+	JB	windowsStackDone
+windowsStackSwitch:
+	MOVQ	SP, R12
+	MOVQ	(g_stack+stack_hi)(R13), SP
+	ANDQ	$~15, SP
+	SUBQ	$16, SP
+	MOVQ	R12, 0(SP)
+windowsStackDone:
+
 	// Reserve space for spill slots.
 	NOP	SP		// disable vet stack checking
-	ADJSP   $24
+	ADJSP	$24
 
-	// Call into the Go signal handler
+	// Call into the Go signal handler.
 	MOVQ	DI, AX	// sig
 	MOVQ	SI, BX	// info
 	MOVQ	DX, CX	// ctx
 	CALL	·sigtrampgo<ABIInternal>(SB)
 
 	ADJSP	$-24
+	TESTQ	R12, R12
+	JZ	windowsStackRestored
+	MOVQ	0(SP), SP
+windowsStackRestored:
 
 	POP_REGS_HOST_TO_ABI0()
 	RET
