@@ -1,7 +1,7 @@
 From 74ebf03ac6a2039c57299bfedcd7706ec9e430a1 Mon Sep 17 00:00:00 2001
 From: Nik V <github@nikvdp.com>
 Date: Wed, 23 Dec 2026 12:02:20 +0700
-Subject: [PATCH] unix: add cosmo memory mapping API
+Subject: [PATCH 1/2] unix: add cosmo memory mapping API
 
 ---
  unix/mmap_cosmo_test.go | 30 ++++++++++++++++++++++
@@ -107,6 +107,98 @@ index 0000000..21bf14e
 +
 +func Mprotect(b []byte, prot int) error {
 +	return syscall.Mprotect(b, prot)
++}
+-- 
+2.53.0
+
+
+From 35222d1b6c09e6b3e706972f7ca7838adf3a5382 Mon Sep 17 00:00:00 2001
+From: Nik V <github@nikvdp.com>
+Date: Wed, 23 Dec 2026 12:15:41 +0700
+Subject: [PATCH 2/2] unix: add cosmo APIs used by server dependencies
+
+---
+ unix/mmap_cosmo_test.go | 15 +++++++++++++++
+ unix/syscall_cosmo.go   | 37 +++++++++++++++++++++++++++++++++++++
+ 2 files changed, 52 insertions(+)
+
+diff --git a/unix/mmap_cosmo_test.go b/unix/mmap_cosmo_test.go
+index ccb9268..3387b1e 100644
+--- a/unix/mmap_cosmo_test.go
++++ b/unix/mmap_cosmo_test.go
+@@ -24,6 +24,21 @@ func TestMmap(t *testing.T) {
+ 	if b[0] != 42 {
+ 		t.Fatalf("mapped byte = %d, want 42", b[0])
+ 	}
++	if err := unix.Madvise(b, unix.MADV_NORMAL); err != nil {
++		t.Fatalf("Madvise NORMAL: %v", err)
++	}
++	if err := unix.Madvise(b, unix.MADV_RANDOM); err != nil {
++		t.Fatalf("Madvise RANDOM: %v", err)
++	}
++	if err := unix.Msync(b, unix.MS_SYNC); err != nil {
++		t.Fatalf("Msync: %v", err)
++	}
++	if err := unix.Mlock(b); err != nil {
++		t.Fatalf("Mlock: %v", err)
++	}
++	if err := unix.Munlock(b); err != nil {
++		t.Fatalf("Munlock: %v", err)
++	}
+ 	if err := unix.Munmap(b); err != nil {
+ 		t.Fatalf("Munmap: %v", err)
+ 	}
+diff --git a/unix/syscall_cosmo.go b/unix/syscall_cosmo.go
+index 21bf14e..90df5b9 100644
+--- a/unix/syscall_cosmo.go
++++ b/unix/syscall_cosmo.go
+@@ -23,6 +23,15 @@ const (
+ 	MAP_FIXED     = syscall.MAP_FIXED
+ 	MAP_ANON      = syscall.MAP_ANON
+ 	MAP_ANONYMOUS = syscall.MAP_ANONYMOUS
++
++	MADV_NORMAL = syscall.MADV_NORMAL
++	MADV_RANDOM = syscall.MADV_RANDOM
++	MS_SYNC     = syscall.MS_SYNC
++	O_DSYNC     = syscall.O_DSYNC
++	O_RDWR      = syscall.O_RDWR
++
++	SOL_SOCKET   = syscall.SOL_SOCKET
++	SO_KEEPALIVE = syscall.SO_KEEPALIVE
+ )
+ 
+ const (
+@@ -54,3 +63,31 @@ func Munmap(b []byte) error {
+ func Mprotect(b []byte, prot int) error {
+ 	return syscall.Mprotect(b, prot)
+ }
++
++func Dup(fd int) (int, error) {
++	return syscall.Dup(fd)
++}
++
++func SetsockoptInt(fd, level, opt, value int) error {
++	return syscall.SetsockoptInt(fd, level, opt, value)
++}
++
++func Madvise(b []byte, advice int) error {
++	return syscall.Madvise(b, advice)
++}
++
++func Msync(b []byte, flags int) error {
++	return syscall.Msync(b, flags)
++}
++
++func Mlock(b []byte) error {
++	return syscall.Mlock(b)
++}
++
++func Munlock(b []byte) error {
++	return syscall.Munlock(b)
++}
++
++func Access(path string, mode uint32) error {
++	return syscall.Access(path, mode)
 +}
 -- 
 2.53.0
