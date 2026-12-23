@@ -43,6 +43,13 @@ Flags:
 		or initialized to a constant string expression. -X will not work if the initializer makes
 		a function call or refers to other variables.
 		Note that before Go 1.5 this option took two separate arguments.
+	-apeadd file
+		Also include file, an arm64 executable linked with -apeelf, in the output,
+		making one Actually Portable Executable that runs natively on both
+		architectures. Only valid for cosmo/amd64.
+	-apeelf
+		Write the ELF executable that would otherwise be converted to an
+		Actually Portable Executable, for use with -apeadd. Only valid for cosmo.
 	-asan
 		Link with C/C++ address sanitizer support.
 	-aslr

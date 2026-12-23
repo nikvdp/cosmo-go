@@ -1439,50 +1439,47 @@ INSERT AFTER .data;
 type cosmoSDK struct {
 	compiler string
 	apelink  string
-	loader   string
+	loaders  []string
 	m1       string
 }
 
-func findCosmoSDK(compiler string, arm64 bool) (cosmoSDK, error) {
+// findCosmoSDK locates the SDK tools installed next to compiler that are
+// needed to make an executable for the given architectures.
+func findCosmoSDK(compiler string, amd64, arm64 bool) (cosmoSDK, error) {
 	cc, err := exec.LookPath(compiler)
 	if err != nil {
 		return cosmoSDK{}, fmt.Errorf("Cosmopolitan C compiler %q not found in PATH: %w", compiler, err)
 	}
 	dir := filepath.Dir(cc)
-	loader := "ape-x86_64.elf"
-	if arm64 {
-		loader = "ape-aarch64.elf"
-	}
 	sdk := cosmoSDK{
 		compiler: cc,
 		apelink:  filepath.Join(dir, "apelink"),
-		loader:   filepath.Join(dir, loader),
+	}
+	if amd64 {
+		sdk.loaders = append(sdk.loaders, filepath.Join(dir, "ape-x86_64.elf"))
 	}
 	if arm64 {
+		sdk.loaders = append(sdk.loaders, filepath.Join(dir, "ape-aarch64.elf"))
 		sdk.m1 = filepath.Join(dir, "ape-m1.c")
 	}
 	return sdk, nil
 }
 
 func (sdk cosmoSDK) checkAssets() error {
-	for name, path := range map[string]string{
-		"C compiler":   sdk.compiler,
-		"apelink":      sdk.apelink,
-		"APE loader":   sdk.loader,
-		"Apple loader": sdk.m1,
-	} {
-		if path == "" {
-			continue
-		}
+	assets := append([]string{sdk.compiler, sdk.apelink}, sdk.loaders...)
+	if sdk.m1 != "" {
+		assets = append(assets, sdk.m1)
+	}
+	for _, path := range assets {
 		if _, err := os.Stat(path); err != nil {
-			return fmt.Errorf("Cosmopolitan SDK %s %q is unavailable: %w", name, path, err)
+			return fmt.Errorf("Cosmopolitan SDK file is unavailable: %w", err)
 		}
 	}
 	return nil
 }
 
 func (ctxt *Link) checkCosmoSDK() cosmoSDK {
-	sdk, err := findCosmoSDK(ctxt.extld()[0], ctxt.IsARM64())
+	sdk, err := findCosmoSDK(ctxt.extld()[0], ctxt.IsAMD64(), ctxt.IsARM64() || *flagApeAdd != "")
 	if err != nil {
 		Exitf("%s: %v", os.Args[0], err)
 	}
@@ -1494,7 +1491,8 @@ func (ctxt *Link) checkCosmoSDK() cosmoSDK {
 
 // apelink converts elf, an ELF executable written by the host linker,
 // to an Actually Portable Executable named out, using the apelink tool
-// and program loaders installed next to the C compiler.
+// and program loaders installed next to the C compiler. If -apeadd names
+// an arm64 ELF executable, the output contains the code of both.
 func (ctxt *Link) apelink(elf, out string) {
 	sdk := ctxt.checkCosmoSDK()
 
@@ -1504,20 +1502,41 @@ func (ctxt *Link) apelink(elf, out string) {
 	if *FlagS || debug_s {
 		argv = append(argv, "-s")
 	}
-	if ctxt.IsARM64() {
-		argv = append(argv, "-l", sdk.loader, "-M", sdk.m1)
-	} else {
-		argv = append(argv, "-l", sdk.loader)
+	for _, loader := range sdk.loaders {
+		argv = append(argv, "-l", loader)
+	}
+	if sdk.m1 != "" {
+		argv = append(argv, "-M", sdk.m1)
 	}
 	argv = append(argv, elf)
+	if *flagApeAdd != "" {
+		if err := checkArm64ELF(*flagApeAdd); err != nil {
+			Exitf("%s: -apeadd: %v", os.Args[0], err)
+		}
+		argv = append(argv, *flagApeAdd)
+	}
 
 	if ctxt.Debugvlog != 0 {
 		ctxt.Logf("apelink: %q\n", argv)
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	if output, err := cmd.CombinedOutput(); err != nil {
+		mayberemoveoutfile()
 		Exitf("%s: running Cosmopolitan apelink failed: %v\n%s\n%s", os.Args[0], err, cmd, output)
 	}
+}
+
+// checkArm64ELF reports an error unless name is an arm64 ELF executable.
+func checkArm64ELF(name string) error {
+	f, err := elf.Open(name)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if f.Type != elf.ET_EXEC || f.Machine != elf.EM_AARCH64 {
+		return fmt.Errorf("%s is not an arm64 ELF executable", name)
+	}
+	return nil
 }
 
 type machoUpdateFunc func(ctxt *Link, exef *os.File, exem *macho.File, outexe string) error
@@ -1964,7 +1983,7 @@ func (ctxt *Link) hostlink() {
 	// only want to do this when producing a Windows output file
 	// on a Windows host.
 	outfile := *flagOutfile
-	if ctxt.HeadType == objabi.Hcosmo {
+	if ctxt.HeadType == objabi.Hcosmo && !*flagApeELF {
 		// The host linker writes an ELF file, which apelink converts below.
 		outfile = filepath.Join(*flagTmpdir, "a.elf")
 	}
@@ -2359,7 +2378,7 @@ func (ctxt *Link) hostlink() {
 		}
 	}
 	hostlinkfips(ctxt, outfile, *flagFipso)
-	if ctxt.HeadType == objabi.Hcosmo {
+	if ctxt.HeadType == objabi.Hcosmo && !*flagApeELF {
 		ctxt.apelink(outfile, *flagOutfile)
 		if *FlagSplitDWARF {
 			debugOut := *flagOutfile + ".dbg"

@@ -73,6 +73,8 @@ var (
 	flagOutfile    = flag.String("o", "", "write output to `file`")
 	flagPluginPath = flag.String("pluginpath", "", "full path name for plugin")
 	flagFipso      = flag.String("fipso", "", "write fips module to `file`")
+	flagApeELF     = flag.Bool("apeelf", false, "write the ELF executable that apelink would convert (cosmo only)")
+	flagApeAdd     = flag.String("apeadd", "", "also include the arm64 ELF executable `file` in the output (cosmo/amd64 only)")
 
 	flagInstallSuffix = flag.String("installsuffix", "", "set package directory `suffix`")
 	flagDumpDep       = flag.Bool("dumpdep", false, "dump symbol dependency graph")
@@ -290,6 +292,13 @@ func Main(arch *sys.Arch, theArch Arch) {
 		usage()
 	}
 
+	if (*flagApeELF || *flagApeAdd != "") && (ctxt.HeadType != objabi.Hcosmo || ctxt.BuildMode != BuildModeExe) {
+		Exitf("-apeelf and -apeadd can only be used to build cosmo executables")
+	}
+	if *flagApeAdd != "" && (*flagApeELF || !ctxt.IsAMD64()) {
+		Exitf("-apeadd requires GOARCH=amd64 and cannot be used with -apeelf")
+	}
+
 	if *flagOutfile == "" {
 		*flagOutfile = "a.out"
 		if ctxt.HeadType == objabi.Hwindows {
@@ -307,7 +316,7 @@ func Main(arch *sys.Arch, theArch Arch) {
 		// build modes (c-shared, plugin). See #82729.
 		*FlagSplitDWARF = ctxt.IsDarwin() && !ctxt.IsExe() && !ctxt.IsPIE()
 	}
-	if (!ctxt.IsDarwin() && ctxt.HeadType != objabi.Hcosmo) || ctxt.BuildMode == BuildModeCArchive || *flagOutfile == os.DevNull {
+	if (!ctxt.IsDarwin() && ctxt.HeadType != objabi.Hcosmo) || ctxt.BuildMode == BuildModeCArchive || *flagOutfile == os.DevNull || *flagApeELF {
 		*FlagSplitDWARF = false
 	}
 

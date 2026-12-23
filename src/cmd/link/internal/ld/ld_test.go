@@ -18,19 +18,29 @@ import (
 
 func TestCosmoSDKContract(t *testing.T) {
 	dir := t.TempDir()
-	sdk := cosmoSDK{
-		compiler: filepath.Join(dir, "cc"),
-		apelink:  filepath.Join(dir, "apelink"),
-		loader:   filepath.Join(dir, "ape-x86_64.elf"),
-	}
-	if err := os.WriteFile(sdk.compiler, nil, 0755); err != nil {
+	cc := filepath.Join(dir, "cc")
+	if err := os.WriteFile(cc, nil, 0755); err != nil {
 		t.Fatal(err)
 	}
-	err := sdk.checkAssets()
-	if err == nil || !strings.Contains(err.Error(), "apelink") {
-		t.Fatalf("checkAssets error = %v, want missing apelink", err)
+	sdk, err := findCosmoSDK(cc, true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each tool needed for an executable with both architectures is
+	// reported when missing.
+	for _, name := range []string{"apelink", "ape-x86_64.elf", "ape-aarch64.elf", "ape-m1.c"} {
+		if err := sdk.checkAssets(); err == nil || !strings.Contains(err.Error(), name) {
+			t.Fatalf("checkAssets error = %v, want missing %s", err, name)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := sdk.checkAssets(); err != nil {
+		t.Fatal(err)
 	}
 }
+
 func TestUndefinedRelocErrors(t *testing.T) {
 	testenv.MustHaveGoBuild(t)
 

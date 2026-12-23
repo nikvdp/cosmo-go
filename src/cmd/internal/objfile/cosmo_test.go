@@ -62,6 +62,13 @@ func TestCosmoSymbols(t *testing.T) {
 		_, err = w.Write(data)
 	}
 	if err == nil {
+		// The symbol table of the other architecture must be ignored.
+		w, err = zw.Create(".symtab.arm64")
+	}
+	if err == nil {
+		_, err = w.Write([]byte("arm64"))
+	}
+	if err == nil {
 		_, err = zw.Create(".cosmo")
 	}
 	if err == nil {

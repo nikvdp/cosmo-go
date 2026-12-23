@@ -50,24 +50,20 @@ func openCosmo(r io.ReaderAt) (rawFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	// An executable for both architectures has a symbol table for each.
+	// Use the one that describes loads.
 	var symtab *zip.File
-	symArch := ""
 	hasCosmoMarker := false
 	for _, f := range zr.File {
 		switch f.Name {
 		case ".cosmo":
 			hasCosmoMarker = true
-		case ".symtab.amd64":
-			symtab, symArch = f, "amd64"
-		case ".symtab.arm64":
-			symtab, symArch = f, "arm64"
+		case ".symtab." + arch:
+			symtab = f
 		}
 	}
 	if !hasCosmoMarker || symtab == nil {
 		return nil, errors.New("Cosmopolitan symbol table not found")
-	}
-	if symArch != arch {
-		return nil, errors.New("Cosmopolitan symbol table architecture mismatch")
 	}
 	if symtab.UncompressedSize64 > maxCosmoSymbolsSize {
 		return nil, errors.New("Cosmopolitan symbol table is too large")
