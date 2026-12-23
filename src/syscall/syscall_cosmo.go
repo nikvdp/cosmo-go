@@ -176,6 +176,7 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sysnb Getppid() (ppid int)
 //sysnb Getuid() (uid int)
 //sys Getrlimit(which int, lim *Rlimit) (err error)
+//sysnb Getrusage(who int, rusage *Rusage) (err error)
 //sys Kill(pid int, signum Signal) (err error)
 //sys Lstat(path string, stat *Stat_t) (err error)
 //sys Nanosleep(time *Timespec, leftover *Timespec) (err error)

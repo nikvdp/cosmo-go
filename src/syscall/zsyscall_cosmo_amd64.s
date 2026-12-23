@@ -67,6 +67,8 @@ TEXT ·libc_getuid_trampoline(SB),NOSPLIT,$0-0
 	JMP	getuid(SB)
 TEXT ·libc_getrlimit_trampoline(SB),NOSPLIT,$0-0
 	JMP	getrlimit(SB)
+TEXT ·libc_getrusage_trampoline(SB),NOSPLIT,$0-0
+	JMP	getrusage(SB)
 TEXT ·libc_kill_trampoline(SB),NOSPLIT,$0-0
 	JMP	kill(SB)
 TEXT ·libc_lstat_trampoline(SB),NOSPLIT,$0-0
