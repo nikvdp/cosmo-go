@@ -67,7 +67,7 @@ TEXT runtime·cosmoLinuxSyscallTrampoline(SB),NOSPLIT|NOFRAME,$0
 	CMPQ	AX, $39
 	JE	getpid_call
 	CMPQ	AX, $60
-	JE	exit_call
+	JE	exit_thread_call
 	CMPQ	AX, $95
 	JE	umask_call
 	CMPQ	AX, $102
@@ -89,7 +89,7 @@ TEXT runtime·cosmoLinuxSyscallTrampoline(SB),NOSPLIT|NOFRAME,$0
 	CMPQ	AX, $186
 	JE	gettid_call
 	CMPQ	AX, $231
-	JE	exit_call
+	JE	exit_group_call
 	MOVQ	$-38, AX	// -ENOSYS
 	JMP	store_result
 
@@ -151,10 +151,19 @@ sync_call:
 	CALL	sync(SB)
 	XORL	AX, AX
 	JMP	store_result
-exit_call:
+exit_thread_call:
+	TESTL	$1, __hostos(SB)	// _HOSTLINUX
+	JZ	unsupported
+	MOVL	8(BX), DI
+	CALL	_Exit1(SB)
+	MOVQ	$0, 0	// _Exit1 must not return.
+exit_group_call:
 	MOVL	8(BX), DI
 	CALL	_Exit(SB)
 	MOVQ	$0, 0	// _Exit must not return.
+unsupported:
+	MOVQ	$-38, AX
+	JMP	store_result
 store_result:
 	MOVQ	AX, 56(BX)
 	RET

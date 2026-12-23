@@ -85,9 +85,9 @@ TEXT runtime·cosmoLinuxSyscallTrampoline(SB),NOSPLIT,$16
 	CMP	$81, R8
 	BEQ	sync_call
 	CMP	$93, R8
-	BEQ	exit_call
+	BEQ	exit_thread_call
 	CMP	$94, R8
-	BEQ	exit_call
+	BEQ	exit_group_call
 	CMP	$148, R8
 	BEQ	getresuid_call
 	CMP	$150, R8
@@ -169,11 +169,21 @@ sync_call:
 	BL	sync(SB)
 	MOVD	$0, R0
 	JMP	store_result
-exit_call:
+exit_thread_call:
+	MOVW	__hostos(SB), R0
+	TBZ	$0, R0, unsupported	// _HOSTLINUX
+	MOVW	8(R19), R0
+	BL	_Exit1(SB)
+	MOVD	$0, R1
+	MOVD	R1, (R1)	// _Exit1 must not return.
+exit_group_call:
 	MOVW	8(R19), R0
 	BL	_Exit(SB)
 	MOVD	$0, R1
 	MOVD	R1, (R1)	// _Exit must not return.
+unsupported:
+	MOVD	$-38, R0
+	JMP	store_result
 store_result:
 	MOVD	R0, 56(R19)
 	RET

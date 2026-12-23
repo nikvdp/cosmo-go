@@ -115,6 +115,7 @@ var bootstrapDirs = []string{
 	"cmd/link",
 	"cmd/link/internal/...",
 	"cmd/preprofile",
+	"cmd/vendor/golang.org/x/arch/x86/x86asm",
 	"cmd/vendor/golang.org/x/mod/internal/lazyregexp",
 	"cmd/vendor/golang.org/x/mod/modfile",
 	"cmd/vendor/golang.org/x/mod/module",
