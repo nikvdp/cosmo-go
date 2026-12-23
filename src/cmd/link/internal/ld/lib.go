@@ -596,11 +596,11 @@ func (ctxt *Link) loadlib() {
 	// We now have enough information to determine the link mode.
 	determineLinkMode(ctxt)
 
-	if ctxt.LinkMode == LinkExternal && !iscgo && !(buildcfg.GOOS == "darwin" && ctxt.BuildMode != BuildModePlugin && ctxt.Arch.Family == sys.AMD64) && !(buildcfg.GOOS == "cosmo" && buildcfg.Experiment.RuntimeCgoPurego) {
-		// External linking normally needs runtime/cgo to initialize TLS. Cosmo's
-		// runtime initializes libcosmo TLS directly, so a pure Go program must not
-		// be classified as cgo merely because its static C ABI requires the host
-		// linker.
+	if ctxt.LinkMode == LinkExternal && !iscgo && !(buildcfg.GOOS == "darwin" && ctxt.BuildMode != BuildModePlugin && ctxt.Arch.Family == sys.AMD64) {
+		// This indicates a user requested -linkmode=external.
+		// The startup code uses an import of runtime/cgo to decide
+		// whether to initialize the TLS.  So give it one. This could
+		// be handled differently but it's an unusual case.
 		if lib := loadinternal(ctxt, "runtime/cgo"); lib != nil && lib.Shlib == "" {
 			if ctxt.BuildMode == BuildModeShared || ctxt.linkShared {
 				Exitf("cannot implicitly include runtime/cgo in a shared library")
