@@ -67,5 +67,3 @@ func Getgrouplist(name *byte, gid uint32, groups *uint32, n *int32) int32 {
 	return int32(r)
 }
 
-//go:linkname syscall_syscallX syscall.syscallX
-func syscall_syscallX(fn, a1, a2, a3 uintptr) (uintptr, uintptr, syscall.Errno)
