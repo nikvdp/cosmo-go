@@ -129,7 +129,7 @@ cosmo_amd64 | cosmo_arm64)
 	#   go run mkcosmoabi.go $GOARCH
 	#
 	# The libc-facing types and generated call wrappers remain Cosmo-specific.
-	GOOSARCH_in="syscall_cosmo_sock.go syscall_cosmo_$GOARCH.go"
+	GOOSARCH_in="syscall_cosmo_sock.go syscall_cosmo_$GOARCH.go abi_libc_cosmo.go"
 	mkerrors=
 	mksyscall="./mksyscall.pl -cosmo"
 	mkasm="go run mkasm.go"

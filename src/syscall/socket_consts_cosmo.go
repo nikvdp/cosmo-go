@@ -221,6 +221,7 @@ var hostSIOCGIFINDEX uint64
 //go:linkname hostSIOCGIFHWADDR SIOCGIFHWADDR
 var hostSIOCGIFHWADDR uint64
 
+//go:nosplit
 func socketFamilyToHost(family int) int {
 	if family == AF_INET6 {
 		return int(hostAFINET6)
@@ -235,11 +236,13 @@ func socketFamilyFromHost(family uint16) uint16 {
 }
 func hostIsWindows() bool { return socketHostOS&hostWindows != 0 }
 
+//go:nosplit
 func socketHostIsLinux() bool { return socketHostOS&hostLinux != 0 }
 func socketHostIsBSD() bool {
 	return socketHostOS&(hostXNU|hostOpenBSD|hostFreeBSD|hostNetBSD) != 0
 }
 
+//go:nosplit
 func socketTypeToHost(typ int) int {
 	host := typ & ^(SOCK_NONBLOCK | SOCK_CLOEXEC)
 	if typ&SOCK_NONBLOCK != 0 {
@@ -251,6 +254,7 @@ func socketTypeToHost(typ int) int {
 	return host
 }
 
+//go:nosplit
 func msgFlagsToHost(flags int) int {
 	table := [...]struct {
 		goValue   int
@@ -270,6 +274,7 @@ func msgFlagsToHost(flags int) int {
 	return out
 }
 
+//go:nosplit
 func msgFlagsFromHost(flags int) int {
 	table := [...]struct {
 		goValue   int
@@ -289,6 +294,7 @@ func msgFlagsFromHost(flags int) int {
 	return out
 }
 
+//go:nosplit
 func sockoptToHost(level, opt int) (int, int) {
 	if level == SOL_SOCKET {
 		level = int(hostSOLSocket)

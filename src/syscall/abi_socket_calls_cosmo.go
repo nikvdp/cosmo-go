@@ -12,110 +12,125 @@ import (
 )
 
 //go:nosplit
-func cosmoCallSocket(raw bool, a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
-	return cosmoCall3(raw, abi.FuncPCABI0(libc_socket_trampoline), uintptr(socketFamilyToHost(int(a1))), uintptr(socketTypeToHost(int(a2))), a3)
+func cosmoCallSocket(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+	return rawSyscall(abi.FuncPCABI0(libc_socket_trampoline), uintptr(socketFamilyToHost(int(a1))), uintptr(socketTypeToHost(int(a2))), a3)
+
 }
 
 //go:nosplit
-func cosmoCallSocketpair(raw bool, a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
-	return cosmoCall6(raw, abi.FuncPCABI0(libc_socketpair_trampoline), uintptr(socketFamilyToHost(int(a1))), uintptr(socketTypeToHost(int(a2))), a3, a4, 0, 0)
+func cosmoCallSocketpair(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+	return rawSyscall6(abi.FuncPCABI0(libc_socketpair_trampoline), uintptr(socketFamilyToHost(int(a1))), uintptr(socketTypeToHost(int(a2))), a3, a4, 0, 0)
+
 }
 
 //go:nosplit
-func cosmoCallBind(raw bool, a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+func cosmoCallBind(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
 	if !socketHostIsLinux() {
 		return ^uintptr(0), 0, EOPNOTSUPP
 	}
-	return cosmoCall3(raw, abi.FuncPCABI0(libc_bind_trampoline), a1, a2, a3)
+	return rawSyscall(abi.FuncPCABI0(libc_bind_trampoline), a1, a2, a3)
+
 }
 
 //go:nosplit
-func cosmoCallConnect(raw bool, a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+func cosmoCallConnect(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
 	if !socketHostIsLinux() {
 		return ^uintptr(0), 0, EOPNOTSUPP
 	}
-	return cosmoCall3(raw, abi.FuncPCABI0(libc_connect_trampoline), a1, a2, a3)
+	return rawSyscall(abi.FuncPCABI0(libc_connect_trampoline), a1, a2, a3)
+
 }
 
 //go:nosplit
-func cosmoCallListen(raw bool, a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
-	return cosmoCall3(raw, abi.FuncPCABI0(libc_listen_trampoline), a1, a2, 0)
+func cosmoCallListen(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+	return rawSyscall(abi.FuncPCABI0(libc_listen_trampoline), a1, a2, 0)
+
 }
 
 //go:nosplit
-func cosmoCallAccept4(raw bool, a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+func cosmoCallAccept4(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
 	if !socketHostIsLinux() {
 		return ^uintptr(0), 0, EOPNOTSUPP
 	}
-	return cosmoCall6(raw, abi.FuncPCABI0(libc_accept4_trampoline), a1, a2, a3, uintptr(socketTypeToHost(int(a4))), 0, 0)
+	return rawSyscall6(abi.FuncPCABI0(libc_accept4_trampoline), a1, a2, a3, uintptr(socketTypeToHost(int(a4))), 0, 0)
+
 }
 
 //go:nosplit
-func cosmoCallGetsockname(raw bool, a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+func cosmoCallGetsockname(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
 	if !socketHostIsLinux() {
 		return ^uintptr(0), 0, EOPNOTSUPP
 	}
-	return cosmoCall3(raw, abi.FuncPCABI0(libc_getsockname_trampoline), a1, a2, a3)
+	return rawSyscall(abi.FuncPCABI0(libc_getsockname_trampoline), a1, a2, a3)
+
 }
 
 //go:nosplit
-func cosmoCallGetpeername(raw bool, a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+func cosmoCallGetpeername(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
 	if !socketHostIsLinux() {
 		return ^uintptr(0), 0, EOPNOTSUPP
 	}
-	return cosmoCall3(raw, abi.FuncPCABI0(libc_getpeername_trampoline), a1, a2, a3)
+	return rawSyscall(abi.FuncPCABI0(libc_getpeername_trampoline), a1, a2, a3)
+
 }
 
 //go:nosplit
-func cosmoCallSendto(raw bool, a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+func cosmoCallSendto(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
 	if !socketHostIsLinux() {
 		return ^uintptr(0), 0, EOPNOTSUPP
 	}
-	return cosmoCall6X(raw, abi.FuncPCABI0(libc_sendto_trampoline), a1, a2, a3, uintptr(msgFlagsToHost(int(a4))), a5, a6)
+	return rawSyscall6X(abi.FuncPCABI0(libc_sendto_trampoline), a1, a2, a3, uintptr(msgFlagsToHost(int(a4))), a5, a6)
+
 }
 
 //go:nosplit
-func cosmoCallRecvfrom(raw bool, a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+func cosmoCallRecvfrom(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
 	if !socketHostIsLinux() {
 		return ^uintptr(0), 0, EOPNOTSUPP
 	}
-	return cosmoCall6X(raw, abi.FuncPCABI0(libc_recvfrom_trampoline), a1, a2, a3, uintptr(msgFlagsToHost(int(a4))), a5, a6)
+	return rawSyscall6X(abi.FuncPCABI0(libc_recvfrom_trampoline), a1, a2, a3, uintptr(msgFlagsToHost(int(a4))), a5, a6)
+
 }
 
 //go:nosplit
-func cosmoCallSetsockopt(raw bool, a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+func cosmoCallSetsockopt(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
 	level, opt := sockoptToHost(int(a2), int(a3))
-	return cosmoCall6(raw, abi.FuncPCABI0(libc_setsockopt_trampoline), a1, uintptr(level), uintptr(opt), a4, a5, 0)
+	return rawSyscall6(abi.FuncPCABI0(libc_setsockopt_trampoline), a1, uintptr(level), uintptr(opt), a4, a5, 0)
+
 }
 
 //go:nosplit
-func cosmoCallGetsockopt(raw bool, a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+func cosmoCallGetsockopt(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
 	level, opt := sockoptToHost(int(a2), int(a3))
-	return cosmoCall6(raw, abi.FuncPCABI0(libc_getsockopt_trampoline), a1, uintptr(level), uintptr(opt), a4, a5, 0)
+	return rawSyscall6(abi.FuncPCABI0(libc_getsockopt_trampoline), a1, uintptr(level), uintptr(opt), a4, a5, 0)
+
 }
 
 //go:nosplit
-func cosmoCallShutdown(raw bool, a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
-	return cosmoCall3(raw, abi.FuncPCABI0(libc_shutdown_trampoline), a1, a2, 0)
+func cosmoCallShutdown(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+	return rawSyscall(abi.FuncPCABI0(libc_shutdown_trampoline), a1, a2, 0)
+
 }
 
 //go:nosplit
-func cosmoCallSendmsg(raw bool, a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+func cosmoCallSendmsg(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
 	if !socketHostIsLinux() {
 		return ^uintptr(0), 0, EOPNOTSUPP
 	}
-	return cosmoCall3(raw, abi.FuncPCABI0(libc_sendmsg_trampoline), a1, a2, uintptr(msgFlagsToHost(int(a3))))
+	return rawSyscall(abi.FuncPCABI0(libc_sendmsg_trampoline), a1, a2, uintptr(msgFlagsToHost(int(a3))))
+
 }
 
 //go:nosplit
-func cosmoCallRecvmsg(raw bool, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) {
+func cosmoCallRecvmsg(a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) {
 	if !socketHostIsLinux() {
 		return ^uintptr(0), 0, EOPNOTSUPP
 	}
-	r1, r2, err = cosmoCall3(raw, abi.FuncPCABI0(libc_recvmsg_trampoline), a1, a2, uintptr(msgFlagsToHost(int(a3))))
+	r1, r2, err = rawSyscall(abi.FuncPCABI0(libc_recvmsg_trampoline), a1, a2, uintptr(msgFlagsToHost(int(a3))))
 	if err == 0 && a2 != 0 {
 		m := (*Msghdr)(unsafe.Pointer(a2))
 		m.Flags = int32(msgFlagsFromHost(int(m.Flags)))
 	}
 	return
+
 }

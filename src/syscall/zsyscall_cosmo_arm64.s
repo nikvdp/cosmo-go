@@ -209,3 +209,15 @@ TEXT ·libc_writev_trampoline(SB),NOSPLIT,$0-0
 	JMP	writev(SB)
 TEXT ·libc_dup3_trampoline(SB),NOSPLIT,$0-0
 	JMP	dup3(SB)
+TEXT ·libc_fdatasync_trampoline(SB),NOSPLIT,$0-0
+	JMP	fdatasync(SB)
+TEXT ·libc_getresgid_trampoline(SB),NOSPLIT,$0-0
+	JMP	getresgid(SB)
+TEXT ·libc_getresuid_trampoline(SB),NOSPLIT,$0-0
+	JMP	getresuid(SB)
+TEXT ·libc_getsid_trampoline(SB),NOSPLIT,$0-0
+	JMP	getsid(SB)
+TEXT ·libc_gettid_trampoline(SB),NOSPLIT,$0-0
+	JMP	gettid(SB)
+TEXT ·libc_sync_trampoline(SB),NOSPLIT,$0-0
+	JMP	sync(SB)

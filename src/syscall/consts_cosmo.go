@@ -83,23 +83,74 @@ var hostClockRealtime int32
 //go:linkname hostClockMonotonic CLOCK_MONOTONIC
 var hostClockMonotonic int32
 
+//go:cgo_import_static CLOCK_PROCESS_CPUTIME_ID
+//go:linkname hostClockProcessCputimeID CLOCK_PROCESS_CPUTIME_ID
+var hostClockProcessCputimeID int32
+
+//go:cgo_import_static CLOCK_THREAD_CPUTIME_ID
+//go:linkname hostClockThreadCputimeID CLOCK_THREAD_CPUTIME_ID
+var hostClockThreadCputimeID int32
+
+//go:cgo_import_static CLOCK_BOOTTIME
+//go:linkname hostClockBoottime CLOCK_BOOTTIME
+var hostClockBoottime int32
+
+//go:cgo_import_static MS_ASYNC
+//go:linkname hostMsAsync MS_ASYNC
+var hostMsAsync int32
+
+//go:cgo_import_static MS_INVALIDATE
+//go:linkname hostMsInvalidate MS_INVALIDATE
+var hostMsInvalidate int32
+
+//go:cgo_import_static MS_SYNC
+//go:linkname hostMsSync MS_SYNC
+var hostMsSync int32
+
+// The translators run inside raw system calls, so they must be nosplit.
+
+//go:nosplit
 func clockToHost(clock int) int {
 	switch clock {
 	case 0: // Linux CLOCK_REALTIME
 		return int(hostClockRealtime)
 	case 1: // Linux CLOCK_MONOTONIC
 		return int(hostClockMonotonic)
+	case 2: // Linux CLOCK_PROCESS_CPUTIME_ID
+		return int(hostClockProcessCputimeID)
+	case 3: // Linux CLOCK_THREAD_CPUTIME_ID
+		return int(hostClockThreadCputimeID)
+	case 7: // Linux CLOCK_BOOTTIME
+		return int(hostClockBoottime)
 	default:
 		return clock
 	}
 }
 
+//go:nosplit
+func msyncFlagsToHost(flags int) int {
+	out := flags &^ (MS_ASYNC | MS_INVALIDATE | MS_SYNC)
+	if flags&MS_ASYNC != 0 {
+		out |= int(hostMsAsync)
+	}
+	if flags&MS_INVALIDATE != 0 {
+		out |= int(hostMsInvalidate)
+	}
+	if flags&MS_SYNC != 0 {
+		out |= int(hostMsSync)
+	}
+	return out
+}
+
+//go:nosplit
 func dirfdToHost(fd int) int {
 	if fd == atFDCWD {
 		return int(hostATFDCWD)
 	}
 	return fd
 }
+
+//go:nosplit
 func atFlagsToHost(flags int) int {
 	out := flags & ^(atSymlinkNofollow | atRemovedir | atEaccess | atEmptyPath)
 	if flags&atSymlinkNofollow != 0 {
@@ -116,18 +167,24 @@ func atFlagsToHost(flags int) int {
 	}
 	return out
 }
+
+//go:nosplit
 func mmapFlagsToHost(flags int) int {
 	if flags&MAP_ANON == 0 {
 		return flags
 	}
 	return flags&^MAP_ANON | int(hostMapAnonymous)
 }
+
+//go:nosplit
 func waitFlagsToHost(flags int) int {
 	if flags&WCONTINUED == 0 {
 		return flags
 	}
 	return flags&^WCONTINUED | int(hostWContinued)
 }
+
+//go:nosplit
 func openFlagsToHost(flags int) int {
 	if flags&O_DIRECTORY != 0 {
 		flags = flags&^O_DIRECTORY | hostODirectory
@@ -137,6 +194,8 @@ func openFlagsToHost(flags int) int {
 	}
 	return flags
 }
+
+//go:nosplit
 func fcntlCmdToHost(cmd int) int {
 	switch cmd {
 	case F_GETLK:
@@ -148,6 +207,8 @@ func fcntlCmdToHost(cmd int) int {
 	}
 	return cmd
 }
+
+//go:nosplit
 func flockToHost(lk *Flock_t) Flock_t {
 	h := *lk
 	switch h.Type {
@@ -158,6 +219,8 @@ func flockToHost(lk *Flock_t) Flock_t {
 	}
 	return h
 }
+
+//go:nosplit
 func flockFromHost(lk *Flock_t) {
 	switch int64(lk.Type) {
 	case hostFRdlck:

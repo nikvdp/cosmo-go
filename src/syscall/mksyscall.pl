@@ -272,7 +272,7 @@ while(<>) {
 		print STDERR "$ARGV:$.: too many arguments to system call\n";
 	}
 
-	if ($darwin || $cosmo || ($openbsd && $libc)) {
+	if (@out && ($darwin || $cosmo || ($openbsd && $libc))) {
 		# Use extended versions for calls that generate a 64-bit result.
 		my ($name, $type) = parseparam($out[0]);
 		if ($type eq "int64" || ($type eq "uintptr" && $_32bit eq "")) {

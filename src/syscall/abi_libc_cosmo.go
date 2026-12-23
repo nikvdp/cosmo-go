@@ -14,3 +14,12 @@ package syscall
 //sys readvLibc(fd int, iov *Iovec, iovcnt int) (n int, err error) = readv
 //sys writevLibc(fd int, iov *Iovec, iovcnt int) (n int, err error) = writev
 //sys dup3Libc(oldfd int, newfd int, flags int) (err error) = dup3
+
+// Reached only through the numeric dispatcher.
+
+//sys fdatasyncLibc(fd int) (err error) = fdatasync
+//sys getresgidLibc(rgid *uint32, egid *uint32, sgid *uint32) (err error) = getresgid
+//sys getresuidLibc(ruid *uint32, euid *uint32, suid *uint32) (err error) = getresuid
+//sys getsidLibc(pid int) (sid int, err error) = getsid
+//sys gettidLibc() (tid int) = gettid
+//sys syncLibc() = sync

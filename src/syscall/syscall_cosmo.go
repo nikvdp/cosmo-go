@@ -25,13 +25,6 @@ func rawSyscall6(fn, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno)
 func rawSyscall6X(fn, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno)
 func syscallPtr(fn, a1, a2, a3 uintptr) (r1, r2 uintptr, err Errno)
 
-func Syscall(trap, a1, a2, a3 uintptr) (r1, r2 uintptr, err Errno)              { return 0, 0, ENOSYS }
-func Syscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) { return 0, 0, ENOSYS }
-func RawSyscall(trap, a1, a2, a3 uintptr) (r1, r2 uintptr, err Errno)           { return 0, 0, ENOSYS }
-func RawSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) {
-	return 0, 0, ENOSYS
-}
-
 func Access(path string, mode uint32) error       { return faccessatHost(int(hostATFDCWD), path, mode, 0) }
 func Chown(path string, uid, gid int) error       { return fchownatHost(int(hostATFDCWD), path, uid, gid, 0) }
 func Creat(path string, mode uint32) (int, error) { return Open(path, O_CREAT|O_WRONLY|O_TRUNC, mode) }
