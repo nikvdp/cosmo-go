@@ -263,10 +263,10 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sys renameatHost(olddirfd int, oldpath string, newdirfd int, newpath string) (err error) = renameat
 //sys symlinkatHost(oldpath string, newdirfd int, newpath string) (err error) = symlinkat
 //sys unlinkatHost(dirfd int, path string, flags int) (err error) = unlinkat
+//sys getcwd(buf []byte) (n int, err error) = __getcwd
 //sys fstatatHost(dirfd int, path string, stat *Stat_t, flags int) (err error) = fstatat
 //sys utimensatHost(dirfd int, path string, times *[2]Timespec, flag int) (err error) = utimensat
 //sysnb pipe2(p *[2]_C_int, flags int) (err error)
-//sys getcwd(buf []byte) (n int, err error)
 //sys getgroups(n int, list *_Gid_t) (nn int, err error)
 //sys Chdir(path string) (err error)
 //sys Chmod(path string, mode uint32) (err error) = chmod
