@@ -45,6 +45,8 @@ TEXT ·libc_fchmod_trampoline(SB),NOSPLIT,$0-0
 	JMP	fchmod(SB)
 TEXT ·libc_fchown_trampoline(SB),NOSPLIT,$0-0
 	JMP	fchown(SB)
+TEXT ·libc_flock_trampoline(SB),NOSPLIT,$0-0
+	JMP	flock(SB)
 TEXT ·libc_fstat_trampoline(SB),NOSPLIT,$0-0
 	JMP	fstat(SB)
 TEXT ·libc_fsync_trampoline(SB),NOSPLIT,$0-0

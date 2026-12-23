@@ -55,6 +55,13 @@ const (
 	MAP_FIXED     = 0x10
 	MAP_ANON      = 0x20
 	MAP_ANONYMOUS = MAP_ANON
+	LOCK_SH       = 1
+	LOCK_EX       = 2
+	LOCK_NB       = 4
+	LOCK_UN       = 8
+
+	MADV_NORMAL = 0
+	MADV_RANDOM = 1
 
 	RLIMIT_CPU    = 0
 	RLIMIT_FSIZE  = 1
