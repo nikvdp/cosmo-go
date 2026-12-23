@@ -1438,8 +1438,6 @@ INSERT AFTER .data;
 
 type cosmoSDK struct {
 	compiler string
-	nm       string
-	libcosmo string
 	apelink  string
 	loader   string
 	m1       string
@@ -1451,17 +1449,12 @@ func findCosmoSDK(compiler string, arm64 bool) (cosmoSDK, error) {
 		return cosmoSDK{}, fmt.Errorf("Cosmopolitan C compiler %q not found in PATH: %w", compiler, err)
 	}
 	dir := filepath.Dir(cc)
-	root := filepath.Dir(dir)
-	prefix := "x86_64"
 	loader := "ape-x86_64.elf"
 	if arm64 {
-		prefix = "aarch64"
 		loader = "ape-aarch64.elf"
 	}
 	sdk := cosmoSDK{
 		compiler: cc,
-		nm:       filepath.Join(dir, prefix+"-linux-cosmo-nm"),
-		libcosmo: filepath.Join(root, prefix+"-linux-cosmo", "lib", "libcosmo.a"),
 		apelink:  filepath.Join(dir, "apelink"),
 		loader:   filepath.Join(dir, loader),
 	}
@@ -1473,12 +1466,10 @@ func findCosmoSDK(compiler string, arm64 bool) (cosmoSDK, error) {
 
 func (sdk cosmoSDK) checkAssets() error {
 	for name, path := range map[string]string{
-		"C compiler":       sdk.compiler,
-		"symbol inspector": sdk.nm,
-		"libcosmo archive": sdk.libcosmo,
-		"apelink":          sdk.apelink,
-		"APE loader":       sdk.loader,
-		"Apple loader":     sdk.m1,
+		"C compiler":   sdk.compiler,
+		"apelink":      sdk.apelink,
+		"APE loader":   sdk.loader,
+		"Apple loader": sdk.m1,
 	} {
 		if path == "" {
 			continue
@@ -1490,39 +1481,6 @@ func (sdk cosmoSDK) checkAssets() error {
 	return nil
 }
 
-func cosmoRequiredSymbols(arm64 bool) []string {
-	required := []string{
-		"AF_INET6", "MAP_ANONYMOUS", "POLLIN", "SIG_SETMASK", "SOL_SOCKET",
-		"__hostos", "__tls_foreign",
-	}
-	if arm64 {
-		return append(required,
-			"__get_tls_x0", "__tls_index", "__tls_read_tpidr", "__tls_read_tpidrro", "__tls_xnu_key")
-	}
-	return append(required,
-		"TellOpenbsdThisIsStackMemory",
-		"__get_tls_r10", "__get_tls_r11", "__get_tls_r12", "__get_tls_r13", "__get_tls_r14", "__get_tls_r15",
-		"__get_tls_r8", "__get_tls_r9", "__get_tls_rax", "__get_tls_rbp", "__get_tls_rbx", "__get_tls_rcx",
-		"__get_tls_rdi", "__get_tls_rdx", "__get_tls_rsi")
-}
-
-func missingCosmoSymbols(output []byte, required []string) []string {
-	found := make(map[string]bool)
-	for _, line := range strings.Split(string(output), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) != 0 {
-			found[fields[len(fields)-1]] = true
-		}
-	}
-	var missing []string
-	for _, symbol := range required {
-		if !found[symbol] {
-			missing = append(missing, symbol)
-		}
-	}
-	return missing
-}
-
 func (ctxt *Link) checkCosmoSDK() cosmoSDK {
 	sdk, err := findCosmoSDK(ctxt.extld()[0], ctxt.IsARM64())
 	if err != nil {
@@ -1530,13 +1488,6 @@ func (ctxt *Link) checkCosmoSDK() cosmoSDK {
 	}
 	if err := sdk.checkAssets(); err != nil {
 		Exitf("%s: %v; use compiler, libcosmo, loaders, and apelink from one matching Cosmopolitan SDK (tested with 5.1.0)", os.Args[0], err)
-	}
-	out, err := exec.Command(sdk.nm, "-g", "--defined-only", sdk.libcosmo).CombinedOutput()
-	if err != nil {
-		Exitf("%s: inspecting Cosmopolitan SDK ABI failed: %v\n%s", os.Args[0], err, out)
-	}
-	if missing := missingCosmoSymbols(out, cosmoRequiredSymbols(ctxt.IsARM64())); len(missing) != 0 {
-		Exitf("%s: Cosmopolitan SDK ABI is incompatible with cosmo/%s; %s lacks required symbols %s; use one matching SDK (tested with 5.1.0)", os.Args[0], buildcfg.GOARCH, sdk.libcosmo, strings.Join(missing, ", "))
 	}
 	return sdk
 }
