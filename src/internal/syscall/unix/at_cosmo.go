@@ -48,32 +48,32 @@ func Symlinkat(oldpath string, newdirfd int, newpath string) error {
 }
 func UnlinkatRaw(dirfd int, path string, flags int) error { return unlinkat(dirfd, path, flags) }
 
-//go:linkname unlinkat syscall.unlinkat
+//go:linkname unlinkat syscall.CosmoUnlinkat
 func unlinkat(dirfd int, path string, flags int) error
 
-//go:linkname openat syscall.openat
+//go:linkname openat syscall.CosmoOpenat
 func openat(dirfd int, path string, flags int, perm uint32) (int, error)
 
-//go:linkname fstatat syscall.fstatat
+//go:linkname fstatat syscall.CosmoFstatat
 func fstatat(dirfd int, path string, stat *syscall.Stat_t, flags int) error
 
-//go:linkname fchmodat syscall.fchmodat
+//go:linkname fchmodat syscall.CosmoFchmodat
 func fchmodat(dirfd int, path string, mode uint32) error
 
-//go:linkname fchownat syscall.fchownat
+//go:linkname fchownat syscall.CosmoFchownat
 func fchownat(dirfd int, path string, uid, gid int, flags int) error
 
-//go:linkname linkat syscall.Linkat
+//go:linkname linkat syscall.CosmoLinkat
 func linkat(olddirfd int, oldpath string, newdirfd int, newpath string, flags int) error
 
-//go:linkname mkdirat syscall.Mkdirat
+//go:linkname mkdirat syscall.CosmoMkdirat
 func mkdirat(dirfd int, path string, mode uint32) error
 
-//go:linkname readlinkat syscall.readlinkat
+//go:linkname readlinkat syscall.CosmoReadlinkat
 func readlinkat(dirfd int, path string, buf []byte) (int, error)
 
-//go:linkname renameat syscall.Renameat
+//go:linkname renameat syscall.CosmoRenameat
 func renameat(olddirfd int, oldpath string, newdirfd int, newpath string) error
 
-//go:linkname symlinkat syscall.symlinkat
+//go:linkname symlinkat syscall.CosmoSymlinkat
 func symlinkat(oldpath string, newdirfd int, newpath string) error
