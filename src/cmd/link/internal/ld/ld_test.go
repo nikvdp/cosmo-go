@@ -16,6 +16,33 @@ import (
 	"testing"
 )
 
+func TestCosmoSDKContract(t *testing.T) {
+	t.Run("missing asset", func(t *testing.T) {
+		dir := t.TempDir()
+		sdk := cosmoSDK{
+			compiler: filepath.Join(dir, "cc"),
+			nm:       filepath.Join(dir, "nm"),
+			libcosmo: filepath.Join(dir, "libcosmo.a"),
+			apelink:  filepath.Join(dir, "apelink"),
+			loader:   filepath.Join(dir, "ape-x86_64.elf"),
+		}
+		if err := os.WriteFile(sdk.compiler, nil, 0755); err != nil {
+			t.Fatal(err)
+		}
+		err := sdk.checkAssets()
+		if err == nil || !strings.Contains(err.Error(), "symbol inspector") {
+			t.Fatalf("checkAssets error = %v, want missing symbol inspector", err)
+		}
+	})
+
+	t.Run("missing private symbol", func(t *testing.T) {
+		output := []byte("000000 T __hostos\n000008 D MAP_ANONYMOUS\n")
+		missing := missingCosmoSymbols(output, []string{"__hostos", "MAP_ANONYMOUS", "__tls_xnu_key"})
+		if got, want := strings.Join(missing, ","), "__tls_xnu_key"; got != want {
+			t.Fatalf("missingCosmoSymbols = %q, want %q", got, want)
+		}
+	})
+}
 func TestUndefinedRelocErrors(t *testing.T) {
 	testenv.MustHaveGoBuild(t)
 
