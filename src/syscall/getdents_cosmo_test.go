@@ -4,32 +4,35 @@
 
 //go:build cosmo
 
-package syscall
+package syscall_test
 
-import "testing"
+import (
+	"syscall"
+	"testing"
+)
 
 func TestCosmoTranslateGetdents64OpenBSD(t *testing.T) {
 	buf := make([]byte, 64)
-	putOpenBSDDirent(buf, 0, 32, 9, 77, 8, "obs")
-	putOpenBSDDirent(buf, 32, 32, 10, 88, 4, "two")
+	syscall.PutOpenBSDDirentForTest(buf, 0, 32, 9, 77, 8, "obs")
+	syscall.PutOpenBSDDirentForTest(buf, 32, 32, 10, 88, 4, "two")
 
-	n, errno := cosmoTranslateGetdents64(buf, 64)
+	n, errno := syscall.TranslateGetdents64ForTest(buf, 64)
 	if errno != 0 || n != 48 {
 		t.Fatalf("translate = %d, %v; want 48, 0", n, errno)
 	}
-	if got := cosmoUint64(buf[:8]); got != 9 {
+	if got := syscall.CosmoUint64ForTest(buf[:8]); got != 9 {
 		t.Fatalf("first inode = %d, want 9", got)
 	}
-	if got := int64(cosmoUint64(buf[8:16])); got != 77 {
+	if got := int64(syscall.CosmoUint64ForTest(buf[8:16])); got != 77 {
 		t.Fatalf("first offset = %d, want 77", got)
 	}
 	if got := string(buf[19:22]); got != "obs" {
 		t.Fatalf("first name = %q, want obs", got)
 	}
-	if got := cosmoUint64(buf[24:32]); got != 10 {
+	if got := syscall.CosmoUint64ForTest(buf[24:32]); got != 10 {
 		t.Fatalf("second inode = %d, want 10", got)
 	}
-	if got := int64(cosmoUint64(buf[32:40])); got != 88 {
+	if got := int64(syscall.CosmoUint64ForTest(buf[32:40])); got != 88 {
 		t.Fatalf("second offset = %d, want 88", got)
 	}
 	if got := string(buf[43:46]); got != "two" {
@@ -41,30 +44,20 @@ func TestCosmoTranslateGetdents64RejectsMalformedRecord(t *testing.T) {
 	buf := make([]byte, 32)
 	buf[16] = 23 // shorter than the native OpenBSD header
 	buf[19] = 3
-	if _, errno := cosmoTranslateGetdents64(buf, len(buf)); errno != EIO {
+	if _, errno := syscall.TranslateGetdents64ForTest(buf, len(buf)); errno != syscall.EIO {
 		t.Fatalf("malformed record errno = %v, want EIO", errno)
 	}
 }
 
 func TestCosmoTranslateGetdents64EOF(t *testing.T) {
 	buf := make([]byte, 64)
-	if n, errno := cosmoTranslateGetdents64(buf, 0); n != 0 || errno != 0 {
+	if n, errno := syscall.TranslateGetdents64ForTest(buf, 0); n != 0 || errno != 0 {
 		t.Fatalf("EOF = %d, %v; want 0, 0", n, errno)
 	}
 }
 
 func TestCosmoCallGetdents64RejectsShortBuffer(t *testing.T) {
-	if _, _, errno := cosmoCallGetdents64(0, 0, 0, 0, 0, 0); errno != EINVAL {
+	if _, _, errno := syscall.CallGetdents64ForTest(0, 0, 0); errno != syscall.EINVAL {
 		t.Fatalf("zero-length buffer errno = %v, want EINVAL", errno)
 	}
-}
-
-func putOpenBSDDirent(buf []byte, pos int, reclen uint16, ino uint64, off int64, typ byte, name string) {
-	putCosmoUint64(buf[pos:pos+8], ino)
-	putCosmoUint64(buf[pos+8:pos+16], uint64(off))
-	buf[pos+16] = byte(reclen)
-	buf[pos+17] = byte(reclen >> 8)
-	buf[pos+18] = typ
-	buf[pos+19] = byte(len(name))
-	copy(buf[pos+24:], name)
 }
