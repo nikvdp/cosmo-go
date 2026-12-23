@@ -7,9 +7,11 @@ package runtime
 // Values from Cosmopolitan Libc's headers, which use Linux numbering
 // on every host.
 const (
-	_EPERM  = 1
-	_EINTR  = 4
-	_EAGAIN = 11
+	_EPERM     = 1
+	_EINTR     = 4
+	_EAGAIN    = 11
+	_ENOMEM    = 12
+	_ETIMEDOUT = 110
 
 	_O_WRONLY   = 0x1
 	_O_CREAT    = 0x40
