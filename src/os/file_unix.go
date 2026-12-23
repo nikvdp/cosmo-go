@@ -383,15 +383,20 @@ func Remove(name string) error {
 }
 
 func tempDir() string {
-	dir := Getenv("TMPDIR")
-	if dir == "" {
-		if runtime.GOOS == "android" {
-			dir = "/data/local/tmp"
-		} else {
-			dir = "/tmp"
+	if dir := Getenv("TMPDIR"); dir != "" {
+		return dir
+	}
+	if runtime.GOOS == "cosmo" && unix.HostIsWindows() {
+		for _, name := range [...]string{"TMP", "TEMP", "USERPROFILE", "WINDIR"} {
+			if dir := Getenv(name); dir != "" {
+				return dir
+			}
 		}
 	}
-	return dir
+	if runtime.GOOS == "android" {
+		return "/data/local/tmp"
+	}
+	return "/tmp"
 }
 
 // Link creates newname as a hard link to the oldname file.
