@@ -4,9 +4,9 @@ This directory is an offline, relocatable test kit for later execution on a
 physical Intel Mac or Apple Silicon Mac. It contains exact native
 Cosmopolitan executables with checksummed provenance and prior proof recorded
 per artifact in `manifest.tsv`. The current arm64 smoke passed Linux and
-FreeBSD; some other arm64 regressions remain compile/link-only until their
-queued execution completes. These are not macOS-specific rebuilds and do not
-contain host-specific Go payloads.
+FreeBSD. Current arm64 runtime, syscall, and Hugo receipts are still required
+before the complete-matrix gate opens. These are not macOS-specific rebuilds
+and do not contain host-specific Go payloads.
 
 No macOS result is claimed until this kit is run on a Mac.
 
@@ -83,15 +83,14 @@ and no resolver compatibility claim should be inferred from their results.
 - Unmodified `mattn/go-sqlite3` v1.14.33 database proof for amd64 and arm64,
   functionally exercised on Linux native and full-system arm64 Linux.
 
-The signal-only amd64 runtime test, stale failing arm64 runtime test, and
-compile-only arm64 syscall/CGO files are excluded until fresh same-SHA full
-regressions pass on their target Linux architecture.
-The provisional soak artifact was excluded after its owner retracted it. The
-pre-Getwd-fix SQLite artifact is retained only as historical evidence outside
-this kit and is not executed. Real CLI, web, and corrected SQLite applications
-are added only as owner-certified amd64/arm64 pairs after functional
-acceptance. `manifest.tsv` records exact hashes, provenance, and prior
-execution environments.
+Fresh amd64 runtime proof is included. Current arm64 runtime and syscall
+artifacts remain excluded until same-SHA full-system Linux receipts arrive.
+The provisional soak artifact was excluded after its owner retracted it.
+Superseded SQLite diagnostics remain historical evidence outside this kit and
+are not executed. Real CLI and corrected SQLite pairs are owner-certified;
+Hugo binaries are added only after both per-ISA functional receipts arrive.
+`manifest.tsv` records exact hashes, provenance, and prior execution
+environments.
 
 ## Reporting
 
