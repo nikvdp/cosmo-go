@@ -264,9 +264,65 @@ func interfaceAddrTable(ifi *Interface) ([]Addr, error) {
 	return ifat, nil
 }
 
-// interfaceMulticastAddrTable returns addresses for a specific
-// interface.
+// interfaceMulticastAddrTable returns addresses for a specific interface.
 func interfaceMulticastAddrTable(ifi *Interface) ([]Addr, error) {
-	// libc has no portable way to list joined groups.
+	switch host := unix.HostOS(); {
+	case host&unix.HostWindows != 0:
+		return windowsMulticastAddrs(ifi), nil
+	case host&unix.HostLinux != 0:
+		return append(parseProcNetIGMP("/proc/net/igmp", ifi), parseProcNetIGMP6("/proc/net/igmp6", ifi)...), nil
+	}
+	// OpenBSD and NetBSD do not expose multicast route clones through
+	// their routing MIBs. XNU and FreeBSD need host routing-message parsing.
 	return nil, nil
+}
+
+func parseProcNetIGMP(path string, ifi *Interface) []Addr {
+	fd, err := open(path)
+	if err != nil {
+		return nil
+	}
+	defer fd.close()
+	var ifmat []Addr
+	var name string
+	fd.readLine()
+	b := make([]byte, IPv4len)
+	for l, ok := fd.readLine(); ok; l, ok = fd.readLine() {
+		f := splitAtBytes(l, " :\r\t\n")
+		if len(f) < 4 {
+			continue
+		}
+		switch {
+		case l[0] != ' ' && l[0] != '\t':
+			name = f[1]
+		case len(f[0]) == 8 && (ifi == nil || name == ifi.Name):
+			for i := 0; i+1 < len(f[0]); i += 2 {
+				b[i/2], _ = xtoi2(f[0][i:i+2], 0)
+			}
+			i := *(*uint32)(unsafe.Pointer(&b[0]))
+			ifmat = append(ifmat, &IPAddr{IP: IPv4(byte(i>>24), byte(i>>16), byte(i>>8), byte(i))})
+		}
+	}
+	return ifmat
+}
+
+func parseProcNetIGMP6(path string, ifi *Interface) []Addr {
+	fd, err := open(path)
+	if err != nil {
+		return nil
+	}
+	defer fd.close()
+	var ifmat []Addr
+	b := make(IP, IPv6len)
+	for l, ok := fd.readLine(); ok; l, ok = fd.readLine() {
+		f := splitAtBytes(l, " \r\t\n")
+		if len(f) < 6 || ifi != nil && f[1] != ifi.Name {
+			continue
+		}
+		for i := 0; i+1 < len(f[2]); i += 2 {
+			b[i/2], _ = xtoi2(f[2][i:i+2], 0)
+		}
+		ifmat = append(ifmat, &IPAddr{IP: append(IP(nil), b...)})
+	}
+	return ifmat
 }
