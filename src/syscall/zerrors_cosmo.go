@@ -65,6 +65,9 @@ const (
 	RLIMIT_AS     = 9
 	RLIM_INFINITY = ^uint64(0)
 	RUSAGE_SELF   = 0
+	PRIO_PROCESS  = 0
+	PRIO_PGRP     = 1
+	PRIO_USER     = 2
 
 	S_IFMT         = 0xf000
 	S_IFIFO        = 0x1000
