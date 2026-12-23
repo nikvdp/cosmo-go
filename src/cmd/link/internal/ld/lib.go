@@ -1440,11 +1440,25 @@ INSERT AFTER .data;
 // to an Actually Portable Executable named out, using the apelink tool
 // and program loaders installed next to the C compiler.
 func (ctxt *Link) apelink(elf, out string) {
-	cc, err := exec.LookPath(ctxt.extld()[0])
+	compiler := ctxt.extld()[0]
+	cc, err := exec.LookPath(compiler)
 	if err != nil {
-		Exitf("%s: finding apelink failed: %v", os.Args[0], err)
+		Exitf("%s: Cosmopolitan C compiler %q not found in PATH; install the matching SDK architecture driver: %v", os.Args[0], compiler, err)
 	}
 	dir := filepath.Dir(cc)
+
+	need := []string{"apelink"}
+	if ctxt.IsARM64() {
+		need = append(need, "ape-aarch64.elf", "ape-m1.c")
+	} else {
+		need = append(need, "ape-x86_64.elf")
+	}
+	for _, name := range need {
+		path := filepath.Join(dir, name)
+		if _, err := os.Stat(path); err != nil {
+			Exitf("%s: Cosmopolitan SDK tool %q not found next to %q: %v", os.Args[0], name, compiler, err)
+		}
+	}
 
 	// The apelink tool is itself an Actually Portable Executable.
 	// Not every kernel can execute those directly, but sh can.
@@ -1463,8 +1477,8 @@ func (ctxt *Link) apelink(elf, out string) {
 		ctxt.Logf("apelink: %q\n", argv)
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		Exitf("%s: running apelink failed: %v\n%s\n%s", os.Args[0], err, cmd, out)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		Exitf("%s: running Cosmopolitan apelink failed: %v\n%s\n%s", os.Args[0], err, cmd, output)
 	}
 }
 
