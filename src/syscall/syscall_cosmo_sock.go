@@ -114,14 +114,16 @@ func recvmsgRaw(fd int, p, oob []byte, flags int, rsa *RawSockaddrAny) (n, oobn,
 	msg.Name = (*byte)(unsafe.Pointer(rsa))
 	msg.Namelen = SizeofSockaddrAny
 	var iov Iovec
-	// libcosmo's BSD recvmsg veneer needs the output buffer's family to
-	// choose a native sockaddr layout before entering the kernel. Seed it
-	// from the socket's local address; recvmsg overwrites or clears it.
+	// libcosmo's BSD recvmsg veneer needs a family in msg_name before it
+	// can translate the Linux-shaped output buffer. Query into a separate
+	// object and seed only the family, leaving the caller's output untouched.
 	if socketHostIsBSD() && rsa != nil {
+		var local RawSockaddrAny
 		localLen := _Socklen(SizeofSockaddrAny)
-		if err = getsocknameHost(fd, rsa, &localLen); err != nil {
+		if err = getsocknameHost(fd, &local, &localLen); err != nil {
 			return
 		}
+		rsa.Addr.Family = local.Addr.Family
 	}
 	if len(p) > 0 {
 		iov.Base = &p[0]
