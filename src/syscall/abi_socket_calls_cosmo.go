@@ -39,9 +39,12 @@ func cosmoSocketFamilyOK(family uintptr) bool {
 }
 
 // cosmoSockaddrToHost copies a Linux address to dst in the form libcosmo's
-// socket functions take, and returns the length to pass with it.
+// socket functions take, and returns the length to pass with it. It and
+// cosmoSockaddrFromHost copy without slices, because the checks on those need
+// more stack than sendmsg and recvmsg have left.
 //
 //go:nosplit
+//go:noinline
 func cosmoSockaddrToHost(dst *RawSockaddrAny, name, namelen uintptr) (uintptr, Errno) {
 	n := int32(namelen)
 	if n < 2 || n > 128 { // sizeof(struct sockaddr_storage)
@@ -52,7 +55,9 @@ func cosmoSockaddrToHost(dst *RawSockaddrAny, name, namelen uintptr) (uintptr, E
 	}
 	*dst = RawSockaddrAny{}
 	buf := (*[SizeofSockaddrAny]byte)(unsafe.Pointer(dst))
-	copy(buf[:], unsafe.Slice((*byte)(unsafe.Pointer(name)), int(n)))
+	for i := uintptr(0); i < min(uintptr(n), SizeofSockaddrAny); i++ {
+		*(*byte)(unsafe.Add(unsafe.Pointer(dst), i)) = *(*byte)(unsafe.Pointer(name + i))
+	}
 	switch dst.Addr.Family {
 	case AF_INET:
 		if n >= SizeofSockaddrInet4 {
@@ -79,6 +84,7 @@ func cosmoSockaddrToHost(dst *RawSockaddrAny, name, namelen uintptr) (uintptr, E
 // which is zero if there is no address.
 //
 //go:nosplit
+//go:noinline
 func cosmoSockaddrFromHost(name unsafe.Pointer, namelen *uint32, src *RawSockaddrAny) {
 	buf := (*[SizeofSockaddrAny]byte)(unsafe.Pointer(src))
 	n := 0
@@ -97,7 +103,9 @@ func cosmoSockaddrFromHost(name unsafe.Pointer, namelen *uint32, src *RawSockadd
 			n++ // Linux counts the terminating NUL
 		}
 	}
-	copy(unsafe.Slice((*byte)(name), int(min(*namelen, uint32(n)))), buf[:n])
+	for i, end := uintptr(0), uintptr(min(*namelen, uint32(n))); i < end; i++ {
+		*(*byte)(unsafe.Add(name, i)) = *(*byte)(unsafe.Add(unsafe.Pointer(src), i))
+	}
 	*namelen = uint32(n)
 }
 
@@ -232,15 +240,16 @@ func cosmoCheckMsghdr(m *Msghdr) Errno {
 	return 0
 }
 
-// cosmoCmsgLayout returns the offset of the data in a BSD control message and
-// the alignment of the messages.
+// cosmoCmsgHdr returns the offset of the data in a BSD control message. The
+// messages are aligned to 4 bytes if it is 12 and to 8 bytes if it is 16, so
+// the alignment is 8 less than the offset.
 //
 //go:nosplit
-func cosmoCmsgLayout() (hdr, align int) {
+func cosmoCmsgHdr() uintptr {
 	if socketHostOS&hostXNU != 0 {
-		return 12, 4
+		return 12
 	}
-	return 16, 8
+	return 16
 }
 
 // cosmoCmsgToBSD translates srclen bytes of control messages to dst. It uses
@@ -248,7 +257,8 @@ func cosmoCmsgLayout() (hdr, align int) {
 //
 //go:nosplit
 //go:noinline
-func cosmoCmsgToBSD(dst *[cosmoControlMax]byte, src unsafe.Pointer, srclen uintptr, hdr, align int, level int32) (uintptr, Errno) {
+func cosmoCmsgToBSD(dst *[cosmoControlMax]byte, src unsafe.Pointer, srclen, hdr uintptr) (uintptr, Errno) {
+	align := hdr - 8
 	out := uintptr(0)
 	for srclen >= SizeofCmsghdr {
 		h := (*Cmsghdr)(src)
@@ -259,15 +269,15 @@ func cosmoCmsgToBSD(dst *[cosmoControlMax]byte, src unsafe.Pointer, srclen uintp
 		if h.Level != SOL_SOCKET || h.Type != SCM_RIGHTS {
 			return 0, EOPNOTSUPP
 		}
-		size := uintptr(hdr) + n - SizeofCmsghdr
-		next := out + (size+uintptr(align)-1)&^(uintptr(align)-1)
+		size := hdr + n - SizeofCmsghdr
+		next := out + (size+align-1)&^(align-1)
 		if next > cosmoControlMax {
 			return 0, EMSGSIZE
 		}
 		to := unsafe.Add(unsafe.Pointer(dst), out)
-		*(*hostCmsghdr)(to) = hostCmsghdr{Len: uint32(size), Level: level, Type: SCM_RIGHTS}
+		*(*hostCmsghdr)(to) = hostCmsghdr{Len: uint32(size), Level: int32(hostSOLSocket), Type: SCM_RIGHTS}
 		for i := uintptr(SizeofCmsghdr); i < n; i++ {
-			*(*byte)(unsafe.Add(to, uintptr(hdr)+i-SizeofCmsghdr)) = *(*byte)(unsafe.Add(src, i))
+			*(*byte)(unsafe.Add(to, hdr+i-SizeofCmsghdr)) = *(*byte)(unsafe.Add(src, i))
 		}
 		out = next
 		n = (n + 7) &^ 7
@@ -280,14 +290,17 @@ func cosmoCmsgToBSD(dst *[cosmoControlMax]byte, src unsafe.Pointer, srclen uintp
 	return out, 0
 }
 
-// cosmoCmsgFromBSD translates in place the BSD control messages in
-// buf[start:start+n] to Linux ones at the start of buf. It drops messages
-// that have no translation or do not fit and reports whether there were any.
+// cosmoCmsgFromBSD translates in place the n bytes of BSD control messages
+// that start SizeofCmsghdr-hdr bytes into buf to Linux ones at the start of
+// buf. It drops messages that have no translation or do not fit and reports
+// whether there were any.
 //
 //go:nosplit
 //go:noinline
-func cosmoCmsgFromBSD(buf []byte, start, n, hdr, align int, level int32, cloexec bool) (int, bool) {
-	src, end, dst := start, min(start+n, len(buf)), 0
+func cosmoCmsgFromBSD(buf []byte, n, hdr int, cloexec bool) (int, bool) {
+	align := hdr - 8
+	src, dst := SizeofCmsghdr-hdr, 0
+	end := min(src+n, len(buf))
 	dropped := false
 	for end-src >= hdr {
 		h := *(*hostCmsghdr)(unsafe.Pointer(&buf[src]))
@@ -299,7 +312,7 @@ func cosmoCmsgFromBSD(buf []byte, start, n, hdr, align int, level int32, cloexec
 			size = end - src
 			dropped = true
 		}
-		if h.Level != level || h.Type != SCM_RIGHTS {
+		if h.Level != int32(hostSOLSocket) || h.Type != SCM_RIGHTS {
 			dropped = true
 			src += (size + align - 1) &^ (align - 1)
 			continue
@@ -349,39 +362,38 @@ func cosmoPortableSendmsg(fd, msg, flags uintptr) (r1, r2 uintptr, err Errno) {
 		}
 		m.Name, m.Namelen = (*byte)(unsafe.Pointer(&sa)), uint32(n)
 	}
-	if !socketHostIsBSD() {
-		r1, r2, err = rawSyscall6X(abi.FuncPCABI0(libc_sendmsg_trampoline), fd, uintptr(unsafe.Pointer(&m)), flags, 0, 0, 0)
-		runtime.KeepAlive(&m)
-		runtime.KeepAlive(&sa)
-		return
-	}
-	if m.Name != nil {
-		// A BSD address starts with a length byte and a family byte. The
-		// kernel sets the length byte itself.
-		buf := (*[SizeofSockaddrAny]byte)(unsafe.Pointer(&sa))
-		if sa.Addr.Family == AF_UNIX {
-			m.Namelen = 2
-			for buf[m.Namelen] != 0 {
-				m.Namelen++
-			}
-			if m.Namelen >= 2+104 { // sizeof(sun_path)
-				return ^uintptr(0), 0, EINVAL
-			}
-		}
-		buf[0], buf[1] = 0, byte(sa.Addr.Family)
-	}
+	fn := abi.FuncPCABI0(libc_sendmsg_trampoline)
 	var control [cosmoControlMax]byte
-	if m.Control != nil {
-		hdr, align := cosmoCmsgLayout()
-		n, err := cosmoCmsgToBSD(&control, unsafe.Pointer(m.Control), uintptr(m.Controllen), hdr, align, int32(hostSOLSocket))
-		if err != 0 {
-			return ^uintptr(0), 0, err
+	if socketHostIsBSD() {
+		// The BSD header has 32-bit lengths where Linux's are 64-bit, which
+		// is the same for the small values allowed here.
+		fn = abi.FuncPCABI0(libc_sys_sendmsg_trampoline)
+		if m.Name != nil {
+			// A BSD address starts with a length byte and a family byte. The
+			// kernel sets the length byte itself.
+			buf := (*[SizeofSockaddrAny]byte)(unsafe.Pointer(&sa))
+			if sa.Addr.Family == AF_UNIX {
+				m.Namelen = 2
+				for buf[m.Namelen] != 0 {
+					m.Namelen++
+				}
+				if m.Namelen >= 2+104 { // sizeof(sun_path)
+					return ^uintptr(0), 0, EINVAL
+				}
+			}
+			buf[0], buf[1] = 0, byte(sa.Addr.Family)
 		}
-		m.Control, m.Controllen = (*byte)(unsafe.Pointer(&control)), uint64(n)
+		if m.Control != nil {
+			n, err := cosmoCmsgToBSD(&control, unsafe.Pointer(m.Control), uintptr(m.Controllen), cosmoCmsgHdr())
+			if err != 0 {
+				return ^uintptr(0), 0, err
+			}
+			m.Control, m.Controllen = (*byte)(unsafe.Pointer(&control)), uint64(n)
+		}
 	}
-	// The BSD header has 32-bit lengths where Linux's are 64-bit, which is the
-	// same for the small values allowed above.
-	r1, r2, err = rawSyscall6X(abi.FuncPCABI0(libc_sys_sendmsg_trampoline), fd, uintptr(unsafe.Pointer(&m)), flags, 0, 0, 0)
+	// rawSyscall needs less stack than rawSyscall6X. Like read and write, no
+	// host transfers enough bytes for the 32-bit error check to matter.
+	r1, r2, err = rawSyscall(fn, fd, uintptr(unsafe.Pointer(&m)), flags)
 	runtime.KeepAlive(&m)
 	runtime.KeepAlive(&sa)
 	runtime.KeepAlive(&control)
@@ -405,8 +417,7 @@ func cosmoPortableRecvmsg(fd, msg, flags uintptr) (r1, r2 uintptr, err Errno) {
 	}
 	user.Flags = int32(msgFlagsFromHost(int(user.Flags)))
 	if user.Controllen != 0 && socketHostIsBSD() {
-		hdr, align := cosmoCmsgLayout()
-		n, dropped := cosmoCmsgFromBSD(unsafe.Slice(user.Control, int(size)), SizeofCmsghdr-hdr, int(user.Controllen), hdr, align, int32(hostSOLSocket), flags&MSG_CMSG_CLOEXEC != 0)
+		n, dropped := cosmoCmsgFromBSD(unsafe.Slice(user.Control, int(size)), int(user.Controllen), int(cosmoCmsgHdr()), flags&MSG_CMSG_CLOEXEC != 0)
 		user.Controllen = uint64(n)
 		if dropped {
 			user.Flags |= MSG_CTRUNC
@@ -441,8 +452,7 @@ func cosmoRecvmsgHost(fd uintptr, user *Msghdr, flags uintptr) (r1, r2 uintptr, 
 		// Call the kernel directly: libcosmo's recvmsg does not return the
 		// flags or the control length on the BSDs.
 		fn = abi.FuncPCABI0(libc_sys_recvmsg_trampoline)
-		hdr, _ := cosmoCmsgLayout()
-		start := SizeofCmsghdr - hdr
+		start := SizeofCmsghdr - cosmoCmsgHdr()
 		if m.Controllen <= uint64(start) {
 			m.Control, m.Controllen = nil, 0
 		} else {
@@ -450,7 +460,7 @@ func cosmoRecvmsgHost(fd uintptr, user *Msghdr, flags uintptr) (r1, r2 uintptr, 
 			m.Controllen -= uint64(start)
 		}
 	}
-	r1, r2, err = rawSyscall6X(fn, fd, uintptr(unsafe.Pointer(&m)), flags, 0, 0, 0)
+	r1, r2, err = rawSyscall(fn, fd, uintptr(unsafe.Pointer(&m)), flags)
 	if err != 0 {
 		return
 	}

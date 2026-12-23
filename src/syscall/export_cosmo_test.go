@@ -29,6 +29,8 @@ const (
 
 const CosmoControlMax = cosmoControlMax
 
+func CosmoHostSOLSocket() int32 { return int32(hostSOLSocket) }
+
 type HostCmsghdr = hostCmsghdr
 
 var (

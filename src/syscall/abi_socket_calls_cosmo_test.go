@@ -14,46 +14,45 @@ import (
 )
 
 func TestCosmoCmsgBSD(t *testing.T) {
-	const level = 0xffff
-	for _, layout := range []struct{ hdr, align int }{{12, 4}, {16, 8}} {
+	level := syscall.CosmoHostSOLSocket()
+	for _, hdr := range []int{12, 16} {
 		// These descriptors are not open, because dropping a message closes its.
 		const fd = 1 << 30
 		first, second := syscall.UnixRights(fd, fd+1, fd+2), syscall.UnixRights(fd+3)
 		src := append(bytes.Clone(first), second...)
 		var bsd [syscall.CosmoControlMax]byte
-		n, errno := syscall.CosmoCmsgToBSD(&bsd, unsafe.Pointer(&src[0]), uintptr(len(src)), layout.hdr, layout.align, level)
+		n, errno := syscall.CosmoCmsgToBSD(&bsd, unsafe.Pointer(&src[0]), uintptr(len(src)), uintptr(hdr))
 		if errno != 0 {
-			t.Fatalf("header %d: to BSD: %v", layout.hdr, errno)
+			t.Fatalf("header %d: to BSD: %v", hdr, errno)
 		}
 		h := *(*syscall.HostCmsghdr)(unsafe.Pointer(&bsd[0]))
-		if h != (syscall.HostCmsghdr{Len: uint32(layout.hdr + 12), Level: level, Type: syscall.SCM_RIGHTS}) {
-			t.Errorf("header %d: BSD header = %+v", layout.hdr, h)
+		if h != (syscall.HostCmsghdr{Len: uint32(hdr + 12), Level: level, Type: syscall.SCM_RIGHTS}) {
+			t.Errorf("header %d: BSD header = %+v", hdr, h)
 		}
 
 		// Translate back in place, as recvmsg does. The buffer has room to
 		// spare because XNU packs messages more tightly than Linux.
-		start := syscall.SizeofCmsghdr - layout.hdr
 		buf := make([]byte, len(src)+16)
-		copy(buf[start:], bsd[:n])
-		m, dropped := syscall.CosmoCmsgFromBSD(buf, start, int(n), layout.hdr, layout.align, level, false)
-		if layout.hdr == 16 && (dropped || !bytes.Equal(buf[:m], src)) {
+		copy(buf[syscall.SizeofCmsghdr-hdr:], bsd[:n])
+		m, dropped := syscall.CosmoCmsgFromBSD(buf, int(n), hdr, false)
+		if hdr == 16 && (dropped || !bytes.Equal(buf[:m], src)) {
 			t.Errorf("round trip = %x, dropped %v; want %x", buf[:m], dropped, src)
 		}
 		// The padding after a message is unspecified.
 		firstLen := syscall.CmsgLen(3 * 4)
 		if !bytes.Equal(buf[:firstLen], first[:firstLen]) || !dropped && m != len(src) {
-			t.Errorf("header %d: round trip = %x, dropped %v; want %x", layout.hdr, buf[:m], dropped, src)
+			t.Errorf("header %d: round trip = %x, dropped %v; want %x", hdr, buf[:m], dropped, src)
 		}
 	}
 
 	var dst [syscall.CosmoControlMax]byte
 	big := syscall.UnixRights(make([]int, 21)...)
-	if _, errno := syscall.CosmoCmsgToBSD(&dst, unsafe.Pointer(&big[0]), uintptr(len(big)), 16, 8, level); errno != syscall.EMSGSIZE {
+	if _, errno := syscall.CosmoCmsgToBSD(&dst, unsafe.Pointer(&big[0]), uintptr(len(big)), 16); errno != syscall.EMSGSIZE {
 		t.Errorf("oversized control data: %v; want EMSGSIZE", errno)
 	}
 	other := syscall.UnixRights(100)
 	(*syscall.Cmsghdr)(unsafe.Pointer(&other[0])).Type = syscall.SCM_CREDENTIALS
-	if _, errno := syscall.CosmoCmsgToBSD(&dst, unsafe.Pointer(&other[0]), uintptr(len(other)), 16, 8, level); errno != syscall.EOPNOTSUPP {
+	if _, errno := syscall.CosmoCmsgToBSD(&dst, unsafe.Pointer(&other[0]), uintptr(len(other)), 16); errno != syscall.EOPNOTSUPP {
 		t.Errorf("credentials: %v; want EOPNOTSUPP", errno)
 	}
 }
