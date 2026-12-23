@@ -80,6 +80,17 @@ var hostSOAcceptconn int64
 //go:cgo_import_static SO_BROADCAST
 //go:linkname hostSOBroadcast SO_BROADCAST
 var hostSOBroadcast int64
+//go:cgo_import_static SO_DEBUG
+//go:linkname hostSODebug SO_DEBUG
+var hostSODebug int64
+
+//go:cgo_import_static SO_DONTROUTE
+//go:linkname hostSODontroute SO_DONTROUTE
+var hostSODontroute int64
+
+//go:cgo_import_static SO_OOBINLINE
+//go:linkname hostSOOobinline SO_OOBINLINE
+var hostSOOobinline int64
 
 //go:cgo_import_static SO_ERROR
 //go:linkname hostSOError SO_ERROR
@@ -285,6 +296,12 @@ func sockoptToHost(level, opt int) (int, int) {
 			opt = int(hostSOAcceptconn)
 		case SO_BROADCAST:
 			opt = int(hostSOBroadcast)
+		case SO_DEBUG:
+			opt = int(hostSODebug)
+		case SO_DONTROUTE:
+			opt = int(hostSODontroute)
+		case SO_OOBINLINE:
+			opt = int(hostSOOobinline)
 		case SO_ERROR:
 			opt = int(hostSOError)
 		case SO_KEEPALIVE:
