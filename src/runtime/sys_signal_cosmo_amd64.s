@@ -64,9 +64,11 @@ windowsStackSwitch:
 	MOVQ	SP, R12
 	MOVQ	(g_stack+stack_hi)(R13), SP
 	ANDQ	$~15, SP
+windowsStackDone:
+	// R12 is caller-clobbered by ABIInternal, so keep the original stack
+	// pointer in a stack-resident marker on both paths.
 	SUBQ	$16, SP
 	MOVQ	R12, 0(SP)
-windowsStackDone:
 
 	// Reserve space for spill slots.
 	NOP	SP		// disable vet stack checking
@@ -79,9 +81,13 @@ windowsStackDone:
 	CALL	·sigtrampgo<ABIInternal>(SB)
 
 	ADJSP	$-24
+	MOVQ	0(SP), R12
 	TESTQ	R12, R12
-	JZ	windowsStackRestored
-	MOVQ	0(SP), SP
+	JNZ	windowsStackRestore
+	ADDQ	$16, SP
+	JMP	windowsStackRestored
+windowsStackRestore:
+	MOVQ	R12, SP
 windowsStackRestored:
 
 	POP_REGS_HOST_TO_ABI0()
