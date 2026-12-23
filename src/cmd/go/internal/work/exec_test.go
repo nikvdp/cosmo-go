@@ -8,12 +8,51 @@ import (
 	"bytes"
 	"cmd/internal/objabi"
 	"cmd/internal/sys"
+	"encoding/binary"
 	"fmt"
 	"math/rand"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 	"unicode/utf8"
 )
+
+func TestIsObjectAPE(t *testing.T) {
+	valid := make([]byte, 512)
+	copy(valid, "MZqFpD='")
+	off := 64
+	copy(valid[off:], "\x7fELF")
+	valid[off+4] = byte(2)                                    // ELFCLASS64
+	valid[off+5] = byte(1)                                    // ELFDATA2LSB
+	binary.LittleEndian.PutUint16(valid[off+16:], uint16(2))  // ET_EXEC
+	binary.LittleEndian.PutUint16(valid[off+18:], uint16(62)) // EM_X86_64
+	binary.LittleEndian.PutUint64(valid[off+32:], 64)
+	binary.LittleEndian.PutUint16(valid[off+54:], 56)
+	binary.LittleEndian.PutUint16(valid[off+56:], 1)
+	note := 256
+	binary.LittleEndian.PutUint32(valid[note:], 4)
+	binary.LittleEndian.PutUint32(valid[note+4:], 7)
+	binary.LittleEndian.PutUint32(valid[note+8:], 4)
+	copy(valid[note+12:], "Go\x00\x00buildid")
+
+	path := filepath.Join(t.TempDir(), "a.com")
+	if err := os.WriteFile(path, valid, 0666); err != nil {
+		t.Fatal(err)
+	}
+	if !isObject(path) {
+		t.Fatal("valid Go APE was not recognized")
+	}
+
+	copy(valid, "MZqFpD='")
+	clear(valid[off:])
+	if err := os.WriteFile(path, valid, 0666); err != nil {
+		t.Fatal(err)
+	}
+	if isObject(path) {
+		t.Fatal("APE header without a Go build ID was accepted")
+	}
+}
 
 func TestEncodeArgs(t *testing.T) {
 	t.Parallel()
