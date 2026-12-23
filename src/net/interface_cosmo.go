@@ -48,9 +48,21 @@ var interfaceMu sync.Mutex
 // SIOCGIFCONF reports only IPv4 addresses, on every host.
 // IPv6 addresses come from procfs, so only Linux provides them.
 func readHostInterfaces() (*hostInterfaces, error) {
+	host := unix.HostOS()
+	if host&unix.HostWindows != 0 {
+		return readWindowsInterfaces()
+	}
 	interfaceMu.Lock()
 	defer interfaceMu.Unlock()
 
+	hi := new(hostInterfaces)
+	if host&(unix.HostXNU|unix.HostOpenBSD|unix.HostFreeBSD|unix.HostNetBSD) != 0 {
+		ift, err := readBSDInterfaces()
+		if err != nil {
+			return nil, err
+		}
+		hi.ift = ift
+	}
 	s, err := sysSocket(syscall.AF_INET, syscall.SOCK_DGRAM, 0)
 	if err != nil {
 		return nil, err
@@ -61,7 +73,6 @@ func readHostInterfaces() (*hostInterfaces, error) {
 	if err != nil {
 		return nil, err
 	}
-	hi := new(hostInterfaces)
 	for _, ifr := range reqs {
 		if *(*uint16)(unsafe.Pointer(&ifr.Ifru)) != syscall.AF_INET {
 			continue
@@ -103,6 +114,12 @@ func ifreqs(s int) ([]ifreq, error) {
 
 // add records the interface that ifr names, unless it is already known,
 // and returns the interface's name.
+func interfaceIoctl(s int, ifr ifreq, req int) (ifru [24]byte, ok bool) {
+	r := ifreq{Name: ifr.Name}
+	err := unix.Ioctl(s, req, unsafe.Pointer(&r))
+	return r.Ifru, err == nil
+}
+
 func (hi *hostInterfaces) add(s int, ifr ifreq) string {
 	name := string(ifr.Name[:])
 	for i := range len(name) {
@@ -115,15 +132,18 @@ func (hi *hostInterfaces) add(s int, ifr ifreq) string {
 	}
 	for i := range hi.ift {
 		if hi.ift[i].Name == name {
+			if hi.ift[i].Flags == 0 {
+				if v, ok := interfaceIoctl(s, ifr, syscall.SIOCGIFFLAGS); ok {
+					hi.ift[i].Flags = linkFlags(unix.IfFlagsFromHost(uint32(*(*uint16)(unsafe.Pointer(&v)))))
+				}
+			}
 			return name
 		}
 	}
 
 	ifi := Interface{Name: name}
 	get := func(req int) (ifru [24]byte, ok bool) {
-		r := ifreq{Name: ifr.Name}
-		err := unix.Ioctl(s, req, unsafe.Pointer(&r))
-		return r.Ifru, err == nil
+		return interfaceIoctl(s, ifr, req)
 	}
 	// No host is known to support all of these,
 	// so leave the fields that are not available as zero.

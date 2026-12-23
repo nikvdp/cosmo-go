@@ -30,3 +30,7 @@ TEXT ·libc_GetProgramExecutableName_trampoline(SB),NOSPLIT,$0-0
 	JMP GetProgramExecutableName(SB)
 TEXT ·libc_writev_trampoline(SB),NOSPLIT,$0-0
 	JMP writev(SB)
+TEXT ·libc_sysctl_trampoline(SB),NOSPLIT,$0-0
+	JMP sysctl(SB)
+TEXT ·libc_GetAdaptersAddresses_trampoline(SB),NOSPLIT,$0-0
+	JMP GetAdaptersAddresses(SB)
