@@ -47,6 +47,9 @@ var osDefaultInheritEnv = func() []string {
 	switch runtime.GOOS {
 	case "darwin", "ios":
 		return []string{"DYLD_LIBRARY_PATH"}
+	case "cosmo":
+		// The host may be any system that cosmo supports.
+		return []string{"DYLD_LIBRARY_PATH", "LD_LIBRARY_PATH", "SystemRoot", "COMSPEC", "PATHEXT", "WINDIR"}
 	case "android", "linux", "freebsd", "netbsd", "openbsd":
 		return []string{"LD_LIBRARY_PATH"}
 	case "hpux":

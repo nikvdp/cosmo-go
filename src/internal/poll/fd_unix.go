@@ -720,7 +720,8 @@ func (fd *FD) WaitWrite() error {
 // so the caller can retry.
 // See https://github.com/golang/go/issues/73919.
 func (fd *FD) waitWrite(try int) error {
-	if fd.IsStream || fd.isFile || (runtime.GOOS != "darwin" && runtime.GOOS != "ios" && !fd.Unbound) {
+	mayBeDarwin := runtime.GOOS == "darwin" || runtime.GOOS == "ios" || runtime.GOOS == "cosmo"
+	if fd.IsStream || fd.isFile || (!mayBeDarwin && !fd.Unbound) {
 		return fd.pd.waitWrite(fd.isFile)
 	}
 	backoff := time.Millisecond << min(try, 7)

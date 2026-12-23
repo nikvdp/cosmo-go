@@ -2,6 +2,8 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
+//go:build cosmo || darwin
+
 package os
 
 import (
@@ -72,7 +74,9 @@ func (f *File) readdir(n int, mode readdirMode) (names []string, dirents []DirEn
 		//   as such entries represent files which have been deleted but not
 		//   yet removed from the directory entry.
 		//
-		if dirent.Ino == 0 {
+		// On cosmo the host may be Linux, where some file systems
+		// return valid files with zero inodes, so check below.
+		if dirent.Ino == 0 && runtime.GOOS != "cosmo" {
 			continue
 		}
 		name := (*[len(syscall.Dirent{}.Name)]byte)(unsafe.Pointer(&dirent.Name))[:]
@@ -85,6 +89,11 @@ func (f *File) readdir(n int, mode readdirMode) (names []string, dirents []DirEn
 		// Check for useless names before allocating a string.
 		if string(name) == "." || string(name) == ".." {
 			continue
+		}
+		if dirent.Ino == 0 {
+			if _, err := f.lstatat(string(name)); IsNotExist(err) {
+				continue
+			}
 		}
 		if mode == readdirName {
 			names = append(names, string(name))
@@ -146,7 +155,7 @@ func dtToType(typ uint8) FileMode {
 	return ^FileMode(0)
 }
 
-// Implemented in syscall/syscall_darwin.go.
+// Implemented in package syscall.
 
 //go:linkname closedir syscall.closedir
 func closedir(dir uintptr) (err error)
