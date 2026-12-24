@@ -36,6 +36,7 @@ const (
 	cosmoSyscallFlock
 	cosmoSyscallFsync
 	cosmoSyscallFtruncate
+	cosmoSyscallFallocate
 	cosmoSyscallChdir
 	cosmoSyscallFchdir
 	cosmoSyscallChmod
@@ -101,6 +102,7 @@ const (
 	cosmoSyscallFchmodat
 	cosmoSyscallFchownat
 	cosmoSyscallMkdirat
+	cosmoSyscallUnlink
 	cosmoSyscallUnlinkat
 	cosmoSyscallRenameat
 	cosmoSyscallLinkat
@@ -200,6 +202,11 @@ func RawSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errn
 		return rawSyscall(abi.FuncPCABI0(libc_fsync_trampoline), a1, 0, 0)
 	case cosmoSyscallFtruncate:
 		return cosmoCallFtruncate(a1, a2, a3, a4, a5, a6)
+	case cosmoSyscallFallocate:
+		if !socketHostIsLinux() {
+			return ^uintptr(0), 0, ENOTSUP
+		}
+		return rawSyscall6(abi.FuncPCABI0(libc_sys_fallocate_trampoline), a1, a2, a3, a4, 0, 0)
 	case cosmoSyscallChdir:
 		return rawSyscall(abi.FuncPCABI0(libc_chdir_trampoline), a1, 0, 0)
 	case cosmoSyscallFchdir:
@@ -339,6 +346,8 @@ func RawSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errn
 		return cosmoCallFchownat(a1, a2, a3, a4, a5, a6)
 	case cosmoSyscallMkdirat:
 		return cosmoCallMkdirat(a1, a2, a3, a4, a5, a6)
+	case cosmoSyscallUnlink:
+		return rawSyscall(abi.FuncPCABI0(libc_unlinkat_trampoline), uintptr(hostATFDCWD), a1, 0)
 	case cosmoSyscallUnlinkat:
 		return cosmoCallUnlinkat(a1, a2, a3, a4, a5, a6)
 	case cosmoSyscallRenameat:

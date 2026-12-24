@@ -17,6 +17,10 @@ func cosmoSyscallNumber(trap uintptr) cosmoSyscallOp {
 		return cosmoSyscallDup3
 	case SYS_FLOCK:
 		return cosmoSyscallFlock
+	case SYS_FTRUNCATE:
+		return cosmoSyscallFtruncate
+	case SYS_FALLOCATE:
+		return cosmoSyscallFallocate
 	case SYS_MKDIRAT:
 		return cosmoSyscallMkdirat
 	case SYS_FCHOWNAT:

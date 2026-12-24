@@ -56,6 +56,19 @@ func fcntl(fd int, cmd int, arg int) (int, error) {
 	return fcntlHost(fd, fcntlCmdToHost(cmd), uintptr(arg))
 }
 
+//go:cgo_import_static sys_fallocate
+func libc_sys_fallocate_trampoline()
+
+// Fallocate reserves file space on Linux. Other hosts return ENOTSUP rather
+// than substituting a truncate, which does not guarantee space allocation.
+func Fallocate(fd int, mode uint32, off, length int64) error {
+	_, _, errno := Syscall6(SYS_FALLOCATE, uintptr(fd), uintptr(mode), uintptr(off), uintptr(length), 0, 0)
+	if errno != 0 {
+		return errno
+	}
+	return nil
+}
+
 const (
 	atFDCWD           = -100
 	atSymlinkNofollow = 0x100

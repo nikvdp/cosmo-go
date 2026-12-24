@@ -85,6 +85,31 @@ func wantCall(t *testing.T, call numericCall, want uintptr, name string, trap ui
 
 const atFDCWD = ^uintptr(99) // -100
 
+func TestCosmoFallocate(t *testing.T) {
+	f, err := os.CreateTemp(t.TempDir(), "allocate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := syscall.Fallocate(int(f.Fd()), 0, 1024, 4096); err == syscall.ENOTSUP {
+		t.Skip("file allocation not supported")
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	info, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() != 5120 {
+		t.Fatalf("size = %d, want 5120", info.Size())
+	}
+	forEachCall(t, func(t *testing.T, call numericCall) {
+		if _, errno := call(syscall.SYS_FALLOCATE, f.Fd(), 0, 0, 0); errno != syscall.EINVAL {
+			t.Fatalf("zero length: %v, want EINVAL", errno)
+		}
+	})
+}
+
 func TestCosmoNumericFile(t *testing.T) {
 	forEachCall(t, func(t *testing.T, call numericCall) {
 		dir := t.TempDir()

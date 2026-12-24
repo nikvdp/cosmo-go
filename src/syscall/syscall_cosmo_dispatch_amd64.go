@@ -103,6 +103,8 @@ func cosmoSyscallNumber(trap uintptr) cosmoSyscallOp {
 		return cosmoSyscallTruncate
 	case SYS_FTRUNCATE:
 		return cosmoSyscallFtruncate
+	case SYS_FALLOCATE:
+		return cosmoSyscallFallocate
 	case SYS_CHDIR:
 		return cosmoSyscallChdir
 	case SYS_FCHDIR:
@@ -161,6 +163,8 @@ func cosmoSyscallNumber(trap uintptr) cosmoSyscallOp {
 		return cosmoSyscallMkdirat
 	case SYS_FCHOWNAT:
 		return cosmoSyscallFchownat
+	case SYS_UNLINK:
+		return cosmoSyscallUnlink
 	case SYS_UNLINKAT:
 		return cosmoSyscallUnlinkat
 	case SYS_RENAMEAT:

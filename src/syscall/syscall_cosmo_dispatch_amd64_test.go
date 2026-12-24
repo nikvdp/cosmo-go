@@ -55,6 +55,10 @@ func TestCosmoNumericLegacy(t *testing.T) {
 		wantCall(t, call, dup, "dup2", syscall.SYS_DUP2, fd, dup)
 		must(t, call, "close", syscall.SYS_CLOSE, dup)
 		must(t, call, "close", syscall.SYS_CLOSE, fd)
+		must(t, call, "unlink", syscall.SYS_UNLINK, name)
+		if _, err := os.Stat(filepath.Join(dir, "f")); !os.IsNotExist(err) {
+			t.Fatalf("stat after unlink: %v, want file not found", err)
+		}
 
 		p := make([]int32, 2)
 		must(t, call, "pipe2", syscall.SYS_PIPE2, addr(&p[0]), 0)
