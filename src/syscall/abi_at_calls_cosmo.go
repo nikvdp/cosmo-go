@@ -13,7 +13,7 @@ import (
 
 //go:nosplit
 func cosmoCallFaccessat(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
-	return rawSyscall6(abi.FuncPCABI0(libc_faccessat_trampoline), uintptr(dirfdToHost(int(a1))), a2, a3, uintptr(atFlagsToHost(int(a4))), 0, 0)
+	return rawSyscall6(abi.FuncPCABI0(libc_faccessat_trampoline), uintptr(dirfdToHost(int(a1))), a2, a3, uintptr(accessFlagsToHost(int(a4))), 0, 0)
 
 }
 
@@ -67,8 +67,11 @@ func cosmoCallMknodat(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) 
 
 //go:nosplit
 func cosmoCallUnlinkat(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
-	return rawSyscall(abi.FuncPCABI0(libc_unlinkat_trampoline), uintptr(dirfdToHost(int(a1))), a2, uintptr(atFlagsToHost(int(a3))))
-
+	flags, err := unlinkFlagsToHost(int(a3))
+	if err != 0 {
+		return ^uintptr(0), 0, err
+	}
+	return rawSyscall(abi.FuncPCABI0(libc_unlinkat_trampoline), uintptr(dirfdToHost(int(a1))), a2, uintptr(flags))
 }
 
 //go:nosplit

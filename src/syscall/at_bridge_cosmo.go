@@ -9,10 +9,14 @@ package syscall
 import "unsafe"
 
 func CosmoFaccessat(dirfd int, path string, mode uint32, flags int) error {
-	return faccessatHost(dirfdToHost(dirfd), path, mode, atFlagsToHost(flags))
+	return faccessatHost(dirfdToHost(dirfd), path, mode, accessFlagsToHost(flags))
 }
 func CosmoUnlinkat(dirfd int, path string, flags int) error {
-	return unlinkatHost(dirfdToHost(dirfd), path, atFlagsToHost(flags))
+	host, err := unlinkFlagsToHost(flags)
+	if err != 0 {
+		return err
+	}
+	return unlinkatHost(dirfdToHost(dirfd), path, host)
 }
 func CosmoOpenat(dirfd int, path string, flags int, perm uint32) (int, error) {
 	return openatHost(dirfdToHost(dirfd), path, openFlagsToHost(flags), perm)

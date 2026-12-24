@@ -152,20 +152,37 @@ func dirfdToHost(fd int) int {
 
 //go:nosplit
 func atFlagsToHost(flags int) int {
-	out := flags & ^(atSymlinkNofollow | atRemovedir | atEaccess | atEmptyPath)
+	out := flags &^ (atSymlinkNofollow | atEmptyPath)
 	if flags&atSymlinkNofollow != 0 {
 		out |= int(hostATSymlinkNofollow)
-	}
-	if flags&atRemovedir != 0 {
-		out |= int(hostATRemovedir)
-	}
-	if flags&atEaccess != 0 {
-		out |= int(hostATEaccess)
 	}
 	if flags&atEmptyPath != 0 {
 		out |= int(hostATEmptyPath)
 	}
 	return out
+}
+
+// Linux uses 0x200 for both AT_EACCESS and AT_REMOVEDIR. On BSDs they
+// are distinct, so translate that bit only for the operation that owns it.
+//
+//go:nosplit
+func accessFlagsToHost(flags int) int {
+	out := atFlagsToHost(flags &^ atEaccess)
+	if flags&atEaccess != 0 {
+		out |= int(hostATEaccess)
+	}
+	return out
+}
+
+//go:nosplit
+func unlinkFlagsToHost(flags int) (int, Errno) {
+	switch flags {
+	case 0:
+		return 0, 0
+	case atRemovedir:
+		return int(hostATRemovedir), 0
+	}
+	return 0, EINVAL
 }
 
 //go:nosplit
