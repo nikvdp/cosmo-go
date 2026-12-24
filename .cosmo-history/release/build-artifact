@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (($# != 5)); then
+  echo 'usage: release/build-artifact ARTIFACT CLEAN_UPSTREAM_CHECKOUT NEW_RECEIPT GO_PREFIX STOCK_SDK' >&2
+  exit 2
+fi
+support=$(cd "$(dirname "$0")" && pwd -P)
+name=$1
+source=$(realpath "$2")
+receipt=$(realpath -m "$3")
+prefix=$(realpath "$4")
+sdk=$(realpath "$5")
+row=$(awk -F '\t' -v name="$name" 'NR>1 && $1==name { print }' "$support/applications.tsv")
+[[ -n "$row" && "$row" != *$'\n'* ]] || { echo "unknown or duplicate artifact: $name" >&2; exit 1; }
+IFS=$'\t' read -r artifact origin revision workdir mode module <<<"$row"
+(cd "$sdk" && sha256sum -c "$support/sdk.sha256")
+env -i "PATH=$prefix/bin:$sdk/bin:/usr/bin:/bin" "$support/../acceptance/clean-input" "$mode" "$source" "$origin" "$revision" "$workdir" "$receipt" "$module"

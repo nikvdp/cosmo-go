@@ -105,3 +105,41 @@ full same-hash host matrix, focused driver/runtime/syscall proof and final
 checksum-enforcing offline kit. Keep the original mission and acceptance open
 until those results exist. No Mac, guest or publication operation is performed
 by these preparation scripts.
+
+The pinned wrapper avoids retyping the same row values:
+
+  release/build-artifact ARTIFACT CLEAN_UPSTREAM_CHECKOUT NEW_RECEIPT \
+    /absolute/new/go-cosmo /absolute/cosmocc-5.1.0
+
+ARTIFACT is one of the ten names in applications.tsv. It verifies stock SDK
+assets and invokes acceptance/clean-input in an empty environment. Build
+sequentially under the external resource monitor; do not reuse a receipt.
+
+For native Linux functional checks, collect immutable copies as
+COHORT/bin/ARTIFACT.com and generate COHORT/SHA256SUMS relative to that folder.
+Then run each named check in its own private, externally bounded job:
+
+  release/check-native ARTIFACT COHORT NEW_RESULT_DIRECTORY
+
+The age check uses both age and age-keygen; no separate keygen-only check is
+needed. Caddy/httpbin use loopback and require the owned server to exit zero.
+SQLite checks require each selected test's PASS marker. These checks do not
+constitute guest, Wine or Mac qualification. The unchanged HTTP helper sources
+for those harnesses are retained in release/fixtures/ and must be compiled by
+the same candidate Go/SDK as the applications; do not reuse old helper bytes.
+
+Candidate preparation proof
+---------------------------
+The tracked installer completed on Linux/amd64 from candidate source commit
+ad5bc24abb335c5525dece88312c1996bf7b25be with the stock pinned SDK and observed
+bootstrap. A fresh unchanged smoke build passed dual-CPU inspection and native
+execution. All ten pinned artifact builds and their native functional checks
+also passed with that one compiler; current host-matrix and acceptance scope
+are separate gates. This does not declare that candidate an accepted freeze.
+Workstation receipts are retained under:
+  ~/.cache/cosmo-go/release-v1-20261225/
+The source export archive SHA-256 is:
+  263af7b35304a7324b5ecfa74fddb6721869335f2e92f2fbe5a96ad99148e0fb
+The installed candidate is go-ad5bc24abb/ under that receipt directory; the
+cohort manifest and build/native receipts are in cohort-ad5bc24abb/. These
+paths document observed proof, not prerequisites for the clean recipe above.
