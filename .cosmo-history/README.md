@@ -145,9 +145,26 @@ are emulation evidence, not native hardware proof.
 The older ncruces file/backup tests reported disk I/O errors on FreeBSD,
 NetBSD and Wine. Those hosts rejected Linux open-file-description locks;
 ordinary process locks do not preserve independent-open contention semantics.
-OpenBSD rejected a generated-code stack outside `MAP_STACK`. Current
-crosshost closure is still required. The earlier Mac startup failures are
-superseded only for the new tested hashes; the original Hugo failure's exact
+OpenBSD's generated-stack crash is now repaired by runtime commit
+`ad5bc24abb335c5525dece88312c1996bf7b25be`. Focused OpenBSD 7.3 amd64 guest
+proof passed a real libc syscall from a Go heap stack, scheduler/stack/signal
+checks, fresh mapping zeroing and adjacent-live-data preservation. The fix
+explicitly makes ordinary heap memory stack-eligible there; it adds no execute
+permission or process-wide protection bypass and does not remap live objects.
+
+The repair's new pristine ncruces file (`cd49afc2bf95…`) passed all three
+selected tests on native Linux amd64 and full-system Linux arm64 with unchanged
+hashes. OpenBSD now passes the transaction test without the stack crash, but
+file and backup still fail with OFD-related disk I/O errors: **not an
+application pass**. Current 792-byte syscall stack-budget tests passed on both
+CPUs without changing the limit. See
+`~/.cache/cosmo-go/openbsd-runtime-20261225/receipt.json` and the associated
+matrix rows. Proof used a private stage seeded from `490272e4f4` plus the
+committed production runtime changes and focused tests, identified by
+`runtime-source.sha256` and `toolchain.sha256`; it was not a full coherent
+compiler rebuild or release freeze. No permission to reduce the unresolved
+SQLite acceptance has been granted. The earlier Mac startup failures are
+superseded only for the tested Mac hashes; the original Hugo failure's exact
 cause remains unknown. Wine `AF_UNIX` creation also failed in both Go and a
 stock SDK control.
 
@@ -161,11 +178,13 @@ not qualification of revision `490272e4f4`. Receipts are under
 established by these focused or application successes. FIPS functional
 capability checks passed in their recorded cohort, without any certification
 claim. Numeric directory/sysinfo APIs still have explicit unsupported host
-cases; Linux
-source compatibility is not blanket Linux syscall support. One consolidated
-compiler freeze, current same-hash full matrix, and reproducible distribution
-handoff remain outstanding. Ecosystem diagnostic patches and the archived
-review series do not satisfy the clean application contract.
+cases; Linux source compatibility is not blanket Linux syscall support. Release
+preparation commit `5739f8a15c` adds pinned SDK/bootstrap/application inputs,
+committed-source export and a private installer under `release/`. That
+installer has not yet been proved end to end. One consolidated compiler
+freeze, current same-hash full matrix, and reproducible distribution handoff
+remain outstanding. Ecosystem diagnostic patches and the archived review
+series do not satisfy the clean application contract.
 
 ## Upstream review series
 
