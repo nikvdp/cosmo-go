@@ -592,10 +592,7 @@ func cosmoCallSendto(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
 }
 
 //go:nosplit
-func cosmoCallRecvfrom(a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) {
-	if !socketHostIsLinux() {
-		return cosmoPortableRecvfrom(a1, a2, a3, a4, a5, a6)
-	}
+func cosmoLinuxRecvfrom(a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) {
 	// Linux ignores the length if there is no address, but libc stores through
 	// it, even if it is nil, when the message has no source address.
 	var n uint32

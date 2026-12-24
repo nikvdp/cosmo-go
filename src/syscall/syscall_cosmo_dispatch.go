@@ -315,7 +315,12 @@ func RawSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errn
 	case cosmoSyscallSendto:
 		return cosmoCallSendto(a1, a2, a3, a4, a5, a6)
 	case cosmoSyscallRecvfrom:
-		return cosmoCallRecvfrom(a1, a2, a3, a4, a5, a6)
+		// Keep the portable receive buffer out of the Linux wrapper's
+		// call chain. ABI0 callers need that frame's stack space.
+		if !socketHostIsLinux() {
+			return cosmoPortableRecvfrom(a1, a2, a3, a4, a5, a6)
+		}
+		return cosmoLinuxRecvfrom(a1, a2, a3, a4, a5, a6)
 	case cosmoSyscallSetsockopt:
 		return cosmoCallSetsockopt(a1, a2, a3, a4, a5, a6)
 	case cosmoSyscallGetsockopt:
