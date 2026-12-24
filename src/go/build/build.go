@@ -812,7 +812,10 @@ func (ctxt *Context) Import(path string, srcDir string, mode ImportMode) (*Packa
 	}
 
 Found:
-	ctxt = ctxt.withLinuxCompatibility(p.Goroot)
+	if ctxt.GOOS == "cosmo" && !p.Goroot {
+		// Local imports under GOROOT/src may lack a canonical import path (testdata).
+		ctxt = ctxt.forPackageDir(p.Dir)
+	}
 	if p.Root != "" {
 		p.SrcRoot = ctxt.joinPath(p.Root, "src")
 		p.PkgRoot = ctxt.joinPath(p.Root, "pkg")

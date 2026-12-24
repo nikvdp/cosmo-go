@@ -408,12 +408,13 @@ func (rp *IndexPackage) Import(bctxt build.Context, mode build.ImportMode) (p *b
 		return strings.Contains(sub, "/testdata/") || strings.HasSuffix(sub, "/testdata") || str.HasPathPrefix(sub, "testdata")
 	}
 	var pkga string
+	inGOROOT := ctxt.GOROOT != "" && str.HasFilePathPrefix(p.Dir, cfg.GOROOTsrc)
 	if !inTestdata(rp.dir) {
 		// In build.go, p.Root should only be set in the non-local-import case, or in
 		// GOROOT or GOPATH. Since module mode only calls Import with path set to "."
 		// and the module index doesn't apply outside modules, the GOROOT case is
 		// the only case where p.Root needs to be set.
-		if ctxt.GOROOT != "" && str.HasFilePathPrefix(p.Dir, cfg.GOROOTsrc) && p.Dir != cfg.GOROOTsrc {
+		if inGOROOT && p.Dir != cfg.GOROOTsrc {
 			p.Root = ctxt.GOROOT
 			p.Goroot = true
 			modprefix := str.TrimFilePathPrefix(rp.modroot, cfg.GOROOTsrc)
@@ -454,7 +455,7 @@ func (rp *IndexPackage) Import(bctxt build.Context, mode build.ImportMode) (p *b
 			}
 		}
 	}
-	if ctxt.GOOS == "cosmo" && !p.Goroot && !slices.Contains(ctxt.BuildTags, "linux") {
+	if ctxt.GOOS == "cosmo" && !inGOROOT && !slices.Contains(ctxt.BuildTags, "linux") {
 		ctxt.BuildTags = append(slices.Clone(ctxt.BuildTags), "linux")
 	}
 

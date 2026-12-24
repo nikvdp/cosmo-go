@@ -8,6 +8,11 @@ env GOOS=cosmo
 env GOARCH=
 env GOENV=$WORK/goenv
 
+# GOROOT test programs use native cosmo files even without an install path.
+go list -C $GOROOT/src/runtime/testdata/testprog -f '{{.GoFiles}}' .
+stdout 'syscalls_none.go'
+! stdout 'syscalls_linux.go'
+
 # By default, link an arm64 ELF file and add it to the amd64 executable.
 go build -n -o prog$GOEXE ./cmd/a
 stderr -count=1 'link.* -apeelf '
