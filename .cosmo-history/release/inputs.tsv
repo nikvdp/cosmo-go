@@ -1,0 +1,18 @@
+component	field	value
+sdk	version	5.1.0
+sdk	url	https://github.com/jart/cosmopolitan/releases/download/5.1.0/cosmocc-5.1.0.zip
+sdk	mirror	https://cosmo.zip/pub/cosmocc/cosmocc-5.1.0.zip
+sdk	release_metadata	https://api.github.com/repos/jart/cosmopolitan/releases/tags/5.1.0
+sdk	archive_sha256	5b315854a1700760dbb9bd4b0278e924b55cbc368d233cce429c7e6d0ea2ca69
+sdk	archive_bytes	443880999
+sdk	source_tag	5.1.0
+sdk	source_commit	3b5cef4ad7a0c6b5e7517491d97eaeae9565278c
+bootstrap	platform	linux/amd64
+bootstrap	version	go1.27.0
+bootstrap	minimum_supported	go1.26.0
+bootstrap	url	https://go.dev/dl/go1.27.0.linux-amd64.tar.gz
+bootstrap	release_metadata	https://go.dev/dl/?mode=json&include=all
+bootstrap	archive_sha256	675c26c449cbb18fc24b74650de1eabbae6e16f64326fd85a283fb3b58280685
+bootstrap	archive_bytes	70523269
+bootstrap	provenance	Existing /usr/local/go used by the accepted coherent installations; observed binary identities are in bootstrap.sha256. Upstream archive identity is from official release metadata; no archive extraction comparison has been performed.
+go	upstream_base	e580d345730fd53d8e8a2c660a9b8b91a781632a

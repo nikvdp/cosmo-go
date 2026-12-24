@@ -1,0 +1,11 @@
+artifact	origin	commit	workdir	mode	module
+gojq	https://github.com/itchyny/gojq.git	d12562d5df5ce08fad7b6389861dd3fd9d50d5db	cmd/gojq	build	github.com/itchyny/gojq
+age	https://github.com/FiloSottile/age.git	27282b6f4feedd127d810e21e119d1ca61fcbadb	cmd/age	build	filippo.io/age
+age-keygen	https://github.com/FiloSottile/age.git	27282b6f4feedd127d810e21e119d1ca61fcbadb	cmd/age-keygen	build	filippo.io/age
+hugo	https://github.com/gohugoio/hugo.git	25edd77351ed79b7d1d576d192f449f2f7d6bd59	.	build	github.com/gohugoio/hugo
+caddy	https://github.com/caddyserver/caddy.git	0d98caea58f794f88e709b1bef2880996a471bca	cmd/caddy	build	github.com/caddyserver/caddy/v2
+go-httpbin	https://github.com/mccutchen/go-httpbin.git	8b1bc1433750404fefd2a419cda3720d3088701b	cmd/go-httpbin	build	github.com/mccutchen/go-httpbin/v2
+restic	https://github.com/restic/restic.git	9c88ff768f10c192dc6a87619a65a16374080e33	cmd/restic	build	github.com/restic/restic
+ncruces-sqlite	https://github.com/ncruces/go-sqlite3.git	5842ec9343b4a71dae70976d66fd8c9a3d49b868	tests	test	github.com/ncruces/go-sqlite3
+modernc-example	https://gitlab.com/cznic/sqlite.git	6a88625bbbb68b6e93f486ee2a6b04e00126e683	examples/example1	build	modernc.org/sqlite
+modernc-tests	https://gitlab.com/cznic/sqlite.git	6a88625bbbb68b6e93f486ee2a6b04e00126e683	.	test	modernc.org/sqlite
