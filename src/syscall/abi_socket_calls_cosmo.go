@@ -483,11 +483,7 @@ func cosmoRecvmsgHost(fd uintptr, user *Msghdr, flags uintptr) (r1, r2 uintptr, 
 		return
 	}
 	if socketHostIsBSD() {
-		// The BSD flags follow a 32-bit control length, and the family is the
-		// second byte of the address.
-		m.Flags = int32(m.Controllen >> 32)
-		m.Controllen = uint64(uint32(m.Controllen))
-		sa.Addr.Family = uint16((*[2]byte)(unsafe.Pointer(&sa))[1])
+		cosmoRecvmsgFromBSD(&m, &sa)
 	}
 	user.Flags, user.Controllen = m.Flags, m.Controllen
 	if user.Name != nil {
@@ -496,6 +492,18 @@ func cosmoRecvmsgHost(fd uintptr, user *Msghdr, flags uintptr) (r1, r2 uintptr, 
 	runtime.KeepAlive(&m)
 	runtime.KeepAlive(&sa)
 	return
+}
+
+// BSD places the flags after a 32-bit control length and stores the
+// address family in the second byte, after the sockaddr length.
+//
+//go:nosplit
+func cosmoRecvmsgFromBSD(m *Msghdr, sa *RawSockaddrAny) {
+	m.Flags = int32(m.Controllen >> 32)
+	m.Controllen = uint64(uint32(m.Controllen))
+	if sa != nil {
+		sa.Addr.Family = uint16((*[2]byte)(unsafe.Pointer(sa))[1])
+	}
 }
 
 // Match the byte limit in libcosmo's __iovec2nt. cosmoCheckMsghdr has

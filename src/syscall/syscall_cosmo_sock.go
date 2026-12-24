@@ -144,17 +144,6 @@ func recvmsgRaw(fd int, p, oob []byte, flags int, rsa *RawSockaddrAny) (n, oobn,
 	msg.Name = (*byte)(unsafe.Pointer(rsa))
 	msg.Namelen = SizeofSockaddrAny
 	var iov Iovec
-	// libcosmo's BSD recvmsg veneer needs a family in msg_name before it
-	// can translate the Linux-shaped output buffer. Query into a separate
-	// object and seed only the family, leaving the caller's output untouched.
-	if socketHostIsBSD() && rsa != nil {
-		var local RawSockaddrAny
-		localLen := _Socklen(SizeofSockaddrAny)
-		if err = getsocknameHost(fd, &local, &localLen); err != nil {
-			return
-		}
-		rsa.Addr.Family = local.Addr.Family
-	}
 	if len(p) > 0 {
 		iov.Base = &p[0]
 		iov.SetLen(len(p))
@@ -178,13 +167,21 @@ func recvmsgRaw(fd int, p, oob []byte, flags int, rsa *RawSockaddrAny) (n, oobn,
 	}
 	msg.Iov, msg.Iovlen = &iov, 1
 	cloexec := flags&MSG_CMSG_CLOEXEC != 0
-	hostFlags := msgFlagsToHost(flags)
 	if socketHostIsBSD() {
-		hostFlags = msgFlagsToHost(flags &^ MSG_CMSG_CLOEXEC)
-	}
-	n, err = recvmsgHost(fd, &msg, hostFlags)
-	if hostIsWindows() && err == EMSGSIZE {
-		return int(cosmoRecvCapacity(&msg)), 0, MSG_TRUNC, nil
+		// The libc wrapper copies the address back but loses the returned
+		// flags and control length. Use the same SDK entry as numeric recvmsg.
+		hostFlags := msgFlagsToHost(flags &^ MSG_CMSG_CLOEXEC)
+		r, _, errno := syscallX(abi.FuncPCABI0(libc_sys_recvmsg_trampoline), uintptr(fd), uintptr(unsafe.Pointer(&msg)), uintptr(hostFlags))
+		if errno != 0 {
+			return 0, 0, 0, errnoErr(errno)
+		}
+		n = int(r)
+		cosmoRecvmsgFromBSD(&msg, rsa)
+	} else {
+		n, err = recvmsgHost(fd, &msg, msgFlagsToHost(flags))
+		if hostIsWindows() && err == EMSGSIZE {
+			return int(cosmoRecvCapacity(&msg)), 0, MSG_TRUNC, nil
+		}
 	}
 	if err != nil {
 		return
