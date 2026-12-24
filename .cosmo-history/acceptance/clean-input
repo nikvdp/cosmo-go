@@ -65,7 +65,7 @@ actual_origin=$(git -C "$source" remote get-url origin 2>/dev/null) || die 'orig
 [ "$actual_origin" = "$expected_origin" ] || die "origin is $actual_origin, expected $expected_origin"
 actual_commit=$(git -C "$source" rev-parse --verify HEAD)
 [ "$actual_commit" = "$expected_commit" ] || die "HEAD is $actual_commit, expected $expected_commit"
-[ -z "$(git -C "$source" status --porcelain=v1 --untracked-files=all)" ] || die 'source checkout is dirty or has untracked files'
+[ -z "$(git -C "$source" status --porcelain=v1 --untracked-files=all --ignored)" ] || die 'source checkout is dirty or has untracked or ignored files'
 git -C "$source" diff --quiet --ignore-submodules=none -- || die 'tracked files differ from HEAD'
 git -C "$source" diff --cached --quiet --ignore-submodules=none -- || die 'index differs from HEAD'
 [ "$(git -C "$source" rev-parse --show-toplevel)" = "$source" ] || die 'SOURCE is not the checkout root'
@@ -210,15 +210,17 @@ else
 fi
 git -C "$source" diff --quiet --ignore-submodules=none -- || die 'go build changed tracked source'
 git -C "$source" diff --cached --quiet --ignore-submodules=none -- || die 'go build changed the index'
-untracked=$(git -C "$source" ls-files --others --exclude-standard)
-if [ -n "$untracked" ]; then
+# Upstream may ignore its own executable or all *.test files.
+untracked=$(git -C "$source" ls-files --others)
+[ -n "$untracked" ] || die 'build produced no executable'
+{
   case "$mode" in
     test)
       output=$(
         cd -- "$workdir"
         case "$goarch" in
-          '') env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo go list -f '{{if .TestGoFiles}}{{.Name}}{{end}}' . ;;
-          *) env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo GOARCH="$goarch" go list -f '{{if .TestGoFiles}}{{.Name}}{{end}}' . ;;
+          '') env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.Name}}{{end}}' . ;;
+          *) env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" GOOS=cosmo GOARCH="$goarch" go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.Name}}{{end}}' . ;;
         esac
       )
       [ -n "$output" ] && output=$output.test
@@ -259,12 +261,13 @@ if [ -n "$untracked" ]; then
     *::*) die 'default GOARCH-unset artifact is not a verified dual-CPU APE' ;;
     *) die "unexpected artifact inspection result: $inspection_status" ;;
   esac
-fi
-[ -z "$(git -C "$source" status --porcelain=v1 --untracked-files=all)" ] || die 'source checkout is not pristine after preserving the standard build output'
+}
 (
   cd -- "$workdir"
   env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" go list -m -json all
+  env -i HOME="$receipt/home" XDG_CONFIG_HOME="$receipt/home/.config" GOCACHE="$receipt/cache" GOMODCACHE="$receipt/modcache" TMPDIR="$receipt/tmp" PATH="$clean_path" go mod verify >"$receipt/verified"
 ) >"$receipt/modules.json"
+[ -z "$(git -C "$source" status --porcelain=v1 --untracked-files=all --ignored)" ] || die 'source checkout is not pristine after module verification'
 find "$receipt/modcache/cache/download" -type f -name '*.ziphash' -print0 2>/dev/null | sort -z | xargs -0 -r sha256sum >"$receipt/module-ziphashes.sha256"
 printf 'complete\n' >"$receipt/state"
 mv -- "$receipt" "$receipt_final"
