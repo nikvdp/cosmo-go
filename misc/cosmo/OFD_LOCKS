@@ -1,0 +1,25 @@
+Linux-compatible open-file-description locks
+
+The public fcntl command numbers remain Linux F_OFD_GETLK=36,
+F_OFD_SETLK=37 and F_OFD_SETLKW=38. Linux calls remain native.
+
+Darwin uses the kernel's native OFD support: GETLK=92, SETLK=90 and
+SETLKW=91. Its 24-byte flock has start/length/pid/type/whence at offsets
+0/8/16/20/22. This must bypass libcosmo's fcntl wrapper, whose structure
+conversion recognizes only the POSIX record-lock commands. Darwin retains
+kernel lock ownership and conversion, and returns pid -1 for an OFD
+conflict, or the process pid for a process-owned conflict.
+
+Sources:
+https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/fcntl.h
+https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_descrip.c
+https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_lockf.c
+
+Other hosts return EOPNOTSUPP. Process locks are not a substitute: separate
+opens by the same process may then obtain conflicting locks, and closing an
+unrelated descriptor drops that process's locks. No helper processes or
+package-specific fallbacks are used.
+
+TestCosmoDarwinOFDLayout checks translation without claiming a Darwin run.
+TestCosmoOFD exercises separate-open conflict, disjoint ranges, GETLK owner
+and range, duplicate aliases, partial unlock and release on last close.

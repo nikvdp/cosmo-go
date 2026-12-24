@@ -45,6 +45,11 @@ var (
 	CosmoPortableRecvmsg  = cosmoPortableRecvmsg
 )
 
+var CosmoDarwinOFD = cosmoDarwinOFD
+var CosmoDarwinLockType = cosmoDarwinLockType
+
+type CosmoDarwinFlock = cosmoDarwinFlock
+
 func CosmoPortableBind(fd uintptr, sa unsafe.Pointer, n uintptr) Errno {
 	_, _, errno := cosmoPortableSetName(abi.FuncPCABI0(libc_bind_trampoline), fd, uintptr(sa), n)
 	return errno

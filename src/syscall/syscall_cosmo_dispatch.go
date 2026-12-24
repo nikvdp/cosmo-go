@@ -279,6 +279,9 @@ func RawSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errn
 	case cosmoSyscallMmap:
 		return cosmoCallMmap(a1, a2, a3, a4, a5, a6)
 	case cosmoSyscallFcntl:
+		if a2 >= cosmoOFDGetlk && a2 <= cosmoOFDSetlkw {
+			return cosmoCallOFD(a1, a2, a3)
+		}
 		return cosmoCallFcntl(a1, a2, a3, 0, 0, 0)
 	case cosmoSyscallWait4:
 		return cosmoCallWait4(a1, a2, a3, a4, 0, 0)

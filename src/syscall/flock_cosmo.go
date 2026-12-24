@@ -50,6 +50,13 @@ func flockWindowsFlags(how int) (uintptr, Errno) {
 }
 
 func FcntlFlock(fd uintptr, cmd int, lk *Flock_t) error {
+	if cmd >= cosmoOFDGetlk && cmd <= cosmoOFDSetlkw {
+		_, _, errno := Syscall(SYS_FCNTL, fd, uintptr(cmd), uintptr(unsafe.Pointer(lk)))
+		if errno != 0 {
+			return errno
+		}
+		return nil
+	}
 	host := flockToHost(lk)
 	_, err := fcntlHost(int(fd), fcntlCmdToHost(cmd), uintptr(unsafe.Pointer(&host)))
 	if err == nil && cmd == F_GETLK {

@@ -50,3 +50,5 @@ TEXT ·libc_sys_lremovexattr_trampoline(SB),NOSPLIT,$0-0
 	JMP sys_lremovexattr(SB)
 TEXT ·libc_sys_fremovexattr_trampoline(SB),NOSPLIT,$0-0
 	JMP sys_fremovexattr(SB)
+TEXT ·libc___sys_fcntl_trampoline(SB),NOSPLIT,$0-0
+	JMP __sys_fcntl(SB)
