@@ -18,11 +18,22 @@ import (
 //go:cgo_import_static AT_HWCAP
 //go:cgo_import_static AT_HWCAP2
 
+// External packages use Linux auxiliary vector tags even when the host
+// uses different keys. Keep storage static: osArchInit runs before malloc.
+var cosmoAuxv [6]uintptr
+
 func osArchInit() {
 	var hwcap [2]uint
 	libcCall(unsafe.Pointer(abi.FuncPCABI0(hwcap_trampoline)), unsafe.Pointer(&hwcap))
 	cpu.HWCap = hwcap[0]
 	cpu.HWCap2 = hwcap[1]
+	const (
+		atPagesz = 6
+		atHwcap  = 16
+		atHwcap2 = 26
+	)
+	cosmoAuxv = [6]uintptr{atPagesz, physPageSize, atHwcap, uintptr(cpu.HWCap), atHwcap2, uintptr(cpu.HWCap2)}
+	auxv = cosmoAuxv[:]
 }
 func hwcap_trampoline()
 

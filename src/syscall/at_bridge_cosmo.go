@@ -19,8 +19,46 @@ func CosmoUnlinkat(dirfd int, path string, flags int) error {
 	return unlinkatHost(dirfdToHost(dirfd), path, host)
 }
 func CosmoOpenat(dirfd int, path string, flags int, perm uint32) (int, error) {
-	return openatHost(dirfdToHost(dirfd), path, openFlagsToHost(flags), perm)
+	fd, err := openatHost(dirfdToHost(dirfd), path, openFlagsToHost(flags), perm)
+	if err == ENOENT && path == "/proc/self/auxv" && flags&^(O_CLOEXEC|O_NONBLOCK|O_NOFOLLOW) == O_RDONLY {
+		if vec := runtime_getAuxv(); len(vec) != 0 {
+			return openCosmoAuxv(vec, flags)
+		}
+	}
+	return fd, err
 }
+
+//go:linkname runtime_getAuxv runtime.getAuxv
+func runtime_getAuxv() []uintptr
+
+// Some packages probe /proc/self/auxv before their runtime accessors are
+// initialized. Supply the same small snapshot as a read-only stream when
+// procfs is missing. The file format includes a final AT_NULL pair.
+func openCosmoAuxv(vec []uintptr, flags int) (int, error) {
+	// The runtime publishes three pairs on arm64. Leave room for AT_NULL
+	// and keep the write smaller than PIPE_BUF so it never needs a reader.
+	var data [8]uintptr
+	if len(vec)%2 != 0 || len(vec) > len(data)-2 {
+		return -1, EOVERFLOW
+	}
+	copy(data[:], vec)
+	var p [2]int
+	if err := Pipe2(p[:], flags&(O_CLOEXEC|O_NONBLOCK)); err != nil {
+		return -1, err
+	}
+	defer closeHost(p[1])
+	b := unsafe.Slice((*byte)(unsafe.Pointer(&data[0])), (len(vec)+2)*int(unsafe.Sizeof(data[0])))
+	n, err := Write(p[1], b)
+	if err != nil || n != len(b) {
+		closeHost(p[0])
+		if err == nil {
+			err = EIO
+		}
+		return -1, err
+	}
+	return p[0], nil
+}
+
 func CosmoFstatat(dirfd int, path string, stat *Stat_t, flags int) error {
 	return fstatatHost(dirfdToHost(dirfd), path, stat, atFlagsToHost(flags))
 }

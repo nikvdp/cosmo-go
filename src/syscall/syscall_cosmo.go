@@ -34,7 +34,7 @@ func Lchown(path string, uid, gid int) error {
 }
 func Mkdir(path string, mode uint32) error { return Mkdirat(atFDCWD, path, mode) }
 func Open(path string, flags int, mode uint32) (int, error) {
-	return openatHost(int(hostATFDCWD), path, openFlagsToHost(flags), mode)
+	return CosmoOpenat(atFDCWD, path, flags, mode)
 }
 func Readlink(path string, buf []byte) (int, error) {
 	return readlinkatHost(int(hostATFDCWD), path, buf)
