@@ -10,3 +10,31 @@ verification and pristine checkout before/after; per-file dual-CPU inspection.
 Host claims require evidence/ logs and recorded exit markers. Mac results
 are recorded separately, never inferred from Linux. Keep the same-file hash
 when comparing reports. SDK and Go source are not shipped in this ZIP.
+
+Accepted same bytes:
+- Native Linux amd64: all eight checks exit 0.
+- Full-system Linux ARM64: all startup/SQLite/OFD checks pass without /proc;
+  NO-PROC-RC=0, then full functional suite GUEST-RC=0.
+- Physical Apple Silicon Mac: macOS 15.7.7 (24G720), arm64, no Rosetta;
+  all eight checks exit 0, OVERALL PASS and REMOTE-RC=0.
+- SHA256SUMS matches all five binaries before and after each host run.
+- Darwin lock layout and real independent-open OFD semantics passed both
+  scheduled and raw syscall paths. No unsupported-lock skip counted as pass.
+
+Separate user-ready ZIP:
+/home/nik/.cache/cosmo-go/mac-retest-20261224/cosmo-go-mac-retest-490272e4f4.zip
+SHA-256: 66aae696451604b51652baa1be475021b8f603ddb7003ec766eb740def261bf9
+The ZIP was verified and used for the Mac test unchanged. It contains Linux
+receipts. Retrieved physical Mac receipts are retained locally beside it and
+under this directory's ignored evidence/mac-results/. ZIP is not rewritten.
+
+Local physical Mac receipts:
+~/.cache/cosmo-go/mac-retest-20261224/mac-results/results/20261224T113311Z-96977/
+Retained isolated Mac directory:
+/tmp/cosmo-go-retest.kp3BJbBe
+No remote installation or configuration changes, no external-service tests.
+Only test results were retrieved. Original kit and original ZIP are unchanged.
+
+Intel Mac execution and a broad Darwin conformance sweep remain unverified.
+The original Hugo Mac failure's cause is still unknown; this new file passed
+version and actual offline render checks on the tested Apple Silicon host.
