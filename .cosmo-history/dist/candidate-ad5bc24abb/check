@@ -1,0 +1,55 @@
+#!/bin/sh
+set -eu
+base=$PWD
+name=$1
+bin=$base/$name.com
+mkdir -p "$TMPDIR/$name"
+cd "$TMPDIR/$name"
+export HOME=$PWD TMPDIR=$PWD XDG_CACHE_HOME=$PWD/cache RESTIC_CACHE_DIR=${DRIVE:-}$PWD/cache
+run(){ if [ -n "${LOADER:-}" ]; then "$LOADER" "$bin" "$@"; else "$bin" "$@"; fi; }
+if ! command -v cmp >/dev/null; then
+ cmp(){ a=$(sha256 -q "$1") && b=$(sha256 -q "$2") && test -n "$a" && test "$a" = "$b"; }
+fi
+set -x
+case $name in
+smoke) run >out; cat out; grep -qx "ARCH=$ARCH" out; grep -q '^PID_BRIDGE=[1-9]' out; grep -qx HOST_FUNCTION=cosmo-fat-host-function out; grep -qx OK out;;
+gojq) set +x; echo '{"items":[{"name":"beta","n":2},{"name":"alpha","n":1},{"name":"gamma","n":3}]}' | run -c '{names: [.items | sort_by(.n)[] | .name], sum: (.items | map(.n) | add)}' >out 2>err; cat out; cat err >&2; test ! -s err; test "$(cat out)" = '{"names":["alpha","beta","gamma"],"sum":6}' ;;
+age) bin=$base/age-keygen.com; run -pq=false -o key; recipient=$(sed -n 's/^# public key: //p' key); test -n "$recipient"; echo 'cosmo pristine age functional payload' > plain; bin=$base/age.com; run -r "$recipient" -o cipher plain; run -d -i key -o restored cipher; cmp plain restored; cat restored;;
+runtime) run -test.v -test.run '^TestCosmoPlatform$' -test.timeout=4m;;
+ofd) bin=$base/syscall.com; run -test.v -test.run '^TestCosmo(OFD|DarwinOFDLayout)$' -test.timeout=2m;;
+owner) run -test.v -test.run '^TestCosmoPreserveOwner$';;
+alloc) run -test.v -test.run '^TestCosmoFallocate$';;
+preempt) run AsyncPreempt;;
+syscall) run -test.v -test.run '^(TestCosmoForkExec|TestEnv|TestGettimeofday|TestByteSliceFromStringAlloc|TestCosmoFlock|TestCosmoNumericSocket.*|TestCosmoNumericGetdents64|TestCosmoSysinfo|TestCosmoFdatasync)$' -test.timeout=4m;;
+testprog) run CosmoArm64MediatedSyscall >out 2>&1; cat out; grep -qx OK out;;
+xsys|locks|dirprobe) run;;
+hugo) run --source "${DRIVE:-}$base/hugo" --destination "${DRIVE:-}$PWD/public" --noBuildLock; cat public/index.html; grep -F 'Cosmo Hugo Proof|1|Portable Hugo:' public/index.html; grep -F 'Rendered by a native GOOS=cosmo executable.' public/posts/hello/index.html;;
+restic) mkdir -p input/sub; echo alpha >input/a; echo beta >input/sub/b; export RESTIC_PASSWORD=cosmo-test-local RESTIC_REPOSITORY=${DRIVE:-}$PWD/repo; run init; run backup input; run snapshots --json; run check; run restore latest --target restore; cmp input/a restore/input/a; cmp input/sub/b restore/input/sub/b;;
+ncruces-sqlite) run -test.v -test.parallel=1 -test.timeout=4m -test.run '^(TestDB_file|TestConn_Transaction_exec|TestBackup)$' >out || { cat out; exit 1; }; cat out; for n in TestDB_file TestConn_Transaction_exec TestBackup; do grep -q -- "--- PASS: $n " out; done;;
+modernc-tests) run -test.v -test.parallel=1 -test.timeout=4m -test.run '^(TestNamedParameters|TestBusyTimeoutRollbackAfterContextDone|TestTxCommitBusyFix|TestDefensiveLeavesOrdinaryUseIntact)$' >out || { cat out; exit 1; }; cat out; for n in TestNamedParameters TestBusyTimeoutRollbackAfterContextDone TestTxCommitBusyFix TestDefensiveLeavesOrdinaryUseIntact; do grep -q -- "--- PASS: $n " out; done;;
+modernc-example) run >out; cat out; test "$(sed -n 1p out)" = 126; test "$(sed -n 2p out)" = 942; grep -E '^/.+ size: [1-9][0-9]*$' out;;
+caddy|go-httpbin)
+ if [ "$name" = caddy ]; then
+  echo '{
+ admin off
+}
+http://127.0.0.1:18181 {
+ respond "CADDY-DYNAMIC-PASS"
+}' >Caddyfile
+  set -- run --config Caddyfile --adapter caddyfile; want=CADDY-DYNAMIC-PASS
+ else set -- -host 127.0.0.1 -port 18181 -log-level OFF; want=cosmo; fi
+ if [ -n "${DRIVE:-}" ]; then
+  "$LOADER" "$base/webtest.com" "$DRIVE$bin" "$want" "$@"
+  exit $?
+ fi
+ if [ -n "${LOADER:-}" ]; then "$LOADER" "$bin" "$@" & else "$bin" "$@" & fi
+ pid=$!; trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT HUP INT TERM
+ if [ -f "$base/httpcheck.com" ]; then
+  if [ -n "${LOADER:-}" ]; then "$LOADER" "$base/httpcheck.com" "$want"; else "$base/httpcheck.com" "$want"; fi
+ else
+  for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid"; if wget -qO out 'http://127.0.0.1:18181/get?proof=cosmo'; then break; fi; sleep 1; done
+  cat out; grep -q "$want" out
+ fi
+ kill -TERM "$pid"; wait "$pid"; trap - EXIT;;
+*) exit 2;;
+esac
