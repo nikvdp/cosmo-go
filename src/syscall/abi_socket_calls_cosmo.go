@@ -208,12 +208,24 @@ func cosmoPortableRecvfrom(fd, p, n, flags, name, namelen uintptr) (r1, r2 uintp
 		return ^uintptr(0), 0, err
 	}
 	var sa RawSockaddrAny
-	salen := uint32(SizeofSockaddrAny)
-	r1, r2, err = rawSyscall6X(abi.FuncPCABI0(libc_recvfrom_trampoline), fd, p, n, flags, uintptr(unsafe.Pointer(&sa)), uintptr(unsafe.Pointer(&salen)))
+	if hostIsWindows() {
+		// Unlike libcosmo's recvfrom, recvmsg writes the source address
+		// directly into our buffer even when Winsock reports truncation.
+		iov := Iovec{Base: (*byte)(unsafe.Pointer(p)), Len: uint64(n)}
+		m := Msghdr{Name: (*byte)(unsafe.Pointer(&sa)), Namelen: SizeofSockaddrAny, Iov: &iov, Iovlen: 1}
+		r1, r2, err = rawSyscall(abi.FuncPCABI0(libc_recvmsg_trampoline), fd, uintptr(unsafe.Pointer(&m)), flags)
+		if err == EMSGSIZE {
+			r1, err = cosmoRecvCapacity(&m), 0
+		}
+		runtime.KeepAlive(&m)
+	} else {
+		salen := uint32(SizeofSockaddrAny)
+		r1, r2, err = rawSyscall6X(abi.FuncPCABI0(libc_recvfrom_trampoline), fd, p, n, flags, uintptr(unsafe.Pointer(&sa)), uintptr(unsafe.Pointer(&salen)))
+		runtime.KeepAlive(&salen)
+	}
 	if err == 0 && name != 0 {
 		cosmoSockaddrFromHost(unsafe.Pointer(name), (*uint32)(unsafe.Pointer(namelen)), &sa)
 	}
-	runtime.KeepAlive(&salen)
 	return
 }
 
@@ -461,6 +473,12 @@ func cosmoRecvmsgHost(fd uintptr, user *Msghdr, flags uintptr) (r1, r2 uintptr, 
 		}
 	}
 	r1, r2, err = rawSyscall(fn, fd, uintptr(unsafe.Pointer(&m)), flags)
+	if hostIsWindows() && err == EMSGSIZE {
+		// WSARecvFrom filled the buffers and discarded the datagram tail.
+		// libcosmo reports the error but not the transferred byte count.
+		r1, err = cosmoRecvCapacity(&m), 0
+		m.Flags = int32(hostMsgTrunc)
+	}
 	if err != 0 {
 		return
 	}
@@ -478,6 +496,20 @@ func cosmoRecvmsgHost(fd uintptr, user *Msghdr, flags uintptr) (r1, r2 uintptr, 
 	runtime.KeepAlive(&m)
 	runtime.KeepAlive(&sa)
 	return
+}
+
+// Match the byte limit in libcosmo's __iovec2nt. cosmoCheckMsghdr has
+// already checked that the vector fits in the Winsock buffer array.
+//
+//go:nosplit
+func cosmoRecvCapacity(m *Msghdr) uintptr {
+	const limit = 0x7ffff000
+	var n uintptr
+	for i := uintptr(0); i < uintptr(m.Iovlen); i++ {
+		v := (*Iovec)(unsafe.Add(unsafe.Pointer(m.Iov), i*unsafe.Sizeof(Iovec{})))
+		n += min(uintptr(v.Len), limit-n)
+	}
+	return n
 }
 
 //go:nosplit

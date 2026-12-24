@@ -183,6 +183,9 @@ func recvmsgRaw(fd int, p, oob []byte, flags int, rsa *RawSockaddrAny) (n, oobn,
 		hostFlags = msgFlagsToHost(flags &^ MSG_CMSG_CLOEXEC)
 	}
 	n, err = recvmsgHost(fd, &msg, hostFlags)
+	if hostIsWindows() && err == EMSGSIZE {
+		return int(cosmoRecvCapacity(&msg)), 0, MSG_TRUNC, nil
+	}
 	if err != nil {
 		return
 	}
@@ -253,6 +256,16 @@ func getsockname(fd int, rsa *RawSockaddrAny, n *_Socklen) error {
 	return getsocknameHost(fd, rsa, n)
 }
 func recvfrom(fd int, p []byte, flags int, rsa *RawSockaddrAny, n *_Socklen) (int, error) {
+	if hostIsWindows() {
+		iov := Iovec{Base: unsafe.SliceData(p), Len: uint64(len(p))}
+		msg := Msghdr{Name: (*byte)(unsafe.Pointer(rsa)), Namelen: uint32(*n), Iov: &iov, Iovlen: 1}
+		count, err := recvmsgHost(fd, &msg, msgFlagsToHost(flags))
+		*n = _Socklen(msg.Namelen)
+		if err == EMSGSIZE {
+			return int(cosmoRecvCapacity(&msg)), nil
+		}
+		return count, err
+	}
 	return recvfromHost(fd, p, msgFlagsToHost(flags), rsa, n)
 }
 func sendto(fd int, p []byte, flags int, addr unsafe.Pointer, n _Socklen) error {

@@ -80,6 +80,42 @@ func TestCosmoSockaddrToHostErrors(t *testing.T) {
 	}
 }
 
+func TestCosmoTruncatedDatagram(t *testing.T) {
+	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_DGRAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(fd)
+	if err := syscall.Bind(fd, &syscall.SockaddrInet4{Addr: [4]byte{127, 0, 0, 1}}); err != nil {
+		t.Fatal(err)
+	}
+	local, err := syscall.Getsockname(fd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range []string{"recvfrom", "recvmsg"} {
+		if err := syscall.Sendto(fd, []byte("ping"), 0, local); err != nil {
+			t.Fatal(err)
+		}
+		var buf [2]byte
+		var n, flags int
+		var from syscall.Sockaddr
+		if op == "recvfrom" {
+			n, from, err = syscall.Recvfrom(fd, buf[:], 0)
+		} else {
+			n, _, flags, from, err = syscall.Recvmsg(fd, buf[:], nil, 0)
+			if flags&syscall.MSG_TRUNC == 0 {
+				t.Errorf("recvmsg flags = %#x; want MSG_TRUNC", flags)
+			}
+		}
+		sa, ok := from.(*syscall.SockaddrInet4)
+		want := local.(*syscall.SockaddrInet4)
+		if err != nil || n != 2 || string(buf[:]) != "pi" || !ok || sa.Port != want.Port || sa.Addr != want.Addr {
+			t.Errorf("%s = %d, %q, %v, %v; want 2, pi from %v", op, n, buf, from, err, want)
+		}
+	}
+}
+
 // TestCosmoPortableSocket runs on every host the calls that the dispatcher
 // makes only on non-Linux ones.
 func TestCosmoPortableSocket(t *testing.T) {

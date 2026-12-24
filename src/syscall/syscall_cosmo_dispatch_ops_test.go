@@ -611,6 +611,13 @@ func TestCosmoNumericSocketAddress(t *testing.T) {
 		if from != sa || n != salen || string(buf[:4]) != "ping" {
 			t.Fatalf("recvfrom address = %v, length %d, data %q; want %v, %d, ping", from, n, buf[:4], sa, salen)
 		}
+		wantCall(t, call, 4, "sendto", syscall.SYS_SENDTO, fd, addr(&msg[0]), 4, 0, addr(&sa), salen)
+		clear(buf)
+		from = syscall.RawSockaddrInet4{}
+		wantCall(t, call, 2, "truncated recvfrom", syscall.SYS_RECVFROM, fd, addr(&buf[0]), 2, 0, addr(&from), addr(&n))
+		if from != sa || n != salen || string(buf[:2]) != "pi" {
+			t.Fatalf("truncated recvfrom = %v, length %d, data %q", from, n, buf[:2])
+		}
 
 		dir, err := os.MkdirTemp("", "sock") // t.TempDir may exceed the address length
 		if err != nil {
@@ -668,7 +675,10 @@ func TestCosmoNumericSocketInet6(t *testing.T) {
 		if from.Family != sa.Family || from.Port != sa.Port || from.Addr != sa.Addr || hdr.Namelen != salen {
 			t.Fatalf("recvmsg address = %v, length %d; want %v, %d", from, hdr.Namelen, sa, salen)
 		}
-		if !syscall.CosmoHostIsWindows() && hdr.Flags&syscall.MSG_TRUNC == 0 {
+		if string(buf[:2]) != "pi" {
+			t.Fatalf("truncated payload = %q; want pi", buf[:2])
+		}
+		if hdr.Flags&syscall.MSG_TRUNC == 0 {
 			t.Errorf("recvmsg flags = %#x; want MSG_TRUNC", hdr.Flags)
 		}
 	})
