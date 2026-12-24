@@ -41,9 +41,9 @@ TEXT runtime·sigtramp(SB),NOSPLIT|TOPFRAME|NOFRAME,$0
 #endif
 	VXORPS	X15, X15, X15
 
-	// Cosmopolitan 5.1 invokes Windows signal handlers on the interrupted
-	// stack even when SA_ONSTACK is set. Switch to this M's gsignal stack
-	// before entering Go. Unix hosts already enter on that stack.
+	// Windows can enter on the interrupted stack. Switch only when SP is
+	// outside gsignal: resetting SP on the alternate stack would overwrite
+	// libcosmo's live signal frame and the registers it must restore.
 	XORQ	R12, R12
 	MOVL	__hostos(SB), R13
 	TESTL	$HOSTWINDOWS, R13
@@ -56,9 +56,9 @@ TEXT runtime·sigtramp(SB),NOSPLIT|TOPFRAME|NOFRAME,$0
 	MOVQ	m_gsignal(R13), R13
 	MOVQ	(g_stack+stack_lo)(R13), R11
 	CMPQ	SP, R11
-	JHI	windowsStackSwitch
+	JCS	windowsStackSwitch
 	MOVQ	(g_stack+stack_hi)(R13), R11
-	CMPQ	R11, SP
+	CMPQ	SP, R11
 	JHS	windowsStackSwitch
 	JMP	windowsStackDone
 windowsStackSwitch:
