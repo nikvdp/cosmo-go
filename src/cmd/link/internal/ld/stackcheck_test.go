@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"internal/testenv"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -89,5 +91,33 @@ func TestStackCheckOutput(t *testing.T) {
 		} else if want != got {
 			t.Errorf("want:\n%sgot:\n%s", want, got)
 		}
+	}
+}
+
+// TestStackCheckCosmoSyscall checks that the numeric system calls on cosmo,
+// which translate their arguments without splitting the stack, fit within the
+// nosplit limit when they are called through an ABI0 wrapper.
+func TestStackCheckCosmoSyscall(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping in short mode: builds the standard library for cosmo")
+	}
+	testenv.MustHaveGoBuild(t)
+
+	for goarch, cc := range map[string]string{
+		"amd64": "x86_64-unknown-cosmo-cc",
+		"arm64": "aarch64-unknown-cosmo-cc",
+	} {
+		t.Run(goarch, func(t *testing.T) {
+			if _, err := exec.LookPath(cc); err != nil {
+				t.Skipf("no Cosmopolitan SDK: %v", err)
+			}
+			t.Parallel()
+			exe := filepath.Join(t.TempDir(), "cosmosyscall")
+			cmd := testenv.Command(t, testenv.GoToolPath(t), "build", "-o", exe, "./testdata/cosmosyscall")
+			cmd.Env = append(os.Environ(), "GOOS=cosmo", "GOARCH="+goarch, "CGO_ENABLED=0")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("%v: %v\n%s", cmd, err, out)
+			}
+		})
 	}
 }
