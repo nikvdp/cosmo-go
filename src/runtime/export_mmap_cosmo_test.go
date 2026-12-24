@@ -32,3 +32,37 @@ var MAP_ANON int
 func Pipe() (r, w int32, errno int32) {
 	return pipe2(0)
 }
+
+// CheckCosmoHeapMapping checks the Reserved-to-Prepared heap transition
+// directly, before the allocator can zero the returned memory itself.
+func CheckCosmoHeapMapping() bool {
+	n := physPageSize
+	v := sysReserveOS(nil, 2*n, "")
+	if v == nil {
+		return false
+	}
+	defer munmap(v, 2*n)
+	sysMapHeapOS(v, n, "")
+	first := unsafe.Slice((*byte)(v), n)
+	for _, b := range first {
+		if b != 0 {
+			return false
+		}
+	}
+	for i := range first {
+		first[i] = byte(i*7 + 1)
+	}
+	w := unsafe.Add(v, n)
+	sysMapHeapOS(w, n, "")
+	for _, b := range unsafe.Slice((*byte)(w), n) {
+		if b != 0 {
+			return false
+		}
+	}
+	for i, b := range first {
+		if b != byte(i*7+1) {
+			return false
+		}
+	}
+	return true
+}

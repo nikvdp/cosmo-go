@@ -275,3 +275,10 @@ func sysMap(v unsafe.Pointer, n uintptr, sysStat *sysMemStat, vmaName string) {
 	sysStat.add(int64(n))
 	sysMapOS(v, n, vmaName)
 }
+
+// sysMapHeap is sysMap for memory that can contain Go heap objects or stacks.
+// It must only be called for Reserved memory, before any contents are live.
+func sysMapHeap(v unsafe.Pointer, n uintptr, sysStat *sysMemStat, vmaName string) {
+	sysStat.add(int64(n))
+	sysMapHeapOS(v, n, vmaName)
+}

@@ -43,8 +43,8 @@ func cputicks() int64 {
 	return nanotime()
 }
 
-// libcosmo does not support OpenBSD hosts on arm64, so stack memory
-// needs no special treatment. See os_cosmo_amd64.go.
+// libcosmo does not support OpenBSD hosts on arm64. Heap mappings need
+// no special stack classification on the supported hosts.
 
 func osStackAlloc(s *mspan) {
 }

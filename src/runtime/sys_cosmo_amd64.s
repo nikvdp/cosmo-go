@@ -55,9 +55,6 @@ TEXT runtime·pthread_create_trampoline(SB),NOSPLIT,$0
 	CALL	pthread_create(SB)
 	RET
 
-// Bits of libcosmo's __hostos.
-#define HOSTOPENBSD	16
-
 TEXT runtime·settls(SB),NOSPLIT,$0
 	// Nothing to do, libcosmo already set thread-local storage up.
 	RET
@@ -78,19 +75,6 @@ TEXT runtime·exit_trampoline(SB),NOSPLIT,$0
 	MOVL	0(DI), DI		// arg 1 - exit status
 	CALL	_Exit(SB)
 	MOVL	$0xf1, 0xf1	// crash if _Exit returns
-	RET
-
-TEXT runtime·openbsdStackAlloc_trampoline(SB),NOSPLIT,$0
-	MOVL	__hostos(SB), AX
-	TESTL	$HOSTOPENBSD, AX
-	JNZ	openbsd
-	MOVL	$1, AX
-	RET
-openbsd:
-	MOVQ	8(DI), SI		// arg 2 - size
-	MOVQ	0(DI), DI		// arg 1 - addr
-	CALL	TellOpenbsdThisIsStackMemory(SB)
-	MOVBLZX	AX, AX			// C bool result
 	RET
 
 TEXT runtime·open_trampoline(SB),NOSPLIT,$0

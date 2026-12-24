@@ -103,6 +103,26 @@ func sysMapOS(v unsafe.Pointer, n uintptr, _ string) {
 	}
 }
 
+func sysMapHeapOS(v unsafe.Pointer, n uintptr, vmaName string) {
+	if libc_hostos&16 == 0 { // _HOSTOPENBSD
+		sysMapOS(v, n, vmaName)
+		return
+	}
+	// Linux-facing packages can use ordinary Go heap objects as foreign
+	// stacks. OpenBSD requires these pages to be explicitly stack-eligible.
+	// Only replace fresh Reserved ranges: remapping live data would erase it.
+	// MAP_STACK adds no execute permission and leaves all other mappings alone.
+	const mapStackOpenBSD = 0x4000
+	p, err := mmap(v, n, _PROT_READ|_PROT_WRITE, libc_MAP_ANONYMOUS|_MAP_PRIVATE|_MAP_FIXED|mapStackOpenBSD, -1, 0)
+	if err == _ENOMEM {
+		throw("runtime: out of memory")
+	}
+	if err != 0 || p != v {
+		print("runtime: mmap heap(", v, ", ", n, ") returned ", p, ", ", err, "\n")
+		throw("runtime: cannot map heap pages in arena address space")
+	}
+}
+
 func needZeroAfterSysUnusedOS() bool {
 	return true
 }
