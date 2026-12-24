@@ -1,9 +1,10 @@
 # Native Go port for Cosmopolitan
 
-This repository carries an upstream-review patch series for a native
-`GOOS=cosmo` port. The series is based on upstream Go commit
-`e580d345730fd53d8e8a2c660a9b8b91a781632a` and is tested with Cosmopolitan
-SDK 5.1.0.
+This repository develops a native `GOOS=cosmo` port that builds unchanged
+pure-Go programs into one Cosmopolitan APE with native amd64 and arm64 Go
+images. The current implementation is in the separate `go/` checkout and uses
+Cosmopolitan SDK 5.1.0. The tracked upstream-review series is historical; it
+does not reconstruct the current dual-CPU implementation.
 
 ## Build an unmodified pure-Go program
 
@@ -28,6 +29,32 @@ User cgo defaults off. The runtime still links Cosmopolitan libc and threads.
 
 The archived review series below predates this behavior. It is not the
 source of the dual-CPU results in `compatibility-matrix.jsonl`.
+
+## Mission and release acceptance
+
+The goal is a usable, reproducible toolchain, not a collection of successful
+probes. Keep the application checkout and original dependency graph unchanged:
+no application/dependency/cache patches, replacements, overlays, custom
+workspaces, proxy tricks, special tags/flags or package-specific exceptions.
+Fix shared Go or SDK compatibility defects instead. The output is one real
+APE, not a bundle of OS executables, an extraction launcher or a host-specific
+payload selector.
+
+Completion requires one frozen coherent compiler/SDK and ten clean artifacts
+from the eight requested projects: gojq, age/keygen, Hugo, Caddy, go-httpbin,
+restic, ncruces SQLite tests, and modernc SQLite example/tests. Each accepted
+file needs the same whole-file hash across the seven original targets (Linux
+amd64/arm64, FreeBSD amd64/arm64, OpenBSD amd64, NetBSD amd64 and Wine amd64)
+and the approved Apple Silicon Mac run, with real functional output and exit
+receipts. Focused driver/runtime checks and accurate offline installation,
+manifest and reproduction instructions are also required. A local fix or one
+host's pass is not final acceptance.
+
+Reconcile this contract before compiler freeze, before the full same-file
+matrix and before final delivery. Preserve historical results and unrelated
+source changes; never transfer passes between different hashes. General CGO,
+shared libraries, split-debug, broad upstream sweeps and publication remain
+deferred.
 
 ## Reconstruct the historical review series
 
@@ -82,31 +109,63 @@ an amd64 binary.
 
 ## Evidence and current limits
 
-Use the whole-file SHA-256 to match each build to its execution receipts.
-The earlier per-architecture smoke results do not establish portability of a
-new dual-CPU file. There is no actual macOS or Windows kernel proof yet. Wine
-compatibility checks used a private Wine build with adjusted DLL placement, and
-QEMU results are emulation evidence; neither is presented as native host proof.
+Match builds and execution receipts by whole-file SHA-256 in
+`compatibility-matrix.jsonl`. The ten historical `v1-clean-application` rows
+named “selected dual-CPU artifact” span compiler revisions, not one frozen
+release. Nine artifacts passed the original seven targets with identical
+bytes; the selected ncruces artifact passed both Linux CPUs but failed on the
+other five. The later installed gojq receipt records its replacement hash
+separately. Together these are 65/70 historical artifact-host passes, not
+qualification of every latest build.
 
-The ten `v1-clean-application` rows named “selected dual-CPU artifact” in
-`compatibility-matrix.jsonl` identify the tested builds, not a single compiler
-revision. Match `artifact_sha256` to `v1-multiarch-portability` for the seven
-host results per build. Nine artifacts passed everywhere tested. The selected
-ncruces SQLite tests passed on both Linux CPUs only; modernc SQLite passed on
-all seven targets.
+The newer Go revision `490272e4f49994b068bd77fa91495ada6d9ff363` adds Darwin
+OFD locking and ARM64 loader capability/auxv handling. Its unchanged upstream
+Caddy, Hugo, restic and ncruces builds, plus the focused OFD test, passed the
+same-file checks on native Linux amd64, full-system Linux arm64 (including
+startup without `/proc`) and physical Apple Silicon macOS 15.7.7 without
+Rosetta. Each host preserved all five hashes. See
+`dist/macos-retest-490272e4f4/RELEASE`, `manifest.tsv` and the corresponding
+matrix rows for exact commands, versions and receipts. The separate retest
+ZIP is not a compiler/SDK distribution, and the original kit is preserved.
 
-The ncruces file and backup tests reported disk I/O errors on FreeBSD, NetBSD
-and Wine. Those hosts rejected Linux open-file-description lock requests in
-a separate probe. Ordinary process locks are not equivalent: a second open
-in the same process could take a conflicting lock. OpenBSD reported a stack
-pointer outside `MAP_STACK` while executing generated code. Wine also rejected
-`AF_UNIX` socket creation in both Go and a stock SDK C program.
+Those four new application hashes have not completed the full BSD/Wine
+matrix. A current `490272e4f4` Wine 11 rerun of ncruces
+`3b9e6cad7eb5…` passed `TestConn_Transaction_exec` but failed `TestDB_file`
+and `TestBackup` with disk I/O errors; the same cohort's OFD test returned
+`EOPNOTSUPP` through scheduled and raw paths. Both programs exited 1 with
+unchanged hashes. The receipt is
+`~/.cache/cosmo-go/sqlite-portable-20261225/early-wine.log`. This is a current
+product failure, not just an untested cell. The other six application
+artifacts still use older compiler revisions.
+Mac coverage is limited to these four applications and focused locks, not the
+whole application/runtime suite. Intel Mac and an actual Windows kernel
+remain unverified. Wine is a compatibility layer, and full-system QEMU runs
+are emulation evidence, not native hardware proof.
 
-The macOS physical-host run is deferred to the offline kit in
-`dist/macos-test/`. Broad conformance still has focused runtime stop-the-world,
-process wait/exit, and FIPS classification work under the linked acceptance
-gate. Ecosystem dependency fixes are maintained separately under `ecosystem/`
-and do not change the Go review series.
+The older ncruces file/backup tests reported disk I/O errors on FreeBSD,
+NetBSD and Wine. Those hosts rejected Linux open-file-description locks;
+ordinary process locks do not preserve independent-open contention semantics.
+OpenBSD rejected a generated-code stack outside `MAP_STACK`. Current
+crosshost closure is still required. The earlier Mac startup failures are
+superseded only for the new tested hashes; the original Hugo failure's exact
+cause remains unknown. Wine `AF_UNIX` creation also failed in both Go and a
+stock SDK control.
+
+Historical focused Linux amd64 `TestEntersyscallSTW` and `TestCheckFDs`
+reruns passed unchanged in 34.05s and 1.63s (exit 0), respectively. Their
+metadata records runtime artifact source `7edd219cb701`, with child-build
+source heads `dff1ef3f45b0` and `03075c7608a2`; these close the old findings,
+not qualification of revision `490272e4f4`. Receipts are under
+`~/.cache/cosmo-go/production/runtime-regression-current/` in
+`run-runtime-amd64-{stw-correct,checkfds}.{log,meta}`. Broad conformance is not
+established by these focused or application successes. FIPS functional
+capability checks passed in their recorded cohort, without any certification
+claim. Numeric directory/sysinfo APIs still have explicit unsupported host
+cases; Linux
+source compatibility is not blanket Linux syscall support. One consolidated
+compiler freeze, current same-hash full matrix, and reproducible distribution
+handoff remain outstanding. Ecosystem diagnostic patches and the archived
+review series do not satisfy the clean application contract.
 
 ## Upstream review series
 
