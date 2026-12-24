@@ -88,6 +88,20 @@ new dual-CPU file. There is no actual macOS or Windows kernel proof yet. Wine
 compatibility checks used a private Wine build with adjusted DLL placement, and
 QEMU results are emulation evidence; neither is presented as native host proof.
 
+The ten `v1-clean-application` rows named “selected dual-CPU artifact” in
+`compatibility-matrix.jsonl` identify the tested builds, not a single compiler
+revision. Match `artifact_sha256` to `v1-multiarch-portability` for the seven
+host results per build. Nine artifacts passed everywhere tested. The selected
+ncruces SQLite tests passed on both Linux CPUs only; modernc SQLite passed on
+all seven targets.
+
+The ncruces file and backup tests reported disk I/O errors on FreeBSD, NetBSD
+and Wine. Those hosts rejected Linux open-file-description lock requests in
+a separate probe. Ordinary process locks are not equivalent: a second open
+in the same process could take a conflicting lock. OpenBSD reported a stack
+pointer outside `MAP_STACK` while executing generated code. Wine also rejected
+`AF_UNIX` socket creation in both Go and a stock SDK C program.
+
 The macOS physical-host run is deferred to the offline kit in
 `dist/macos-test/`. Broad conformance still has focused runtime stop-the-world,
 process wait/exit, and FIPS classification work under the linked acceptance
