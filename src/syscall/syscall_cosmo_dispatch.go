@@ -167,6 +167,10 @@ func Syscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) 
 //go:norace
 //go:linkname RawSyscall6
 func RawSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno) {
+	// Both supported Linux ABIs number the twelve xattr operations consecutively.
+	if trap >= SYS_SETXATTR && trap <= SYS_FREMOVEXATTR {
+		return cosmoCallXattr(trap, a1, a2, a3, a4, a5)
+	}
 	switch cosmoSyscallNumber(trap) {
 	case cosmoSyscallRead:
 		return rawSyscall(abi.FuncPCABI0(libc_read_trampoline), a1, a2, a3)

@@ -85,6 +85,36 @@ func wantCall(t *testing.T, call numericCall, want uintptr, name string, trap ui
 
 const atFDCWD = ^uintptr(99) // -100
 
+func TestCosmoNumericXattr(t *testing.T) {
+	forEachCall(t, func(t *testing.T, call numericCall) {
+		f, err := os.CreateTemp(t.TempDir(), "attrs")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		path, name := cstr(t, f.Name()), cstr(t, "user.cosmo")
+		value := []byte("data")
+		if _, errno := call(syscall.SYS_LSETXATTR, path, name, addr(&value[0]), 4, 0); errno == syscall.ENOTSUP {
+			t.Skip("extended attributes not supported")
+		} else if errno != 0 {
+			t.Fatal(errno)
+		}
+		buf := make([]byte, 1024)
+		n := must(t, call, "llistxattr", syscall.SYS_LLISTXATTR, path, addr(&buf[0]), uintptr(len(buf)))
+		if !strings.Contains(string(buf[:n]), "user.cosmo\x00") {
+			t.Fatalf("attribute names = %q", buf[:n])
+		}
+		wantCall(t, call, 4, "fgetxattr", syscall.SYS_FGETXATTR, f.Fd(), name, addr(&buf[0]), uintptr(len(buf)))
+		if string(buf[:4]) != "data" {
+			t.Fatalf("attribute value = %q", buf[:4])
+		}
+		must(t, call, "removexattr", syscall.SYS_REMOVEXATTR, path, name)
+		if _, errno := call(syscall.SYS_LGETXATTR, path, name, 0, 0); errno != syscall.ENODATA {
+			t.Fatalf("read removed attribute: %v, want ENODATA", errno)
+		}
+	})
+}
+
 func TestCosmoFallocate(t *testing.T) {
 	f, err := os.CreateTemp(t.TempDir(), "allocate")
 	if err != nil {
