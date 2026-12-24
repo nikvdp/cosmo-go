@@ -1,0 +1,38 @@
+#!/bin/bash
+set -euo pipefail
+out=$1; seed=$2
+cache=${cache:-$HOME/.cache/cosmo-go}
+test ! -e "$out" || { echo "refusing existing Linux result directory" >&2; exit 2; }
+mkdir -p "$out"
+cd "$seed"
+(sha256sum -c SHA256SUMS) >"$out/host-before.log"
+if [[ ${NATIVE:-0} == 1 ]]; then
+ mkdir -p "$out/native-tmp"
+ native=0; HOME=$out/native-tmp TMPDIR=$out/native-tmp timeout -k 5 1800 sh batch >"$out/amd64.log" 2>&1 || native=$?
+ printf '%s\n' "$native" >"$out/amd64.status"
+fi
+mkdir -p "$out/root/work"
+cp -a "$seed/." "$out/root/work/"
+cat >"$out/root/init" <<'END'
+#!/bin/busybox sh
+/bin/busybox mkdir -p /proc /sys /dev /tmp /usr/bin /usr/sbin /sbin
+/bin/busybox --install -s
+mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev; mount -t tmpfs -o mode=1777 tmp /tmp
+ip link set lo up
+export HOME=/tmp TMPDIR=/tmp PATH=/usr/bin:/bin:/usr/sbin:/sbin
+cd /work
+sh batch
+echo GUEST-RC=$?
+poweroff -f
+END
+chmod +x "$out/root/init"
+d=$cache/emulators/arm64
+(cat "$d/initramfs-virt"; cd "$out/root"; find . | cpio -o -H newc --quiet | gzip -1) >"$out/initrd"
+q=/nix/store/60lx2jrhvvg9ms7drmyzvlfari074y9c-qemu-11.1.2/bin/qemu-system-aarch64
+rc=0
+timeout -k 4 2400 "$q" -M virt -cpu cortex-a72 -smp 2 -m 3072M -nographic -monitor none -nic none -no-reboot -kernel "$d/vmlinuz-virt" -initrd "$out/initrd" -append 'console=ttyAMA0 quiet panic=-1' </dev/null 2>&1 | tr -d '\r' > "$out/arm64.log" || rc=$?
+printf '%s\n' "$rc" >"$out/qemu.status"
+grep -E '^(EXIT|ARCH|GUEST)' "$out/arm64.log" || :
+sha256sum -c SHA256SUMS >"$out/host-after.log"
+grep -q '^GUEST-RC=[01]$' "$out/arm64.log" || exit 93
+grep -qx GUEST-RC=0 "$out/arm64.log"

@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+cohort=$1
+seed=$2
+prep=$(dirname "$(realpath "$0")")
+root=/home/nik/Projects/cosmo-go
+cache=$HOME/.cache/cosmo-go
+[[ ! -e $seed ]] || { echo "refusing existing seed: $seed" >&2; exit 2; }
+(cd "$cohort" && sha256sum -c SHA256SUMS)
+(cd "$cohort/support" && sha256sum -c SHA256SUMS)
+for name in gojq age age-keygen hugo caddy go-httpbin restic ncruces-sqlite modernc-example modernc-tests; do test -f "$cohort/bin/$name.com" || { echo "missing application $name" >&2; exit 2; }; done
+for name in smoke runtime syscall testprog httpcheck webtest; do test -f "$cohort/support/bin/$name.com" || { echo "missing support $name" >&2; exit 2; }; done
+awk -F '\t' 'NR==1 {next} NF!=5 || $3!="ad5bc24abb335c5525dece88312c1996bf7b25be" {exit 1} END {if (NR!=11) exit 1}' "$cohort/manifest.tsv" || { echo 'application manifest not exact complete candidate' >&2; exit 2; }
+test "$(find "$cohort/bin" -maxdepth 1 -name '*.com' | wc -l)" = 10 || exit 2
+test "$(find "$cohort/support/bin" -maxdepth 1 -name '*.com' | wc -l)" = 6 || exit 2
+mkdir -p "$seed"
+cp "$cohort"/bin/*.com "$cohort"/support/bin/*.com "$seed/"
+cp "$cohort/manifest.tsv" "$seed/application-manifest.tsv"
+cp "$cohort/support/manifest.tsv" "$seed/support-manifest.tsv"
+cp "$prep/check" "$prep/batch" "$prep/run.sh" "$prep/timeout.pl" "$seed/"
+cp -a "$root/dist/macos-test/fixtures/hugo" "$seed/hugo"
+cp "$cache/cosmocc-5.1.0/bin/ape-x86_64.elf" "$cache/cosmocc-5.1.0/bin/ape-arm64.elf" "$seed/"
+(cd "$seed" && { sha256sum *.com ape-*.elf check batch run.sh timeout.pl; find hugo -type f -print0 | sort -z | xargs -0 sha256sum; } >SHA256SUMS)
+printf '%s\n' "$seed"

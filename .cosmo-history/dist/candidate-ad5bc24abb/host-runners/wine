@@ -1,0 +1,44 @@
+#!/bin/bash
+set -euo pipefail
+out=$1; seed=$2
+cache=${cache:-$HOME/.cache/cosmo-go}
+base=$cache/emulators; wine=$(cat "$base/wine/nix-store-path")
+test ! -e "$out" || { echo "refusing existing Wine result directory" >&2; exit 2; }
+mkdir -p "$out"
+cp -a "$base/prefix-native" "$out/prefix"
+cd "$seed"
+mkdir tmp
+cat >run <<'END'
+#!/bin/sh
+export TMPDIR=/work/tmp ARCH=amd64 LOADER=/work/loader DRIVE=/Z
+mkdir -p /work/tmp /tmp/tools
+/busybox --install -s /tmp/tools
+export PATH=$PATH:/tmp/tools
+wine --version; uname -m
+rc=0
+sh batch || rc=$?
+echo WINE-BATCH-RC=$rc
+exit $rc
+END
+cat >loader <<'END'
+#!/bin/sh
+app=${1##*/}; shift
+cmd="Z:\\work\\$app"
+for arg do cmd="$cmd \"$arg\""; done
+printf '@echo off\r\n%s\r\necho %%errorlevel%% >Z:\\work\\last.rc\r\n' "$cmd" > /work/exec.bat
+: >/work/last.rc
+wine cmd /c 'Z:\work\exec.bat' 2>win.err; rc=$?
+grep -v '^Fontconfig error: Cannot load default config file: File not found' win.err >&2 || :
+code=$(tr -d '\r\n ' </work/last.rc)
+echo "$app wine_exit=$rc win32_exit=$code" >>/work/trace
+test "$rc" = 0 || { echo "Wine rc=$rc" >&2; exit 1; }
+echo "$app $code" >>/work/status
+test "$code" = 0
+END
+chmod +x loader
+name=cosmo-wine-candidate-$(date +%s)-$$
+trap 'docker stop -t 2 "$name" >/dev/null 2>&1 || :' EXIT HUP INT TERM
+rc=0
+docker run --rm -i --init --name "$name" --network none --cpus 2 --memory 3g --memory-swap 4g --pids-limit 256 --user "$(id -u):$(id -g)" --tmpfs /tmp:exec,mode=1777 -e HOME=/tmp -e WINEPREFIX=/wineprefix -e WINEDEBUG=-all -e DISPLAY= -e WAYLAND_DISPLAY= -e "PATH=$wine/bin:/usr/bin:/bin" -e WINEDLLOVERRIDES='winemenubuilder.exe=d;mscoree=d;mshtml=d' -v /nix:/nix:ro -v "$base/wine/patched/wineserver:$wine/bin/wineserver:ro" -v "$out/prefix:/wineprefix" -v "$PWD:/work" -v /usr/bin/busybox:/busybox:ro -w /work ubuntu:26.04 sh run >"$out/wine.log" 2>&1 || rc=$?
+printf '%s\n' "$rc" >"$out/wine.status"
+exit "$rc"
