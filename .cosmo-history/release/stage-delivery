@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (($# != 4)); then
+  echo 'usage: release/stage-delivery SOURCE_EXPORT INSTALLED_GO TEST_ZIP NEW_DELIVERY_DIRECTORY' >&2
+  exit 2
+fi
+support=$(cd "$(dirname "$0")" && pwd -P)
+root=$(dirname "$support")
+source=$(realpath "$1")
+prefix=$(realpath "$2")
+kit=$(realpath "$3")
+output=$(realpath -m "$4")
+[[ ! -e "$output" ]] || { echo 'delivery directory already exists' >&2; exit 1; }
+(cd "$source" && sha256sum -c SHA256SUMS)
+revision=$(awk -F '\t' '$1=="source_commit" {print $2}' "$source/source.tsv")
+tree=$(awk -F '\t' '$1=="source_tree" {print $2}' "$source/source.tsv")
+[[ "$(cat "$prefix/SOURCE_HEAD")" = "$revision" && "$(cat "$prefix/SOURCE_TREE")" = "$tree" ]] || { echo 'source and installed compiler identities differ' >&2; exit 1; }
+[[ "$revision" = ad5bc24abb335c5525dece88312c1996bf7b25be ]] || { echo 'delivery instructions describe a different candidate' >&2; exit 1; }
+kit_sha=$(sha256sum "$kit" | awk '{print $1}')
+mkdir -p "$output/tools/acceptance" "$output/tools/dist/macos-retest-490272e4f4/fixtures"
+cp -a "$source" "$output/source-export"
+cp -a "$prefix" "$output/go-cosmo"
+cp -a "$support" "$output/tools/release"
+cp "$root/acceptance/clean-input" "$root/acceptance/fat-ape.py" "$output/tools/acceptance/"
+cp -a "$root/dist/macos-retest-490272e4f4/fixtures/hugo" "$output/tools/dist/macos-retest-490272e4f4/fixtures/"
+cp "$support/DELIVERY" "$output/DELIVERY"
+{
+  printf 'component\tidentity\tsha256\n'
+  printf 'source_commit\t%s\t-\n' "$revision"
+  printf 'source_tree\t%s\t-\n' "$tree"
+  printf 'source_archive\tsource-export/go-source.tar\t%s\n' "$(sha256sum "$output/source-export/go-source.tar" | awk '{print $1}')"
+  printf 'installed_go\tgo-cosmo/bin/go\t%s\n' "$(sha256sum "$output/go-cosmo/bin/go" | awk '{print $1}')"
+  printf 'sdk_archive_prerequisite\tcosmocc-5.1.0.zip\t%s\n' "$(awk -F '\t' '$1=="sdk" && $2=="archive_sha256" {print $3}' "$support/inputs.tsv")"
+  printf 'bootstrap_archive_prerequisite\tgo1.27.0.linux-amd64.tar.gz\t%s\n' "$(awk -F '\t' '$1=="bootstrap" && $2=="archive_sha256" {print $3}' "$support/inputs.tsv")"
+  printf 'observed_test_zip_not_final\t%s\t%s\n' "$(basename "$kit")" "$kit_sha"
+} >"$output/manifest.tsv"
+(cd "$output" && find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >SHA256SUMS && sha256sum -c --quiet SHA256SUMS)
+printf '%s\n' "$output"

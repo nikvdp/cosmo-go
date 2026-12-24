@@ -1,0 +1,99 @@
+Cosmo Go candidate source and Linux/amd64 toolchain
+
+Status and boundaries
+---------------------
+This is a usable candidate package, NOT an accepted release freeze. It uses
+Go source ad5bc24abb335c5525dece88312c1996bf7b25be and stock Cosmopolitan 5.1.0.
+The remaining ncruces OFD compatibility requirement and overall acceptance
+remain open. Host results belong to their exact test-binary hashes; do not
+transfer older passes to these files or infer current Mac/guest results.
+
+The delivery directory contains:
+  source-export/    exact committed Go archive, source identity and checksums
+  go-cosmo/         installed Linux/amd64 compiler, tools and matching source
+  tools/release/    pinned inputs and exercised installer/build/native helpers
+  tools/acceptance/ clean-source/module gate and fat-APE inspector
+  manifest.tsv     distinct source/archive/compiler/SDK/test-kit identities
+  SHA256SUMS       checksum for every regular file in this directory
+
+The source is recoverable from source-export/go-source.tar without the ignored
+local go/ Git checkout, local commits, old caches or historical review patches.
+The source archive hash is NOT the installed compiler or application hash.
+Installed tool identities are separately recorded and all package files are
+covered by SHA256SUMS. Verify from the delivery root before use:
+
+  sha256sum -c SHA256SUMS
+
+Use the installed compiler
+--------------------------
+This compiler runs on Linux/amd64. It is not a Mac compiler installation or a
+claim that a native ARM64-host distribution is included. Supply the separately
+verified stock Cosmopolitan 5.1.0 SDK, then use absolute paths:
+
+  export PATH=/absolute/delivery/go-cosmo/bin:/absolute/cosmocc-5.1.0/bin:$PATH
+  go version
+  go env GOROOT GOARCH GOENV GOFLAGS GOWORK
+
+Do not change the user's persisted Go configuration. With GOARCH/GOROOT/
+GOFLAGS/GOWORK/CGO_ENABLED unset and no persisted architecture choice, run from
+an unchanged pure-Go main package:
+
+  GOOS=cosmo go build
+
+The result is one amd64+arm64 APE. Explicit or persisted GOARCH selects only
+that CPU. The go tool reports a real GOARCH, public runtime.GOOS is linux,
+and target/build metadata remains cosmo. Native test/run uses the runnable
+slice; executable install/test-c/test-o follows the default-fat contract.
+
+Rebuild offline from source
+---------------------------
+Use tools/release/BUILD and tools/release/install with arbitrary clean absolute
+paths. No source Git checkout is needed for an already supplied source export.
+The installer has been exercised from this exact export with empty private
+HOME/cache/tmp state; it does not download or mutate the supplied SDK/source.
+
+Two large prerequisites are intentionally NOT duplicated in this directory:
+  - stock cosmocc-5.1.0.zip or its extracted verified SDK
+  - Go 1.27.0 Linux/amd64 bootstrap archive or observed matching bootstrap tree
+They must be supplied before disconnecting for a fully offline compiler
+rebuild. Their canonical URLs, archive hashes and sizes are in
+  tools/release/inputs.tsv
+and extracted SDK/observed bootstrap tool hashes are in
+  tools/release/{sdk,bootstrap}.sha256
+The fresh official bootstrap archive extraction has not been compared with
+the observed host tools; do not infer that equivalence. Shell, GNU coreutils/
+tar, unzip and normal native build tools must also already be installed.
+
+An ordinary application rebuild additionally needs its unchanged upstream
+checkout and original modules. The build acceptance tool deliberately starts
+empty per-application module caches and uses normal Go proxy/sum defaults;
+this delivery does not claim to contain an offline source/module mirror for
+every application. No patched caches, special proxy, graph edits or workspace
+are introduced. The separate test kit below needs none of those build inputs.
+
+Companion offline functional test kit
+------------------------------------
+The matrix owner supplies the final immutable companion ZIP and its own
+checksum manifest after host-runner portability is settled. This source and
+toolchain preparation does NOT finalize that identity. manifest.tsv records
+any supplied test ZIP as an OBSERVED kit, not a claim of final full-host
+qualification. Do not reuse a historical runner ZIP checksum as the final kit.
+The producer retains test ZIPs next to host evidence under matrix-ad5bc24abb/
+in the candidate workspace. For a portable handoff, copy the final exact
+companion ZIP alongside this directory and verify its published hash before
+extraction. Application binary hashes and runner-package hashes are distinct.
+
+The ZIP has a flat root: all ten application binaries and six support binaries,
+SHA256SUMS, application/support manifests, check/batch/run.sh/timeout.pl,
+offline Hugo fixture data, and the matching stock APE loaders. It contains no
+compiler and requires no dependency downloads or external service. Extract to
+a new private writable directory and follow the test kit's own run.sh flow.
+Do not run the Linux compiler on the Mac. Autonomous Mac testing remains only
+the separately approved isolated workflow, with private HOME/TMPDIR/cache,
+owned-process resource/time limits and loopback-only networking.
+
+The installed candidate and this source/toolchain directory are separate from
+that test ZIP. Test evidence stays alongside the immutable ZIP; later host
+receipts do not cause the tested file to be silently repacked. No installation,
+configuration change, privilege escalation, remote publication or systemwide
+APE loader update is performed by this delivery preparation.
