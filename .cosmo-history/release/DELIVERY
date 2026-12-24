@@ -4,9 +4,14 @@ Status and boundaries
 ---------------------
 This is a usable candidate package, NOT an accepted release freeze. It uses
 Go source ad5bc24abb335c5525dece88312c1996bf7b25be and stock Cosmopolitan 5.1.0.
-The remaining ncruces OFD compatibility requirement and overall acceptance
-remain open. Host results belong to their exact test-binary hashes; do not
-transfer older passes to these files or infer current Mac/guest results.
+The ncruces file/backup and OFD locking requirements on BSD/Wine remain open;
+Wine also has the recorded AF_UNIX capability failure. No exception has been
+approved or silently counted as pass. Host results belong to exact binary
+hashes: current proof includes native Linux amd64, full-system Linux arm64,
+and physical Apple Silicon macOS 15.7.7 without Rosetta; the complete detailed
+host scoreboard is in the matrix owner's final local report, not inferred here.
+Native Windows, Intel Mac and a completed ARM-host driver result are not
+claimed by these instructions. Overall acceptance and release gates stay open.
 
 The delivery directory contains:
   source-export/    exact committed Go archive, source identity and checksums
@@ -73,15 +78,15 @@ are introduced. The separate test kit below needs none of those build inputs.
 
 Companion offline functional test kit
 ------------------------------------
-The matrix owner supplies the final immutable companion ZIP and its own
-checksum manifest after host-runner portability is settled. This source and
-toolchain preparation does NOT finalize that identity. manifest.tsv records
-any supplied test ZIP as an OBSERVED kit, not a claim of final full-host
-qualification. Do not reuse a historical runner ZIP checksum as the final kit.
-The producer retains test ZIPs next to host evidence under matrix-ad5bc24abb/
-in the candidate workspace. For a portable handoff, copy the final exact
-companion ZIP alongside this directory and verify its published hash before
-extraction. Application binary hashes and runner-package hashes are distinct.
+The immutable tested companion is cosmo-go-candidate-ad5bc24abb-r2.zip.
+SHA-256: 17d23e82911d7fe2726ed2f5423a0caa63512a56240da2c3eaff2a9415ac07ff
+It is retained under matrix-ad5bc24abb/ in the candidate workspace; its exact
+flat-root files are in matrix-ad5bc24abb/kit-final/. The physical Apple Silicon
+Mac run passed all 14 checks with REMOTE-RC=0 on this unchanged ZIP. Receipts:
+matrix-ad5bc24abb/mac-agent/mac-results/results/20261224T192708Z-53392/.
+This does NOT imply universal host support: BSD/Wine product failures remain,
+and ARM-host driver proof is tracked separately. For a portable handoff, copy
+the exact ZIP alongside this directory and verify its hash before extraction.
 
 The ZIP has a flat root: all ten application binaries and six support binaries,
 SHA256SUMS, application/support manifests, check/batch/run.sh/timeout.pl,
