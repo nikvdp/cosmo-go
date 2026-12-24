@@ -172,7 +172,7 @@ run_check() {
       plain) "$binary" "$@" ;;
       cli) printf '%s\n' '[{"name":"gamma","n":3},{"name":"alpha","n":1},{"name":"beta","n":2}]' | "$binary" -c '{sum: map(.n)|add, names: map(.name)|sort}' ;;
       web) "$binary" --source "$ROOT/fixtures/hugo" --destination "$RUN_DIR/hugo-public" --cleanDestinationDir --noBuildLock ;;
-      sqlite) "$binary" "$RUN_DIR/sqlite.db" ;;
+      sqlite) "$binary" -test.v -test.run '^(TestNamedParameters|TestBusyTimeoutRollbackAfterContextDone|TestTxCommitBusyFix|TestDefensiveLeavesOrdinaryUseIntact)$' -test.timeout=4m ;;
       *) exit 125 ;;
     esac
   ) >"$out" 2>"$err" || rc=$?
@@ -186,7 +186,7 @@ run_check() {
     syscall) check_markers "$out" "--- PASS: TestCosmoForkExec" "--- PASS: TestEnv" "--- PASS: TestGettimeofday" "--- PASS: TestByteSliceFromStringAlloc" "PASS" || ok=0 ;;
     cli) [ "$(tr -d '\r' < "$out")" = '{"names":["alpha","beta","gamma"],"sum":6}' ] || ok=0 ;;
     web) check_markers "$out" "cosmo/$ARCH" || ok=0; html=$RUN_DIR/hugo-public/index.html; [ -f "$html" ] || ok=0; check_markers "$html" "Cosmo Hugo Proof|1|Portable Hugo:" "Rendered by a native GOOS=cosmo executable." || ok=0 ;;
-    sqlite) actual=$(tr -d '\r' < "$out"); printf '%s\n' "$actual" | grep -E "^SQLITE (CGO )?PASS cosmo/$ARCH rows=3 sum=60 bytes=[1-9][0-9]*$" >/dev/null 2>&1 || ok=0; [ -s "$RUN_DIR/sqlite.db" ] || ok=0 ;;
+    sqlite) check_markers "$out" "test binary compiled for linux/$ARCH" "--- PASS: TestNamedParameters " "--- PASS: TestBusyTimeoutRollbackAfterContextDone " "--- PASS: TestTxCommitBusyFix " "--- PASS: TestDefensiveLeavesOrdinaryUseIntact " "PASS" || ok=0 ;;
   esac
   if [ "$ok" -eq 1 ]; then echo "CHECK PASS $id exit=$rc started=$started pre_sha256=$pre post_sha256=$post" >> "$REPORT"
   else echo "CHECK FAIL $id exit=$rc started=$started pre_sha256=$pre post_sha256=$post stdout=$(basename "$out") stderr=$(basename "$err")" >> "$REPORT"; FAILURES=$((FAILURES + 1)); fi

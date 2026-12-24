@@ -10,11 +10,11 @@ cache and never satisfy the v1 gate.
 
 No macOS result is claimed until this kit is run on a Mac.
 
-## Current state
+## Contents
 
-The fat manifest is intentionally empty until owners supply certified files.
-The runner therefore fails closed today. Do not copy old thin artifacts into
-`bin/fat/` or create manifest rows from build inference.
+Copy the whole `dist/macos-test` directory, including `bin/fat/`, with executable
+permissions intact. The large binaries are local build products, not part of a
+Git checkout. Use the same copy on both Macs, from a native terminal.
 
 Each accepted row requires:
 
@@ -27,6 +27,13 @@ Each accepted row requires:
 The final manifest requires one row for each pure-Go class: `smoke`, `runtime`,
 `syscall`, `cli`, `web`, and `sqlite`.
 
+The last two columns point into `bin/receipts/`. The suffix after `#` names
+the `BEGIN` and `EXIT` lines in that Linux console log. Inspect the matching
+class directory for the two payloads and the upstream build receipts. The
+Go source revision in each row identifies the source used for that file;
+`distribution.sha256` lists the installed compiler and SDK, not a claim that
+every earlier probe was built by that compiler.
+
 ## Verify and run
 
 ```sh
@@ -36,13 +43,14 @@ cd dist/macos-test
 ```
 
 The runner detects Intel versus Apple Silicon, including Rosetta. Before and
-after every execution it prints the artifact SHA-256, and it prints an
-`ARCH PROOF` line containing the selected architecture and host machine. The
-program output must independently identify the native architecture through its
-class-specific marker. Results are timestamped below `results/`; set
+after every execution it prints the artifact SHA-256. `ARCH PROOF` records
+the selected CPU and host, not an observation from the executable. The
+smoke probe, Hugo and SQLite independently print the architecture. SQLite
+reports `linux` as the Go compatibility target, not the host kernel. Results
+are timestamped below `results/`; set
 `MACOS_TEST_RESULTS_DIR` to write elsewhere.
 
-For a non-Mac harness check after real fat inputs arrive:
+For a non-Mac harness check on Linux amd64:
 
 ```sh
 ./run.sh --allow-non-macos --arch amd64
@@ -55,7 +63,8 @@ For a non-Mac harness check after real fat inputs arrive:
 - Runtime and syscall: focused native regression markers.
 - gojq: exact deterministic JSON transform.
 - Hugo: offline two-page render with two exact content markers.
-- SQLite: transaction/reopen/integrity workload and nonempty database.
+- modernc SQLite: named parameters, rollback, commit contention, and defensive
+  mode with ordinary file operations. Skips do not count.
 
 The fixtures remain checksummed. Checks use numeric loopback or offline data;
 they do not claim DNS compatibility. The runner performs no downloads,
