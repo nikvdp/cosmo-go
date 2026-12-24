@@ -1,0 +1,12 @@
+Go source: 490272e4f49994b068bd77fa91495ada6d9ff363
+Cosmopolitan SDK: 5.1.0
+Installed private toolchain: /home/nik/.cache/cosmo-go/mac-retest-20261224/go-490272e4f4
+
+Application source trees and graphs are unchanged at the exact manifest pins.
+Build proof: fresh private compiler installation; isolated empty caches per
+application; literal GOOS=cosmo build/test -c; default GOARCH unset; module
+verification and pristine checkout before/after; per-file dual-CPU inspection.
+
+Host claims require evidence/ logs and recorded exit markers. Mac results
+are recorded separately, never inferred from Linux. Keep the same-file hash
+when comparing reports. SDK and Go source are not shipped in this ZIP.

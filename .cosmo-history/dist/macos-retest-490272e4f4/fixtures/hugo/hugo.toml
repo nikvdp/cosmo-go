@@ -1,0 +1,4 @@
+baseURL = 'https://example.invalid/'
+locale = 'en-us'
+title = 'Cosmo Hugo Proof'
+disableKinds = ['taxonomy', 'term', 'RSS', 'sitemap', 'robotsTXT', '404', 'section']
