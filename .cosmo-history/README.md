@@ -109,82 +109,92 @@ an amd64 binary.
 
 ## Evidence and current limits
 
-Match builds and execution receipts by whole-file SHA-256 in
-`compatibility-matrix.jsonl`. The ten historical `v1-clean-application` rows
-named “selected dual-CPU artifact” span compiler revisions, not one frozen
-release. Nine artifacts passed the original seven targets with identical
-bytes; the selected ncruces artifact passed both Linux CPUs but failed on the
-other five. The later installed gojq receipt records its replacement hash
-separately. Together these are 65/70 historical artifact-host passes, not
-qualification of every latest build.
+### Current coherent candidate: full matrix attempted, not accepted release
 
-The newer Go revision `490272e4f49994b068bd77fa91495ada6d9ff363` adds Darwin
-OFD locking and ARM64 loader capability/auxv handling. Its unchanged upstream
-Caddy, Hugo, restic and ncruces builds, plus the focused OFD test, passed the
-same-file checks on native Linux amd64, full-system Linux arm64 (including
-startup without `/proc`) and physical Apple Silicon macOS 15.7.7 without
-Rosetta. Each host preserved all five hashes. See
-`dist/macos-retest-490272e4f4/RELEASE`, `manifest.tsv` and the corresponding
-matrix rows for exact commands, versions and receipts. The separate retest
-ZIP is not a compiler/SDK distribution, and the original kit is preserved.
+Exact Go source `ad5bc24abb335c5525dece88312c1996bf7b25be` and stock
+Cosmopolitan SDK 5.1.0 now have a coherent candidate compiler and ten freshly
+built upstream application artifacts. The committed private installer ran end
+to end from the exact source export (exit 0, 9m38s); clean application graphs,
+verified modules, ordinary commands and dual-CPU inspection are retained.
+Current candidate driver checks passed for run/test, fat install/test-c/test-o,
+explicit/persisted thin modes, stable bytes/build IDs, invalidation, tuning,
+temporary paths, failed-output preservation and the normal 792-byte syscall
+stack budget on both CPUs. The actual current ARM-host driver build remains
+in progress: do not infer its result from older ARM-host proof.
 
-Those four new application hashes have not completed the full BSD/Wine
-matrix. A current `490272e4f4` Wine 11 rerun of ncruces
-`3b9e6cad7eb5…` passed `TestConn_Transaction_exec` but failed `TestDB_file`
-and `TestBackup` with disk I/O errors; the same cohort's OFD test returned
-`EOPNOTSUPP` through scheduled and raw paths. Both programs exited 1 with
-unchanged hashes. The receipt is
-`~/.cache/cosmo-go/sqlite-portable-20261225/early-wine.log`. This is a current
-product failure, not just an untested cell. The other six application
-artifacts still use older compiler revisions.
-Mac coverage is limited to these four applications and focused locks, not the
-whole application/runtime suite. Intel Mac and an actual Windows kernel
-remain unverified. Wine is a compatibility layer, and full-system QEMU runs
-are emulation evidence, not native hardware proof.
+The exact same ten candidate application files were exercised across all
+eight targets: native Linux amd64; full-system Linux arm64, FreeBSD
+amd64/arm64, OpenBSD amd64 and NetBSD amd64 guests; Wine 11 amd64; and physical
+Apple Silicon macOS 15.7.7 without Rosetta. **75/80 artifact-host cells passed;
+five failed.** Nine artifacts passed all eight targets. The ncruces SQLite
+file/backup tests failed on all four BSD targets and Wine; its transaction test
+passed there, and all three selected tests passed on both Linux CPUs and the
+physical Mac. These are product failures, not approved exceptions or expected
+passes. Wine also failed the selected numeric `AF_UNIX` syscall coverage;
+unsupported OFD checks and host-specific skips remain explicit.
 
-The older ncruces file/backup tests reported disk I/O errors on FreeBSD,
-NetBSD and Wine. Those hosts rejected Linux open-file-description locks;
-ordinary process locks do not preserve independent-open contention semantics.
-OpenBSD's generated-stack crash is now repaired by runtime commit
-`ad5bc24abb335c5525dece88312c1996bf7b25be`. Focused OpenBSD 7.3 amd64 guest
-proof passed a real libc syscall from a Go heap stack, scheduler/stack/signal
-checks, fresh mapping zeroing and adjacent-live-data preservation. The fix
-explicitly makes ordinary heap memory stack-eligible there; it adds no execute
-permission or process-wide protection bypass and does not remap live objects.
+See matrix commit `9ab320aadde8cfc77f5e20c0271a487b4f4768b2`,
+`dist/candidate-ad5bc24abb/RELEASE`, its application/support manifests and
+`SHA256SUMS` for exact hashes, commands, outputs, exits and proof classes.
+The unchanged tested companion is `cosmo-go-candidate-ad5bc24abb-r2.zip`,
+SHA-256 `17d23e82911d7fe2726ed2f5423a0caa63512a56240da2c3eaff2a9415ac07ff`.
+Its physical Mac run passed all 14 checks with `REMOTE-RC=0`. Native Windows
+and Intel Mac remain unverified; Wine is not a Windows kernel, and full-system
+QEMU runs are emulation evidence, not native hardware proof.
 
-The repair's new pristine ncruces file (`cd49afc2bf95…`) passed all three
-selected tests on native Linux amd64 and full-system Linux arm64 with unchanged
-hashes. OpenBSD now passes the transaction test without the stack crash, but
-file and backup still fail with OFD-related disk I/O errors: **not an
-application pass**. Current 792-byte syscall stack-budget tests passed on both
-CPUs without changing the limit. See
-`~/.cache/cosmo-go/openbsd-runtime-20261225/receipt.json` and the associated
-matrix rows. Proof used a private stage seeded from `490272e4f4` plus the
-committed production runtime changes and focused tests, identified by
-`runtime-source.sha256` and `toolchain.sha256`; it was not a full coherent
-compiler rebuild or release freeze. No permission to reduce the unresolved
-SQLite acceptance has been granted. The earlier Mac startup failures are
-superseded only for the tested Mac hashes; the original Hugo failure's exact
-cause remains unknown. Wine `AF_UNIX` creation also failed in both Go and a
-stock SDK control.
+Candidate source/toolchain delivery metadata is recorded in `release/DELIVERY`
+and commit `afb67f756b`, including the recoverable source archive, installed
+Linux/amd64 compiler, checksums, pinned prerequisites and exercised installer.
+The compiler/source directory and immutable offline test ZIP are separate
+artifacts. The SDK/bootstrap prerequisites and every application's source/module
+mirror are not all bundled; follow the explicit offline prerequisites rather
+than assuming the test ZIP is a compiler distribution. The fresh official
+bootstrap archive extraction has not been compared with the observed host
+tools. See `release/BUILD` for reproduction inputs and boundaries.
 
-Historical focused Linux amd64 `TestEntersyscallSTW` and `TestCheckFDs`
-reruns passed unchanged in 34.05s and 1.63s (exit 0), respectively. Their
-metadata records runtime artifact source `7edd219cb701`, with child-build
-source heads `dff1ef3f45b0` and `03075c7608a2`; these close the old findings,
-not qualification of revision `490272e4f4`. Receipts are under
+**Original release acceptance remains open.** The full matrix has been
+attempted, but the five ncruces file/backup failures still violate the original
+contract. No permission to document them as a v1 scope exception has been
+granted. Candidate qualification, available packages and an executed installer
+are not an accepted release freeze or final mission completion. The final
+checkpoint also awaits the current ARM-host driver result. Numeric
+directory/sysinfo APIs retain explicit unsupported host cases; Linux source
+compatibility is not blanket Linux syscall support.
+
+### Preserved earlier evidence
+
+Match every historical build/execution receipt by whole-file SHA-256 in
+`compatibility-matrix.jsonl`; never transfer passes to new candidate bytes.
+The earlier ten “selected dual-CPU artifact” builds spanned compiler revisions
+and recorded 65/70 original seven-target passes. The intermediate `490272e4f4`
+Mac retest covered four applications plus focused locks on Linux amd64/arm64
+and physical Apple Silicon; `dist/macos-retest-490272e4f4/RELEASE` retains
+that separate kit and its exact receipts.
+
+Runtime repair `ad5bc24abb` removed the OpenBSD generated-stack crash.
+Focused private-stage proof passed real libc calls from heap stacks,
+scheduler/stack/signal checks, fresh mapping zeroing and adjacent-live-data
+preservation, without execute permission, process-wide protection bypass or
+remapping live objects. Its separate ncruces artifact `cd49afc2bf95…` reached
+the remaining OFD file/backup errors instead of crashing on OpenBSD. Those
+private-stage results under
+`~/.cache/cosmo-go/openbsd-runtime-20261225/receipt.json` are distinct from
+the later coherent candidate build and matrix. Ordinary process locks do not
+preserve independent-open OFD semantics; an errno change does not activate a
+runtime fallback in ncruces.
+
+Historical unchanged Linux amd64 `TestEntersyscallSTW` and `TestCheckFDs`
+reruns passed in 34.05s and 1.63s (exit 0): runtime artifact source
+`7edd219cb701`, child-build sources `dff1ef3f45b0` and `03075c7608a2`.
+Receipts are under
 `~/.cache/cosmo-go/production/runtime-regression-current/` in
-`run-runtime-amd64-{stw-correct,checkfds}.{log,meta}`. Broad conformance is not
-established by these focused or application successes. FIPS functional
-capability checks passed in their recorded cohort, without any certification
-claim. Numeric directory/sysinfo APIs still have explicit unsupported host
-cases; Linux source compatibility is not blanket Linux syscall support. Release
-preparation commit `5739f8a15c` adds pinned SDK/bootstrap/application inputs,
-committed-source export and a private installer under `release/`. That
-installer has not yet been proved end to end. One consolidated compiler
-freeze, current same-hash full matrix, and reproducible distribution handoff
-remain outstanding. Ecosystem diagnostic patches and the archived review
-series do not satisfy the clean application contract.
+`run-runtime-amd64-{stw-correct,checkfds}.{log,meta}`. They close those old
+findings, not current-revision broad conformance. Historical FIPS functional
+checks passed without any certification claim. The original Hugo Mac failure's
+exact cause remains unknown; later hashes pass actual rendering. Ecosystem
+diagnostic patches and the archived review series do not satisfy clean-source
+acceptance, and broad suites/general CGO/shared libraries/publication remain
+deferred.
 
 ## Upstream review series
 
