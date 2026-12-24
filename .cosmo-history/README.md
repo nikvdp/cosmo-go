@@ -119,8 +119,16 @@ verified modules, ordinary commands and dual-CPU inspection are retained.
 Current candidate driver checks passed for run/test, fat install/test-c/test-o,
 explicit/persisted thin modes, stable bytes/build IDs, invalidation, tuning,
 temporary paths, failed-output preservation and the normal 792-byte syscall
-stack budget on both CPUs. The actual current ARM-host driver build remains
-in progress: do not infer its result from older ARM-host proof.
+stack budget on both CPUs. The actual ARM-host driver proof also passed:
+native Linux/arm64 `cmd/go`, assembler, compiler and linker from this exact
+revision ran literal `GOOS=cosmo go build` inside a full-system ARM64 guest
+(`BUILD-RC=0`, 18m53s wrapper). Its result
+`e30c2f52d83daac89b5d4b268bb9f9e156acee76b0ef0895db6085f39f36d927`
+ran the arm64 image there (`ARM-RESULT-RC=0`), then the same extracted bytes
+passed dual-CPU inspection and native Linux amd64 execution (`HOST-RC=0`).
+All hashes matched. Receipts are under
+`~/.cache/cosmo-go/release-v1-20261225/matrix-ad5bc24abb/arm-host/`;
+this is full-system ARM64 guest proof, not physical ARM hardware proof.
 
 The exact same ten candidate application files were exercised across all
 eight targets: native Linux amd64; full-system Linux arm64, FreeBSD
@@ -155,11 +163,12 @@ tools. See `release/BUILD` for reproduction inputs and boundaries.
 **Original release acceptance remains open.** The full matrix has been
 attempted, but the five ncruces file/backup failures still violate the original
 contract. No permission to document them as a v1 scope exception has been
-granted. Candidate qualification, available packages and an executed installer
-are not an accepted release freeze or final mission completion. The final
-checkpoint also awaits the current ARM-host driver result. Numeric
-directory/sysinfo APIs retain explicit unsupported host cases; Linux source
-compatibility is not blanket Linux syscall support.
+granted. Candidate qualification, available packages, an executed installer
+and completed ARM-host proof are not an accepted release freeze or final
+mission completion. Final acceptance/checkpoints remain open pending the
+unresolved scope decision. Numeric directory/sysinfo APIs retain explicit
+unsupported host cases; Linux source compatibility is not blanket Linux
+syscall support.
 
 ### Preserved earlier evidence
 
