@@ -6,7 +6,10 @@
 
 package syscall
 
-import "internal/abi"
+import (
+	"internal/abi"
+	"unsafe"
+)
 
 //go:nosplit
 func cosmoCallFaccessat(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
@@ -22,8 +25,32 @@ func cosmoCallFchmodat(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno)
 
 //go:nosplit
 func cosmoCallFchownat(a1, a2, a3, a4, a5, a6 uintptr) (uintptr, uintptr, Errno) {
+	if hostIsWindows() {
+		return cosmoCheckOwner(a1, a2, a3, a4, a5, false)
+	}
 	return rawSyscall6(abi.FuncPCABI0(libc_fchownat_trampoline), uintptr(dirfdToHost(int(a1))), a2, a3, a4, uintptr(atFlagsToHost(int(a5))), 0)
 
+}
+
+// Windows reports synthetic Unix IDs through libcosmo. They can be
+// preserved but not changed. Check the actual file, including for -1.
+//
+//go:nosplit
+func cosmoCheckOwner(fd, path, uid, gid, flags uintptr, byFD bool) (uintptr, uintptr, Errno) {
+	var st libcStat
+	var err Errno
+	if byFD {
+		_, _, err = rawSyscall(abi.FuncPCABI0(libc_fstat_trampoline), fd, uintptr(unsafe.Pointer(&st)), 0)
+	} else {
+		_, _, err = rawSyscall6(abi.FuncPCABI0(libc_fstatat_trampoline), uintptr(dirfdToHost(int(fd))), path, uintptr(unsafe.Pointer(&st)), uintptr(atFlagsToHost(int(flags))), 0, 0)
+	}
+	if err != 0 {
+		return ^uintptr(0), 0, err
+	}
+	if uint32(uid) != ^uint32(0) && uint32(uid) != st.Uid || uint32(gid) != ^uint32(0) && uint32(gid) != st.Gid {
+		return ^uintptr(0), 0, ENOTSUP
+	}
+	return 0, 0, 0
 }
 
 //go:nosplit

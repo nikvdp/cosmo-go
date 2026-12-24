@@ -115,6 +115,38 @@ func TestCosmoNumericXattr(t *testing.T) {
 	})
 }
 
+func TestCosmoPreserveOwner(t *testing.T) {
+	f, err := os.CreateTemp(t.TempDir(), "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var st syscall.Stat_t
+	if err := syscall.Fstat(int(f.Fd()), &st); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Lchown(f.Name(), int(st.Uid), int(st.Gid)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Chown(-1, int(st.Gid)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(f.Name()+".missing", -1, -1); !os.IsNotExist(err) {
+		t.Fatalf("chown missing file: %v, want ENOENT", err)
+	}
+	if syscall.CosmoHostIsWindows() {
+		forEachCall(t, func(t *testing.T, call numericCall) {
+			other := uintptr(st.Uid ^ 1)
+			if _, errno := call(syscall.SYS_FCHOWN, f.Fd(), other, ^uintptr(0)); errno != syscall.ENOTSUP {
+				t.Fatalf("change file owner: %v, want ENOTSUP", errno)
+			}
+			if _, errno := call(syscall.SYS_FCHOWNAT, atFDCWD, cstr(t, f.Name()), ^uintptr(0), uintptr(st.Gid^1), 0); errno != syscall.ENOTSUP {
+				t.Fatalf("change file group: %v, want ENOTSUP", errno)
+			}
+		})
+	}
+}
+
 func TestCosmoFallocate(t *testing.T) {
 	f, err := os.CreateTemp(t.TempDir(), "allocate")
 	if err != nil {

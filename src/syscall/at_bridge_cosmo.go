@@ -6,6 +6,8 @@
 
 package syscall
 
+import "unsafe"
+
 func CosmoFaccessat(dirfd int, path string, mode uint32, flags int) error {
 	return faccessatHost(dirfdToHost(dirfd), path, mode, atFlagsToHost(flags))
 }
@@ -22,8 +24,31 @@ func CosmoFchmodat(dirfd int, path string, mode uint32) error {
 	return fchmodatHost(dirfdToHost(dirfd), path, mode, 0)
 }
 func CosmoFchownat(dirfd int, path string, uid, gid, flags int) error {
+	if hostIsWindows() {
+		p, err := BytePtrFromString(path)
+		if err != nil {
+			return err
+		}
+		_, _, errno := Syscall6(SYS_FCHOWNAT, uintptr(dirfd), uintptr(unsafe.Pointer(p)), uintptr(uid), uintptr(gid), uintptr(flags), 0)
+		if errno != 0 {
+			return errnoErr(errno)
+		}
+		return nil
+	}
 	return fchownatHost(dirfdToHost(dirfd), path, uid, gid, atFlagsToHost(flags))
 }
+
+func Fchown(fd, uid, gid int) error {
+	if !hostIsWindows() {
+		return fchownHost(fd, uid, gid)
+	}
+	_, _, errno := Syscall(SYS_FCHOWN, uintptr(fd), uintptr(uid), uintptr(gid))
+	if errno != 0 {
+		return errnoErr(errno)
+	}
+	return nil
+}
+
 func CosmoLinkat(olddirfd int, oldpath string, newdirfd int, newpath string, flags int) error {
 	return linkatHost(dirfdToHost(olddirfd), oldpath, dirfdToHost(newdirfd), newpath, atFlagsToHost(flags))
 }

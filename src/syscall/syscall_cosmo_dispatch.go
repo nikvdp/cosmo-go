@@ -220,6 +220,9 @@ func RawSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errn
 	case cosmoSyscallFchmod:
 		return rawSyscall(abi.FuncPCABI0(libc_fchmod_trampoline), a1, a2, 0)
 	case cosmoSyscallFchown:
+		if hostIsWindows() {
+			return cosmoCheckOwner(a1, 0, a2, a3, 0, true)
+		}
 		return rawSyscall(abi.FuncPCABI0(libc_fchown_trampoline), a1, a2, a3)
 	case cosmoSyscallKill:
 		return rawSyscall(abi.FuncPCABI0(libc_kill_trampoline), a1, a2, 0)

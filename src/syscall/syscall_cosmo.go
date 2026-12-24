@@ -26,11 +26,11 @@ func rawSyscall6X(fn, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err Errno
 func syscallPtr(fn, a1, a2, a3 uintptr) (r1, r2 uintptr, err Errno)
 
 func Access(path string, mode uint32) error       { return faccessatHost(int(hostATFDCWD), path, mode, 0) }
-func Chown(path string, uid, gid int) error       { return fchownatHost(int(hostATFDCWD), path, uid, gid, 0) }
+func Chown(path string, uid, gid int) error       { return CosmoFchownat(atFDCWD, path, uid, gid, 0) }
 func Creat(path string, mode uint32) (int, error) { return Open(path, O_CREAT|O_WRONLY|O_TRUNC, mode) }
 func Link(oldpath, newpath string) error          { return Linkat(atFDCWD, oldpath, atFDCWD, newpath, 0) }
 func Lchown(path string, uid, gid int) error {
-	return fchownatHost(int(hostATFDCWD), path, uid, gid, int(hostATSymlinkNofollow))
+	return CosmoFchownat(atFDCWD, path, uid, gid, atSymlinkNofollow)
 }
 func Mkdir(path string, mode uint32) error { return Mkdirat(atFDCWD, path, mode) }
 func Open(path string, flags int, mode uint32) (int, error) {
@@ -352,7 +352,7 @@ var mapper = &mmapper{active: make(map[*byte][]byte), mmap: mmapTranslated, munm
 //sys Dup(fd int) (nfd int, err error)
 //sys Fchdir(fd int) (err error)
 //sys Fchmod(fd int, mode uint32) (err error)
-//sys Fchown(fd int, uid int, gid int) (err error)
+//sys fchownHost(fd int, uid int, gid int) (err error) = fchown
 //sys flockLibc(fd int, how int) (err error) = flock
 //sys fstatLibc(fd int, stat *libcStat) (err error) = fstat
 //sys Fsync(fd int) (err error)
