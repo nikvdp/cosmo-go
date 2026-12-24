@@ -5,7 +5,31 @@ This repository carries an upstream-review patch series for a native
 `e580d345730fd53d8e8a2c660a9b8b91a781632a` and is tested with Cosmopolitan
 SDK 5.1.0.
 
-## Reconstruct and build
+## Build an unmodified pure-Go program
+
+Use the current Cosmo Go distribution and SDK 5.1.0 on `PATH`. From the main
+package directory, with no `GOARCH` configured in the environment or `GOENV`:
+
+```sh
+GOOS=cosmo go build                # one APE with amd64 and arm64 Go images
+GOOS=cosmo GOARCH=amd64 go build   # amd64 only
+GOOS=cosmo GOARCH=arm64 go build   # arm64 only
+```
+
+`go env -w GOARCH=...` also selects one CPU, even if it matches the host.
+`go env GOARCH` always prints a real CPU. `go run` and ordinary `go test` use
+the runnable CPU; executable `go install`, `go test -c` and `go test -o` use
+the same default as `go build`.
+
+External packages select Linux and Unix sources. Public `runtime.GOOS` is
+`linux`; the build target and build metadata are `cosmo`. Numeric Linux system
+calls go through the portability layer and may return an unsupported error.
+User cgo defaults off. The runtime still links Cosmopolitan libc and threads.
+
+The archived review series below predates this behavior. It is not the
+source of the dual-CPU results in `compatibility-matrix.jsonl`.
+
+## Reconstruct the historical review series
 
 Acquire the official Cosmopolitan 5.1.0 SDK archive, verify the checksum
 published with that release, and unpack it to a dedicated prefix. Wine
@@ -34,11 +58,7 @@ export PATH="$PWD/go/bin:$COSMO_SDK/bin:$PATH"
 GOOS=cosmo go build -o app.com .
 ```
 
-The port supports `cosmo/amd64` and `cosmo/arm64`; select the latter with
-`GOARCH=arm64`. Both targets build the standard library. With `CGO_ENABLED`
-unset, the default is `1`. Explicit `CGO_ENABLED=1` enables `import "C"`;
-explicit `CGO_ENABLED=0` selects pure-Go and non-cgo-tagged sources, while the
-runtime still links Cosmopolitan libc to produce a native APE.
+That series supports `cosmo/amd64` and `cosmo/arm64` separately.
 
 The SDK compiler, architecture driver, libc, APE loaders, and `apelink` must
 come from one compatible SDK release. On Apple Silicon, an independently
@@ -62,10 +82,9 @@ an amd64 binary.
 
 ## Evidence and current limits
 
-Current native proof uses one unchanged executable per architecture. The amd64
-full smoke has passed on Linux, FreeBSD 14.4, OpenBSD 7.3, and NetBSD 10.1. The
-arm64 full smoke has passed on Linux, with startup additionally proven on
-FreeBSD 14.4. There is no actual macOS or Windows runtime proof yet. Wine
+Use the whole-file SHA-256 to match each build to its execution receipts.
+The earlier per-architecture smoke results do not establish portability of a
+new dual-CPU file. There is no actual macOS or Windows kernel proof yet. Wine
 compatibility checks used a private Wine build with adjusted DLL placement, and
 QEMU results are emulation evidence; neither is presented as native host proof.
 
