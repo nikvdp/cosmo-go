@@ -15,33 +15,65 @@ library source—not a set of patches to apply to a separate Go checkout.
 
 ## Quickstart
 
-### Build the toolchain from this checkout
+Choose **one** installation path below, then build your own application.
+Both recipes run on **Linux amd64**; that is the compiler host, not the set of
+platforms your application can target.
 
-The supported build recipe runs on **Linux amd64**. Install:
+### Option A: use a supplied toolchain archive
 
-- A working [Go bootstrap toolchain](https://go.dev/doc/install/source):
-  Go 1.26 or newer; the tested bootstrap is Go 1.27.0.
-- [Cosmopolitan SDK 5.1.0](https://github.com/jart/cosmopolitan/releases/tag/5.1.0),
-  extracted into its own directory. It supplies `cosmocc`, both CPU compilers,
-  libc and the APE loaders needed to link your programs.
-- Bash and normal native build tools. See the
-  [development guide](cosmo/DEVELOPMENT.md#build-the-toolchain) for details.
+If you have `cosmo-go-linux-amd64.tar.gz` and its checksum file, the archive
+already includes Go **and** its matching SDK. From their download directory:
 
-From the root of **this repository**:
+```sh
+sha256sum -c cosmo-go-linux-amd64.tar.gz.sha256
+mkdir -p "$HOME/opt"
+tar -xzf cosmo-go-linux-amd64.tar.gz -C "$HOME/opt"
+export PATH="$HOME/opt/cosmo-go-linux-amd64/bin:$PATH"
+go version
+```
+
+Extract into a new location, not over an existing installation. The Go binary
+is `$HOME/opt/cosmo-go-linux-amd64/bin/go`. There is no public binary download
+URL announced here yet. An offline **application test kit is not this compiler
+distribution**. If you do not have a supplied toolchain archive, use Option B.
+
+### Option B: build from this source checkout
+
+Install Bash, a native C compiler and build tools (for example GCC and Make),
+Git, GNU coreutils and `unzip`. You also need:
+
+- A separate Go 1.26-or-newer bootstrap installation from
+  [go.dev/dl](https://go.dev/dl/); the tested bootstrap is Go 1.27.0. Follow the
+  [Go installation instructions](https://go.dev/doc/install) and note its root
+  directory, such as `/usr/local/go`.
+- The stock [Cosmopolitan SDK 5.1.0 ZIP](https://github.com/jart/cosmopolitan/releases/download/5.1.0/cosmocc-5.1.0.zip).
+  Download it, then verify and extract it into a new directory:
+
+```sh
+printf '%s  %s\n' 5b315854a1700760dbb9bd4b0278e924b55cbc368d233cce429c7e6d0ea2ca69 cosmocc-5.1.0.zip | sha256sum -c -
+mkdir -p "$HOME/opt"
+mkdir "$HOME/opt/cosmocc-5.1.0"
+unzip -q cosmocc-5.1.0.zip -d "$HOME/opt/cosmocc-5.1.0"
+```
+
+The extracted SDK supplies `bin/cosmocc`, both CPU compilers, libc and the APE
+loaders. From the root of **this repository**, build and select Cosmo Go:
 
 ```sh
 ./cosmo/build /absolute/path/to/bootstrap-go
-export PATH="$PWD/bin:/absolute/path/to/cosmocc-5.1.0/bin:$PATH"
+export PATH="$PWD/bin:$HOME/opt/cosmocc-5.1.0/bin:$PATH"
 go version
 ```
 
 The Go binary is now **`bin/go` in this checkout**. The build also installs the
 local execution helper used by `go run` and `go test`. Do not set `GOROOT` to
-another Go installation.
+another Go installation. See the [development guide](cosmo/DEVELOPMENT.md#build-the-toolchain)
+for the underlying build commands.
 
 ### Build your own application
 
-Change to your existing pure-Go **main package**, not the Cosmo Go source tree:
+After **either** installation, change to your existing pure-Go **main package**,
+not the Cosmo Go source tree:
 
 ```sh
 cd /absolute/path/to/your/main-package
@@ -56,23 +88,6 @@ extension is optional; `-o` just makes the output name explicit. Without it,
 **Leave `GOARCH` unconfigured for both CPUs.** An exported `GOARCH` or a value
 saved with `go env -w GOARCH=...` deliberately selects one CPU. `go env GOARCH`
 always reports a real CPU; it does not indicate whether the output is dual-CPU.
-
-### Use a supplied binary distribution instead
-
-A Cosmo Go **Linux amd64 toolchain archive** includes both Go and its matching
-SDK. If you have that archive and its checksum file:
-
-```sh
-sha256sum -c cosmo-go-linux-amd64.tar.gz.sha256
-mkdir -p "$HOME/opt"
-tar -xzf cosmo-go-linux-amd64.tar.gz -C "$HOME/opt"
-export PATH="$HOME/opt/cosmo-go-linux-amd64/bin:$PATH"
-go version
-```
-
-There is no public binary download URL announced here yet. An offline
-**application test kit is not the compiler distribution**. A source checkout
-and a supplied toolchain archive are the two installation paths above.
 
 ## Usage
 
