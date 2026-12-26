@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if (($# != 3)); then
+  echo 'usage: cosmo/tests/build APP CLEAN_UPSTREAM_CHECKOUT NEW_BUILD_DIRECTORY' >&2
+  exit 2
+fi
+tests=$(cd "$(dirname "$0")" && pwd -P)
+name=$1
+source=$(realpath "$2")
+result=$(realpath -m "$3")
+die() { echo "build: $*" >&2; exit 1; }
+row=$(awk -F '\t' -v name="$name" 'NR>1 && $1==name {print}' "$tests/applications.tsv")
+[[ -n "$row" && "$row" != *$'\n'* ]] || die "unknown or duplicate app: $name"
+IFS=$'\t' read -r app origin revision relative mode module <<<"$row"
+[[ ! -e "$result" ]] || die "result directory already exists: $result"
+case "$result/" in "$source/"*) die 'result directory must be outside the upstream checkout';; esac
+[[ "$(git -C "$source" rev-parse --show-toplevel)" = "$source" ]] || die 'source must be a Git checkout root'
+[[ "$(git -C "$source" remote get-url origin)" = "$origin" ]] || die "origin must be $origin"
+[[ "$(git -C "$source" rev-parse HEAD)" = "$revision" ]] || die "HEAD must be $revision"
+pristine() {
+  [[ -z "$(git -C "$source" status --porcelain=v1 --untracked-files=all --ignored)" ]] || die 'upstream checkout is not pristine'
+  git -C "$source" diff --quiet --ignore-submodules=none -- || die 'tracked source changed'
+  git -C "$source" diff --cached --quiet --ignore-submodules=none -- || die 'upstream index changed'
+}
+pristine
+work=$(realpath "$source/$relative")
+case "$work/" in "$source/"*) ;; *) die 'work directory escapes checkout';; esac
+probe=$work
+while :; do
+  [[ ! -e "$probe/go.work" ]] || die "workspace file found: $probe/go.work"
+  [[ "$probe" != / ]] || break
+  probe=$(dirname "$probe")
+done
+[[ "$(awk '$1=="module" {print $2; exit}' "$source/go.mod")" = "$module" ]] || die "module must be $module"
+before_mod=$(sha256sum "$source/go.mod")
+before_sum=ABSENT
+[[ ! -f "$source/go.sum" ]] || before_sum=$(sha256sum "$source/go.sum")
+go=$(command -v go) || die 'go is missing from PATH'
+go=$(readlink -f "$go")
+path=$(dirname "$go"):$PATH
+mkdir -p "$result"
+chmod 700 "$result"
+finish() { code=$?; printf '%s\n' "$code" >"$result/exit-status"; if ((code)); then echo incomplete >"$result/state"; fi; }
+trap finish EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+mkdir -m 700 "$result/home" "$result/cache" "$result/modcache" "$result/tmp"
+clean=(env -i "HOME=$result/home" "XDG_CONFIG_HOME=$result/home/.config" "GOCACHE=$result/cache" "GOMODCACHE=$result/modcache" "TMPDIR=$result/tmp" "PATH=$path")
+# No inherited GOARCH, GOENV, GOFLAGS, workspace, CGO or proxy overrides.
+goenv=$("${clean[@]}" "$go" env GOENV)
+[[ ! -e "$goenv" ]] || die 'isolated Go environment already exists'
+"${clean[@]}" "$go" env >"$result/go-env.txt"
+{
+  printf 'origin\t%s\ncommit\t%s\ntree\t%s\nmodule\t%s\nworkdir\t%s\n' "$origin" "$revision" "$(git -C "$source" rev-parse 'HEAD^{tree}')" "$module" "$relative"
+  printf 'go.mod.sha256\t%s\n' "${before_mod%% *}"
+  printf 'go.sum.sha256\t%s\n' "${before_sum%% *}"
+} >"$result/source.tsv"
+{
+  printf 'go.path\t%s\n' "$go"
+  printf 'go.sha256\t%s\n' "$(sha256sum "$go" | awk '{print $1}')"
+  "${clean[@]}" "$go" version
+  "${clean[@]}" "$go" env GOROOT GOTOOLDIR
+  cc=$("${clean[@]}" GOOS=cosmo "$go" env CC)
+  cc_path=$(PATH="$path" command -v "$cc") || die "Cosmopolitan compiler is missing: $cc"
+  printf 'cc.path\t%s\ncc.sha256\t%s\n' "$cc_path" "$(sha256sum "$cc_path" | awk '{print $1}')"
+} >"$result/toolchain.tsv"
+if [[ "$mode" = test ]]; then
+  command=(go test -c)
+else
+  command=(go build)
+fi
+printf 'GOOS=cosmo %s\n' "${command[*]}" >"$result/build-command.txt"
+(
+  cd "$work"
+  "${clean[@]}" GOOS=cosmo "${command[@]}"
+) >"$result/build.log" 2>&1 || { code=$?; cat "$result/build.log" >&2; exit "$code"; }
+[[ "$before_mod" = "$(sha256sum "$source/go.mod")" ]] || die 'build changed go.mod'
+if [[ "$before_sum" = ABSENT ]]; then
+  [[ ! -e "$source/go.sum" ]] || die 'build created go.sum'
+else
+  [[ "$before_sum" = "$(sha256sum "$source/go.sum")" ]] || die 'build changed go.sum'
+fi
+git -C "$source" diff --quiet --ignore-submodules=none -- || die 'build changed tracked source'
+git -C "$source" diff --cached --quiet --ignore-submodules=none -- || die 'build changed index'
+if [[ "$mode" = test ]]; then
+  output=$(cd "$work" && "${clean[@]}" GOOS=cosmo "$go" list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.Name}}{{end}}' .)
+  [[ -n "$output" ]] || die 'package has no tests'
+  output=$output.test
+else
+  import=$(cd "$work" && "${clean[@]}" GOOS=cosmo "$go" list -f '{{if eq .Name "main"}}{{.ImportPath}}{{end}}' .)
+  [[ -n "$import" ]] || die 'package is not main'
+  output=${import##*/}
+  case "$output" in v[0-9]*) output=$(basename "$(dirname "$import")");; esac
+fi
+relative_output=${work#"$source"/}
+[[ "$work" != "$source" ]] || relative_output=
+relative_output=${relative_output:+$relative_output/}$output
+[[ "$(git -C "$source" ls-files --others)" = "$relative_output" ]] || die 'build created unexpected files'
+[[ -f "$source/$relative_output" && -x "$source/$relative_output" ]] || die 'standard output is not executable'
+sha=$(sha256sum "$source/$relative_output" | awk '{print $1}')
+mv "$source/$relative_output" "$result/artifact"
+printf '%s  artifact\n' "$sha" >"$result/artifact.sha256"
+(cd "$result" && sha256sum -c artifact.sha256)
+python3 "$tests/fat-ape.py" "$result/artifact" >"$result/artifact-inspection.json" || die 'default build is not a dual-CPU Go APE'
+(
+  cd "$work"
+  "${clean[@]}" "$go" list -m -json all >"$result/modules.json"
+  "${clean[@]}" "$go" mod verify >"$result/verified"
+) >"$result/module-verification.log" 2>&1 || { cat "$result/module-verification.log" >&2; exit 1; }
+pristine
+find "$result/modcache/cache/download" -type f -name '*.ziphash' -print0 2>/dev/null | sort -z | xargs -0 -r sha256sum >"$result/module-ziphashes.sha256"
+printf 'complete\n' >"$result/state"
+printf '%s\n' "$result"

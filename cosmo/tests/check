@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if (($# != 3)); then
+  echo 'usage: cosmo/tests/check APP BUILD_ROOT NEW_RESULT_DIRECTORY' >&2
+  exit 2
+fi
+name=$1
+builds=$(realpath "$2")
+work=$(realpath -m "$3")
+tests=$(cd "$(dirname "$0")" && pwd -P)
+[[ ! -e "$work" ]] || { echo "result directory already exists: $work" >&2; exit 1; }
+case "$name" in
+  gojq|age|hugo|caddy|go-httpbin|restic|ncruces-sqlite|modernc-example|modernc-tests) ;;
+  *) echo "unknown functional check: $name (age also checks age-keygen)" >&2; exit 2;;
+esac
+inputs=("$name")
+[[ "$name" != age ]] || inputs+=(age-keygen)
+verify() {
+  for input in "${inputs[@]}"; do
+    (cd "$builds/$input" && sha256sum -c artifact.sha256)
+  done
+}
+verify
+mkdir -p "$work"
+chmod 700 "$work"
+export HOME=$work TMPDIR=$work XDG_CACHE_HOME=$work/cache XDG_CONFIG_HOME=$work/config XDG_DATA_HOME=$work/data
+unset GOARCH GOROOT GOFLAGS GOWORK CGO_ENABLED
+ulimit -c 0
+finish() {
+  code=$?
+  if [[ -n "${pid:-}" ]]; then
+    kill -TERM "$pid" 2>/dev/null || :
+    wait "$pid" 2>/dev/null || :
+  fi
+  verify >"$work/hashes-after.log" 2>&1 || code=1
+  printf '%s\n' "$code" >"$work/exit-status"
+  if ((code == 0)); then echo PASS; else echo FAIL; fi >"$work/status"
+  exit "$code"
+}
+trap finish EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+verify >"$work/hashes-before.log"
+cd "$work"
+run() { sh "$builds/$name/artifact" "$@"; }
+case "$name" in
+  gojq)
+    printf '%s\n' '{"items":[{"name":"beta","n":2},{"name":"alpha","n":1},{"name":"gamma","n":3}]}' |
+      run -c '{names: [.items | sort_by(.n)[] | .name], sum: (.items | map(.n) | add)}' >output 2>stderr
+    printf '%s\n' '{"names":["alpha","beta","gamma"],"sum":6}' >expected
+    cmp expected output
+    [[ ! -s stderr ]]
+    ;;
+  age)
+    printf 'cosmo pristine age functional payload\n' >plain
+    sh "$builds/age-keygen/artifact" -pq=false -o key
+    recipient=$(sed -n 's/^# public key: //p' key)
+    [[ -n "$recipient" ]]
+    run -r "$recipient" -o cipher plain
+    run -d -i key -o restored cipher
+    cmp plain restored
+    ;;
+  hugo)
+    cp -R "$tests/fixtures/hugo" site
+    run --source "$work/site" --destination "$work/public" --noBuildLock
+    grep -F 'Cosmo Hugo Proof|1|Portable Hugo:' public/index.html
+    grep -F 'Rendered by a native GOOS=cosmo executable.' public/posts/hello/index.html
+    ;;
+  caddy|go-httpbin)
+    port=$(python3 - <<'PY'
+import socket
+with socket.socket() as s:
+    s.bind(('127.0.0.1', 0))
+    print(s.getsockname()[1])
+PY
+)
+    if [[ "$name" = caddy ]]; then
+      printf '{\n admin off\n}\nhttp://127.0.0.1:%s {\n respond "CADDY-DYNAMIC-PASS"\n}\n' "$port" >Caddyfile
+      sh "$builds/$name/artifact" run --config Caddyfile --adapter caddyfile >server.stdout 2>server.stderr &
+    else
+      sh "$builds/$name/artifact" -host 127.0.0.1 -port "$port" -log-level OFF >server.stdout 2>server.stderr &
+    fi
+    pid=$!
+    ready=0
+    for attempt in {1..30}; do
+      if curl --max-time 2 -fsS "http://127.0.0.1:$port/get?proof=cosmo" >response 2>client.stderr; then ready=1; break; fi
+      kill -0 "$pid"
+      sleep .1
+    done
+    [[ "$ready" = 1 ]]
+    if [[ "$name" = caddy ]]; then
+      [[ "$(cat response)" = CADDY-DYNAMIC-PASS ]]
+    else
+      python3 - <<'PY'
+import json
+v = json.load(open('response'))['args']['proof']
+assert v == 'cosmo' or v == ['cosmo']
+PY
+    fi
+    kill -TERM "$pid"
+    code=0
+    wait "$pid" || code=$?
+    pid=
+    printf 'SERVER-EXIT=%s\n' "$code"
+    [[ "$code" = 0 ]]
+    if [[ "$name" = caddy ]]; then grep -q 'shutdown complete' server.stderr; fi
+    ;;
+  restic)
+    mkdir -p input/sub
+    printf 'restic cosmo payload alpha\n' >input/a
+    printf 'restic cosmo payload beta\n' >input/sub/b
+    export RESTIC_PASSWORD=cosmo-private-local-test RESTIC_REPOSITORY=$work/repo RESTIC_CACHE_DIR=$work/cache
+    run init
+    run backup input
+    run check
+    run restore latest --target restore
+    cmp input/a restore/input/a
+    cmp input/sub/b restore/input/sub/b
+    ;;
+  ncruces-sqlite)
+    code=0
+    run -test.v -test.parallel=1 -test.run '^(TestDB_file|TestConn_Transaction_exec|TestBackup)$' -test.timeout=5m >output 2>stderr || code=$?
+    cat output
+    cat stderr >&2
+    [[ "$code" = 0 ]]
+    for test in TestDB_file TestConn_Transaction_exec TestBackup; do grep -q -- "--- PASS: $test " output; done
+    ;;
+  modernc-example)
+    run >output
+    cat output
+    [[ "$(sed -n 1p output)" = 126 && "$(sed -n 2p output)" = 942 ]]
+    grep -E '^/.+ size: [1-9][0-9]*$' output
+    ;;
+  modernc-tests)
+    code=0
+    run -test.v -test.parallel=1 -test.run '^(TestNamedParameters|TestBusyTimeoutRollbackAfterContextDone|TestTxCommitBusyFix|TestDefensiveLeavesOrdinaryUseIntact)$' -test.timeout=5m >output 2>stderr || code=$?
+    cat output
+    cat stderr >&2
+    [[ "$code" = 0 ]]
+    for test in TestNamedParameters TestBusyTimeoutRollbackAfterContextDone TestTxCommitBusyFix TestDefensiveLeavesOrdinaryUseIntact; do grep -q -- "--- PASS: $test " output; done
+    ;;
+esac
+printf '%s PASS\n' "$name"
