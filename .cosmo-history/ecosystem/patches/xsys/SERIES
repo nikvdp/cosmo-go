@@ -1,5 +1,0 @@
-module golang.org/x/sys
-base d4690d67735d787b2bd65bdce698530bd833cda6
-final ed328d4611c41f95fc88f54b5688525e5d4989d6
-
-d87c8590998b33f7b58bc0633db3dfa60176c3620aed9c96418742b2fc11308e  0001-unix-add-cosmo-memory-mapping-api.patch

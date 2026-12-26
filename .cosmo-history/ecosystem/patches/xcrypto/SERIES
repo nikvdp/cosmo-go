@@ -1,6 +1,0 @@
-module golang.org/x/crypto
-version v0.60.0
-base 988db5b9fb6ef97414c924ef49936378bcf0ca9c
-final 40335a5f0678533bfcc909f98a808dc1526850f0
-
-ce63e975be32f65d4424e992dcf930a16bd7c191f1f79e8d61cf3351b38e657d  0001-ssh-test-recognize-cosmo-as-unix.patch

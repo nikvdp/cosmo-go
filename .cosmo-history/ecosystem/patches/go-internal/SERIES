@@ -1,4 +1,0 @@
-module github.com/rogpeppe/go-internal
-base 49d4e9ddb921430d6bb9ed28aeafc16676a18c65
-final b5335fbbbd793d28efd87c27565903d27e60038c
-0001-support-cosmopolitan-fcntl-locks.patch c5189f07297e1688c91b12c7208abc705477958fb5b4bb5bb1022ea11f10b8de

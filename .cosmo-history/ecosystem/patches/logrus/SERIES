@@ -1,4 +1,0 @@
-module github.com/sirupsen/logrus
-base 6d6a132bc03324d4ceb78e1b927f995d014cda20
-final 158b35feba231a19b8fdbeec0f0f6138ce0fccc4
-0001-add-cosmopolitan-terminal-detection.patch 38eb4700a0206f281105db7b73bcb6ab6a53732d0b6f461810f0225ca2ab42b6

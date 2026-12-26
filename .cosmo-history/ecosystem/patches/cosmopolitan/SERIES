@@ -1,4 +1,0 @@
-module github.com/jart/cosmopolitan
-base 3b5cef4ad7a0c6b5e7517491d97eaeae9565278c
-final b498f8cae7e22a6532206f180765602d59eabf72
-0001-libc-make-lstat-robust-to-Wine-reparse-quirks.patch fb2b754d4a22cbe4809968eda6e02d576bcb78a730a59cde9347320bf544108a

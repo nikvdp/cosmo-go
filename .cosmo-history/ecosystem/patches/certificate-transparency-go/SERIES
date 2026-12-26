@@ -1,4 +1,0 @@
-module github.com/google/certificate-transparency-go
-base e8f93173135c7817ebd7133dab729c4576ce9a21
-final c1f52074088e65d2c659126eed9baca154c3bcc1
-0001-add-cosmopolitan-system-roots.patch 49e94a68178fa92704f2b5639dda0c08716b088fb70f6310e907792028d768dd

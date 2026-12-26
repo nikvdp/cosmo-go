@@ -1,4 +1,0 @@
-module github.com/chzyer/readline
-base 7f93d88cd5ffa0e805d58d2f9fc3191be15ec668
-final 2a77910f965d2d09adb6c287b2a7cd202d73a9af
-0001-add-cosmopolitan-terminal-support.patch 3aff958faaee83f084a23b56faf2c9fadf46d73449d6a90eda3f20760cbf1a72
