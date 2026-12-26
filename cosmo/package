@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (($# != 2)); then
+  echo 'usage: cosmo/package STOCK_SDK_ROOT NEW_OUTPUT_DIRECTORY' >&2
+  exit 2
+fi
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+sdk=$(cd "$1" && pwd -P)
+output=$(realpath -m "$2")
+[[ ! -e "$output" ]] || { echo 'Output directory must not exist.' >&2; exit 1; }
+[[ "$output/" != "$root/"* && "$output/" != "$sdk/"* ]] || { echo 'Output must be outside source and SDK directories.' >&2; exit 1; }
+[[ -z $(git -C "$root" status --porcelain --untracked-files=normal) ]] || { echo 'Package a clean committed product checkout.' >&2; exit 1; }
+[[ -x "$root/bin/go" && -x "$root/bin/go_cosmo_amd64_exec" ]] || { echo 'Run cosmo/build first.' >&2; exit 1; }
+[[ $(env -u GOROOT GOENV=off "$root/bin/go" env GOHOSTOS GOHOSTARCH) = $'linux\namd64' ]] || { echo 'Expected a Linux/amd64 toolchain.' >&2; exit 1; }
+(cd "$sdk" && sha256sum -c "$root/cosmo/sdk.sha256")
+# Only README.md may overlap: it is deliberately kept as the SDK help text.
+python3 - "$root" "$sdk" <<'PY'
+import os,pathlib,sys
+root,sdk=map(pathlib.Path,sys.argv[1:])
+for base,dirs,files in os.walk(sdk,followlinks=False):
+    for name in dirs+files:
+        src=pathlib.Path(base)/name
+        rel=src.relative_to(sdk)
+        if '.git' in rel.parts:
+            raise SystemExit('SDK contains Git metadata: '+str(rel))
+        if src.is_symlink() and not src.resolve().is_relative_to(sdk):
+            raise SystemExit('SDK link escapes package: '+str(rel))
+        dst=root/rel
+        if os.path.lexists(dst) and str(rel)!='README.md':
+            if not (src.is_dir() and not src.is_symlink() and dst.is_dir() and not dst.is_symlink()):
+                raise SystemExit('Unexpected SDK/source collision: '+str(rel))
+PY
+mkdir -p "$output"
+prefix=$output/cosmo-go-linux-amd64
+mkdir "$prefix"
+# A tracked-source export excludes local configuration, caches and private files.
+git -C "$root" archive HEAD | tar -xf - -C "$prefix"
+cp "$prefix/README.md" "$prefix/README.cosmo-go.md"
+cp -a "$sdk/." "$prefix/"
+mkdir -p "$prefix/bin" "$prefix/pkg/tool" "$prefix/pkg/include"
+cp -a "$root/bin/go" "$root/bin/gofmt" "$root/bin/go_cosmo_amd64_exec" "$prefix/bin/"
+cp -a "$root/pkg/tool/linux_amd64" "$prefix/pkg/tool/"
+cp -a "$root/pkg/include/." "$prefix/pkg/include/"
+# make.bash generates these host defaults and runtime version inputs.
+for file in src/cmd/cgo/zdefaultcc.go src/cmd/go/internal/cfg/zdefaultcc.go src/cmd/internal/objabi/zbootstrap.go src/internal/buildcfg/zbootstrap.go src/internal/runtime/sys/zversion.go src/time/tzdata/zzipdata.go; do
+  cp -a "$root/$file" "$prefix/$file"
+done
+version=$(env -u GOROOT GOENV=off "$root/bin/go" env GOVERSION)
+printf '%s\n' "$version" >"$prefix/VERSION"
+printf '%s\n' "$(git -C "$root" rev-parse HEAD)" >"$prefix/SOURCE_HEAD"
+printf '%s\n' "$(git -C "$root" rev-parse HEAD^{tree})" >"$prefix/SOURCE_TREE"
+cat >"$prefix/LOCAL-DISTRIBUTION" <<'EOF'
+Cosmo Go Linux/amd64 toolchain with stock Cosmopolitan 5.1.0
+
+Use README.cosmo-go.md for Cosmo Go instructions. README.md and LICENSE.gpl*
+/LICENSE.lgpl* are the unchanged SDK documentation and license texts.
+This locally assembled package is not an externally published release.
+The SDK includes GPL/LGPL tools; before redistributing this combined package,
+review corresponding-source and notice obligations for all bundled components.
+Source locations and license descriptions are retained in the SDK README.
+EOF
+(cd "$prefix" && find . -type f ! -path ./SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >SHA256SUMS)
+archive=$output/cosmo-go-linux-amd64.tar.gz
+tar -czf "$archive" -C "$output" cosmo-go-linux-amd64
+(cd "$output" && sha256sum cosmo-go-linux-amd64.tar.gz >cosmo-go-linux-amd64.tar.gz.sha256)
+printf '\nToolchain: %s\nArchive: %s\nAdd %s/bin to PATH.\n' "$prefix" "$archive" "$prefix"

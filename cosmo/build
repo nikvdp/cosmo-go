@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (($# > 1)); then
+  echo 'usage: cosmo/build [BOOTSTRAP_GO_ROOT]' >&2
+  exit 2
+fi
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+[[ $(uname -s) = Linux && $(uname -m) = x86_64 ]] || {
+  echo 'This build recipe currently supports Linux/amd64 hosts.' >&2
+  exit 1
+}
+bootstrap=${1:-${GOROOT_BOOTSTRAP:-}}
+if [[ -z "$bootstrap" ]]; then
+  if [[ -x /usr/local/go/bin/go ]]; then
+    bootstrap=/usr/local/go
+  else
+    bootstrap=$(env -u GOROOT GOENV=off go env GOROOT)
+  fi
+fi
+bootstrap=$(cd "$bootstrap" && pwd -P)
+[[ -x "$bootstrap/bin/go" && "$bootstrap" != "$root" ]] || {
+  echo 'Supply a separate working Go >=1.26.0 bootstrap root.' >&2
+  exit 1
+}
+clean=(env -u GOOS -u GOARCH -u GOROOT -u GOFLAGS -u GOEXPERIMENT -u GOWORK -u CGO_ENABLED GOENV=off GOTOOLCHAIN=local GOROOT_BOOTSTRAP="$bootstrap")
+(cd "$root/src" && "${clean[@]}" ./make.bash)
+(cd "$root" && "${clean[@]}" ./bin/go build -o bin/go_cosmo_amd64_exec ./misc/cosmo/go_cosmo_exec.go)
+printf '\nBuilt %s/bin/go\nAdd %s/bin and the stock Cosmopolitan 5.1.0 bin directory to PATH.\n' "$root" "$root"
