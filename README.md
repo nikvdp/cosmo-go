@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="logo.png" alt="Cosmo Go logo: a Go gopher riding a skunk" width="500">
+</p>
+
 # Cosmo Go
 
 Cosmo Go is a port of Go to [Cosmopolitan Libc](https://github.com/jart/cosmopolitan).
