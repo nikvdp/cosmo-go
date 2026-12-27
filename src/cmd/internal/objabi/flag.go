@@ -230,7 +230,11 @@ func (versionFlag) Set(s string) error {
 	// rebuilt, we notice and rebuild all packages.
 	if s == "full" {
 		if strings.Contains(buildcfg.Version, "devel") {
-			p += " buildID=" + buildID
+			id, err := toolBuildID()
+			if err != nil {
+				return err
+			}
+			p += " buildID=" + id
 		}
 	}
 
