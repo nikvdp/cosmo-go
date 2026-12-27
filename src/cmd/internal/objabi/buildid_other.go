@@ -9,3 +9,7 @@ package objabi
 func toolBuildID() (string, error) {
 	return buildID, nil
 }
+
+func toolName(fallback string) string {
+	return fallback
+}

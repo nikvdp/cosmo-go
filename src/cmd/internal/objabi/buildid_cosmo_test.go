@@ -32,3 +32,11 @@ func TestToolBuildID(t *testing.T) {
 		t.Fatalf("toolBuildID() = %q, %v, want %q", id, err, want)
 	}
 }
+
+func TestToolName(t *testing.T) {
+	// A package test executable is not a direct cmd/<tool> main package.
+	// Its caller-supplied basename must remain the fallback.
+	if name := toolName("manual-tool"); name != "manual-tool" {
+		t.Fatalf("toolName(manual-tool) = %q", name)
+	}
+}
