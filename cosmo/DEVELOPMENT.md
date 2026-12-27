@@ -7,12 +7,16 @@ build/test surface, current compatibility work and preserved project history.
 
 ## Build the toolchain
 
-The supported local recipe is Linux amd64. Install Bash, Git, Python 3, GNU
-coreutils, a native C build environment and an existing Go bootstrap tree
-(Go 1.26 minimum; Go 1.27.0 was used for the verified baseline). Obtain the
+The full build and packaging recipe has been tested on Linux/amd64. An arm64
+Linux VM also built a dual-CPU program with native Go tools. Other compiler
+hosts are untested. For example, the macOS results below cover running Go
+programs, not building them.
+
+Install Bash, Git, a native C build environment and a separate Go installation
+to bootstrap the compiler (Go 1.26 minimum; 1.27.0 is known to work). Use the
 stock [Cosmopolitan SDK 5.1.0](https://github.com/jart/cosmopolitan/releases/tag/5.1.0)
-for application linking. Keep its compiler drivers, libc, loaders and `apelink`
-from the same release; do not replace archive members in that installation.
+to link applications. Keep the compiler drivers, libc, loaders and `apelink`
+from the same release.
 
 From this repository's root:
 
@@ -24,7 +28,7 @@ go env GOROOT GOARCH GOENV GOFLAGS GOWORK
 ```
 
 `cosmo/build` runs the normal `src/make.bash` native compiler build, then builds
-`bin/go_cosmo_amd64_exec` from `misc/cosmo`. It produces the genuine Go binary,
+`bin/go_cosmo_<GOHOSTARCH>_exec` from `misc/cosmo`. It produces the genuine Go binary,
 not a shell wrapper. `GOROOT_BOOTSTRAP` can be used instead of the positional
 bootstrap path. The SDK is needed when linking Cosmo programs, not for the
 native compiler build itself. Do not point `GOROOT` at another Go installation.
@@ -33,10 +37,11 @@ For the underlying upstream build directly:
 
 ```sh
 (cd src && GOROOT_BOOTSTRAP=/absolute/path/to/bootstrap-go ./make.bash)
-./bin/go build -o bin/go_cosmo_amd64_exec ./misc/cosmo/go_cosmo_exec.go
+arch=$(./bin/go env GOHOSTARCH)
+./bin/go build -o "bin/go_cosmo_${arch}_exec" ./misc/cosmo/go_cosmo_exec.go
 ```
 
-The second command installs the helper `cmd/go` discovers for local Cosmo
+The last command installs the helper `cmd/go` discovers for local Cosmo
 `go run` and `go test`. Its normal APE execution uses the shell bootstrap after
 `ENOEXEC`; leave `GO_COSMO_EXEC` unset unless intentionally using an external
 runner. An ARM64 host needs its own native tools and runner; copying an amd64
@@ -49,17 +54,18 @@ use a private `GOENV`/home when exercising saved settings.
 
 ## Package a toolchain
 
-Packaging uses Git, Python 3, GNU coreutils, tar and gzip. Review the bundled
-SDK's license and corresponding-source obligations before redistribution.
+Packaging uses Git, Python 3.9+, `sha256sum` or `shasum`, tar and gzip. Review
+the bundled SDK's license and corresponding-source obligations before redistribution.
 After building from this checkout:
 
 ```sh
 ./cosmo/package /absolute/path/to/cosmocc-5.1.0 /absolute/new/output
 ```
 
-The destination must not already exist. The package contains a Linux amd64
-Go toolchain and the full stock SDK in a shared `cosmo-go-linux-amd64/` prefix,
-plus a `.tar.gz` archive and its checksum. With that prefix's `bin` on `PATH`,
+The destination must not already exist. The package name comes from the compiler's
+`GOHOSTOS` and `GOHOSTARCH`, not the program's target. For example, on Linux
+amd64 it contains Go and the stock SDK under `cosmo-go-linux-amd64/`,
+plus a `.tar.gz` archive and its checksum. With that directory's `bin` on `PATH`,
 no separate SDK path is required. `README.cosmo-go.md` describes this fork;
 the archive-root `README.md` belongs to the SDK and is retained for its tools.
 
