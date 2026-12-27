@@ -1,0 +1,78 @@
+--- a/libc/calls/close.c
++++ b/libc/calls/close.c
+@@ -61,14 +61,19 @@
+       if (IsWindows() || IsMetal()) {
+         rc = ebadf();
+       } else {
+-        rc = sys_close(fd);
++        // Unix allocation uses the kernel number; retire bookkeeping first.
++        __releasefd(fd);
++        return sys_close(fd);
+       }
+       break;
+     case kFdReserved:
+       return ebadf();
+     case kFdZip:
+-      if (_weaken(__zipos_close))
++      if (_weaken(__zipos_close)) {
++        if (!IsWindows() && !IsMetal())
++          return _weaken(__zipos_close)(fd);
+         rc = _weaken(__zipos_close)(fd);
++      }
+       break;
+ #if SupportsMetal()
+     case kFdSerial:
+--- a/libc/runtime/zipos-close.c
++++ b/libc/runtime/zipos-close.c
+@@ -32,6 +32,15 @@
+  */
+ int __zipos_close(int fd) {
+   int rc;
++  if (!IsWindows() && !IsMetal() && !__vforked) {
++    struct ZiposHandle *h =
++        (struct ZiposHandle *)(intptr_t)__get_pib()->fds.p[fd].handle;
++    // Retire metadata before the kernel number can be reused by dup().
++    __releasefd(fd);
++    rc = sys_close(fd);
++    __zipos_drop(h);
++    return rc;
++  }
+   if (!IsWindows()) {
+     rc = sys_close(fd);
+   } else {
+--- a/libc/proc/fexecve.c
++++ b/libc/proc/fexecve.c
+@@ -26,6 +26,7 @@
+ #include "libc/calls/struct/stat.internal.h"
+ #include "libc/calls/syscall-nt.internal.h"
+ #include "libc/calls/syscall-sysv.internal.h"
++#include "libc/calls/syscall_support-sysv.internal.h"
+ #include "libc/dce.h"
+ #include "libc/errno.h"
+ #include "libc/fmt/itoa.h"
+@@ -311,7 +312,7 @@
+   if (IsLinux()) {
+     fd = sys_memfd_create(__func__, 0);
+   } else if (IsFreebsd()) {
+-    fd = sys_shm_open(SHM_ANON, O_CREAT | O_RDWR, 0);
++    fd = sys_shm_open(SHM_ANON, __xoflags(O_CREAT | O_RDWR), 0);
+   } else {
+     fd = enosys();
+   }
+@@ -443,7 +444,15 @@
+       int memfd = -1;
+       pthread_cleanup_push(&close_memfd, &memfd);
+       if (fd_to_mem_fd(fd, &fflags, &memfd)) {
+-        try_tmpfile = fexecve_impl_sysv(memfd, argv, envp, fflags);
++        if (IsFreebsd() && (fflags & FEXEF_APE)) {
++          // FreeBSD fexecve requires a vnode, not a shared memory object.
++          char path[PATH_MAX];
++          FormatInt32(stpcpy(path, "/dev/fd/"), memfd);
++          if (access(path, R_OK) == 0)
++            sys_execve_fallback(path, argv, envp);
++        } else {
++          try_tmpfile = fexecve_impl_sysv(memfd, argv, envp, fflags);
++        }
+       }
+       pthread_cleanup_pop(1);
+     } else {

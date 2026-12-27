@@ -12,24 +12,26 @@ output=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$3")
 (cd "$stock" && sha256sum -c "$root/cosmo/sdk.sha256")
 (cd "$source" && printf '%s\n' \
   '33c6f749e880b0d33c2ddea830064aa6ba04c4e4badb96d0e4f459e026239321  libc/calls/close.c' \
+  '6b855d40a9f74441e3878cedefad9f12f945cf92629c30f67fe33f3b6f49d1ff  libc/proc/fexecve.c' \
   'b39cbeb35ad0fdfa852201a0ed48c5648231487585fc7e57125366546b24a8ae  libc/runtime/zipos-close.c' | sha256sum -c -)
 cp -a "$stock" "$output"
-mkdir -p "$output/zipos-source/libc/calls" "$output/zipos-source/libc/runtime" "$output/zipos-objects"
-cp "$source/libc/calls/close.c" "$output/zipos-source/libc/calls/"
-cp "$source/libc/runtime/zipos-close.c" "$output/zipos-source/libc/runtime/"
-(cd "$output/zipos-source" && patch --fuzz=0 -p1 <"$root/cosmo/zipos-close.patch")
-for name in close zipos-close; do
-  if [[ $name = close ]]; then directory=calls; else directory=runtime; fi
+files=(calls/close proc/fexecve runtime/zipos-close)
+mkdir -p "$output/zipos-source/libc"/{calls,proc,runtime} "$output/zipos-objects"
+for file in "${files[@]}"; do
+  cp "$source/libc/$file.c" "$output/zipos-source/libc/$file.c"
+done
+(cd "$output/zipos-source" && patch --fuzz=0 -p1 <"$root/cosmo/zipos.patch")
+for file in "${files[@]}"; do
   "$stock/bin/cosmocc" -O2 -std=gnu23 -D_COSMO_SOURCE -include libc/integral/normalize.inc \
-    -c "$output/zipos-source/libc/$directory/$name.c" -o "$output/zipos-objects/$name.o"
+    -c "$output/zipos-source/libc/$file.c" -o "$output/zipos-objects/${file##*/}.o"
 done
 for arch in x86_64 aarch64; do
   objects=$output/zipos-objects
   [[ $arch = x86_64 ]] || objects+=/.aarch64
-  /bin/sh "$stock/bin/$arch-linux-cosmo-ar" r "$output/$arch-linux-cosmo/lib/libcosmo.a" "$objects/close.o" "$objects/zipos-close.o"
+  /bin/sh "$stock/bin/$arch-linux-cosmo-ar" r "$output/$arch-linux-cosmo/lib/libcosmo.a" "$objects"/*.o
 done
-cp "$root/cosmo/zipos-close.patch" "$output/zipos-source/"
-printf '%s\n' 'Cosmopolitan 5.1.0 ZIP descriptor lifecycle repair' \
+cp "$root/cosmo/zipos.patch" "$output/zipos-source/"
+printf '%s\n' 'Cosmopolitan 5.1.0 ZIP descriptor and FreeBSD tool launch repairs' \
   'Source: b498f8cae7e22a6532206f180765602d59eabf72' \
   'Only the default two-CPU libcosmo archives changed; other SDK modes remain stock.' >"$output/ZIPOS-REPAIR"
 (cd "$output" && sha256sum x86_64-linux-cosmo/lib/libcosmo.a aarch64-linux-cosmo/lib/libcosmo.a >ZIPOS-SHA256SUMS)

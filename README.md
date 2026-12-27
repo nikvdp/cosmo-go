@@ -45,10 +45,12 @@ If you have the [prebuilt Linux amd64 toolchain](#use-the-prebuilt-toolchain),
 it comes with everything you need. There's no public binary download yet,
 so if you've just cloned this repository, [build from source](#build-from-source).
 
-So far, the compiler itself has only been tested on Linux (amd64 and arm64).
-It'll probably work on other systems where Go and the Cosmopolitan SDK
-both run. If you try building it on a Mac or a BSD box, I'd love to hear
-how it goes.
+The quickstart builds a compiler for your current machine. There's also an
+experimental [portable compiler](cosmo/DEVELOPMENT.md#bootstrap-an-ape-toolchain).
+The same tools built programs on Linux (amd64 and arm64) and FreeBSD (amd64).
+They also rebuilt themselves on both amd64 hosts. You can even
+[pack Go into one `go.com`](cosmo/DEVELOPMENT.md#build-a-single-file-go-command).
+You still need the Cosmopolitan SDK to link programs.
 
 ### Use the prebuilt toolchain
 

@@ -7,10 +7,10 @@ build/test surface, current compatibility work and preserved project history.
 
 ## Build the toolchain
 
-The full build and packaging recipe has been tested on Linux/amd64. An arm64
-Linux VM also built a dual-CPU program with native Go tools. Other compiler
-hosts are untested. For example, the macOS results below cover running Go
-programs, not building them.
+The native build and packaging recipe was tested on Linux/amd64. Native Go
+tools also built a dual-CPU program in a Linux/arm64 VM. The [portable
+compiler](#bootstrap-an-ape-toolchain) has separate host tests. The macOS
+results below cover running Go programs, not building them.
 
 Install Bash, Git, a native C build environment and a separate Go installation
 to bootstrap the compiler (Go 1.26 minimum; 1.27.0 is known to work). Use the
@@ -84,7 +84,11 @@ the regenerated tools build and run a dual-CPU example program. `preprofile`
 is needed for the compiler's normal PGO build; the experiment does not turn
 that optimization off.
 
-From a clean checkout, with a matching stock SDK and a native Cosmo Go root:
+Start with a clean checkout, a stock SDK and a native Cosmo Go installation.
+The bootstrap output must be outside both inputs. The example assumes a
+separate native installation. If this checkout is your native installation,
+use `"$PWD"` as the first argument and a sibling directory for the output.
+Use that output's `stage2` path in the commands below.
 
 ```sh
 ./cosmo/bootstrap-ape /absolute/native-cosmo-go /absolute/cosmocc-5.1.0 "$PWD/dist/ape-bootstrap"
@@ -98,13 +102,15 @@ installed under both `pkg/tool/linux_amd64` and `pkg/tool/linux_arm64` because
 the port reports a Linux-compatible runtime identity. Each executing CPU
 selects its own code from the same files.
 
-This is a portable **toolchain**, not yet one self-contained `go` file. The
-driver still executes the other tools, reads GOROOT source/includes and uses
-the external Cosmopolitan SDK to link. Only the tools needed for ordinary
-builds and compiler regeneration are included; commands such as `go test`
-may need additional tools. The seed compiler's version string is retained
-alongside the exact current source commit and tree, not relabeled as a new
-native compiler build.
+Move the **whole `stage2` directory**, not just `bin/go`. It has the Go source,
+assembly includes and tools for ordinary builds and compiler regeneration.
+It still needs the stock SDK on `PATH`. The version string comes from the seed;
+`SOURCE_HEAD` and `SOURCE_TREE` identify the source used for the build.
+
+The same `stage2` tools built and ran dual-CPU applications on Linux/amd64,
+in a Linux/arm64 VM and in a FreeBSD 14.4 amd64 VM. FreeBSD also rebuilt all
+six commands from source and used them to build another application. Both
+FreeBSD-built files ran unchanged on both Linux CPUs.
 
 ## Build a single-file Go command
 
@@ -114,34 +120,60 @@ It uses stock Cosmopolitan ZIP APIs rather than extracting a Go installation.
 The external Cosmopolitan SDK is **not** embedded. Ordinary application links
 continue to use the unchanged stock SDK from `PATH`.
 
-Creating the ZIP-reading driver currently requires a private libc correction.
-Stock Cosmopolitan 5.1.0 can reuse a closed kernel descriptor before clearing
-its bookkeeping, corrupting a concurrently duplicated ZIP descriptor. The
-pure-C regression mixes ordinary files with ZIP directory duplication in
-serial and parallel runs. The two-file Unix lifecycle correction in
-`zipos-close.patch` retires bookkeeping before releasing the kernel number;
-Windows/Metal behavior is unchanged.
-This is not a requirement of the six-file bootstrap above.
+Only **creating** the single-file tools needs the private SDK changes in
+[`zipos.patch`](zipos.patch). The directory bootstrap does not need them.
 
-Prepare a separate SDK from the stock release and Cosmopolitan source commit
-`b498f8cae7e22a6532206f180765602d59eabf72`. The recipe checks the exact source
-file hashes and stock SDK assets before copying; it never modifies either input.
-Only the default amd64/arm64 libc archives in the private copy are rebuilt.
+- Stock Cosmopolitan 5.1.0 can clear a descriptor's bookkeeping after the
+  kernel has reused its number. The patch retires the old entry first.
+  `cosmo/tests/zipos` checks concurrent ZIP and ordinary file operations.
+- On FreeBSD the SDK must translate the flags for opening shared memory.
+  FreeBSD also rejects that type of object as input to `fexecve`. For an
+  embedded APE the patch uses the SDK's existing loader via `/dev/fd`.
+
+On Linux, use GNU `patch`, `sha256sum`, Python 3 and the SDK's `zipcopy`.
+Use [Cosmopolitan source at `b498f8ca`](https://github.com/jart/cosmopolitan/tree/b498f8cae7e22a6532206f180765602d59eabf72)
+and the stock SDK to prepare a separate tool-creator SDK. The recipe checks
+the source files and SDK assets, then replaces three objects in each default
+libc archive in the copy. Neither input is modified. Starting from the
+`stage2` directory built above, use new output directories:
 
 ```sh
 ./cosmo/sdk-zipos /absolute/cosmocc-5.1.0 /absolute/cosmopolitan-source "$PWD/dist/sdk-zipos"
 ./cosmo/tests/zipos "$PWD/dist/sdk-zipos" "$PWD/dist/zipos-check"
-./cosmo/single-file /absolute/ape-bootstrap/stage2 "$PWD/dist/sdk-zipos" "$PWD/dist/single-file"
+./cosmo/single-file "$PWD/dist/ape-bootstrap/stage2" "$PWD/dist/sdk-zipos" "$PWD/dist/single-file"
 ```
 
-`single-file` requires a clean committed checkout, uses only the portable APE
-seed driver/backends (no native Go), keeps normal compiler PGO, and records the
-source commit/tree and executable hash. Run from an unchanged pure-Go main module:
+`single-file` builds all six commands from a clean committed checkout with
+the portable tools, keeping the compiler's default PGO profile. Python and
+`zipcopy` pack the result. To use it, save the absolute path **before**
+switching to an application's `main` package:
 
 ```sh
+compiler="$PWD/dist/single-file/go.com"
+cd /absolute/path/to/your/main-package
 unset GOROOT GOARCH COSMOPOLITAN_INIT_ZIPOS
 export PATH="/absolute/cosmocc-5.1.0/bin:$PATH"
-GOOS=cosmo /absolute/single-file/go.com build
+GOOS=cosmo "$compiler" build
+```
+
+On **FreeBSD 14.4 amd64**, the single-file build was tested with `fdescfs`
+mounted at `/dev/fd`. If it's not mounted, use the directory toolchain or
+ask the system administrator to enable it. The following uses the loader
+from the stock 5.1.0 SDK for both the driver and its children. Run it in
+the main package, with `compiler` set to the absolute path of `go.com`:
+
+```sh
+(
+  set -eu
+  unset GOROOT GOARCH COSMOPOLITAN_INIT_ZIPOS
+  sdk=/absolute/cosmocc-5.1.0
+  export PATH="$sdk/bin:$PATH"
+  TMPDIR=$(mktemp -d)
+  export TMPDIR
+  trap 'rm -f "$TMPDIR/.ape-1.10"; rmdir "$TMPDIR"' EXIT
+  cp "$sdk/bin/ape-x86_64.elf" "$TMPDIR/.ape-1.10"
+  GOOS=cosmo "$sdk/bin/ape-x86_64.elf" "$compiler" build
+)
 ```
 
 There is no manually configured Go tree. Explicit `GOROOT`, including a saved
@@ -151,16 +183,56 @@ and recursive driver invocations; user programs do not inherit that setting.
 Assembler inputs/includes are absolute, allowing assembly from a real working
 directory instead of attempting the unsupported `chdir` into `/zip`.
 
-The first isolated Linux/amd64 proof used an empty cache and a private root
-containing only the one APE, stock SDK and shell utilities: it produced an
-inspected dual-CPU application and executed its amd64 half. The same proof
-checked builtin tool identity and that archive environment settings did not leak
-to the application. This is not an ARM or other-host execution claim. Only the
-tools needed for ordinary builds and compiler regeneration are embedded;
-additional commands such as testing/vetting may require more tools. The stored
-archive favors a simple first proof over size (about 360 MiB); it contains two
-directory entries for each identical fat backend, not OS-specific payloads.
+The same `go.com` built and ran dual-CPU applications on Linux/amd64, in a
+Linux/arm64 VM and in a FreeBSD 14.4 amd64 VM. Each build started with an
+empty cache and no external Go installation. The FreeBSD-built app ran
+unchanged on both Linux CPUs. The ARM-built app also ran on amd64.
+The stored archive is about 360 MiB; each backend appears under both tool
+directory names with identical dual-CPU bytes.
 
+The one-file compiler can also rebuild all six tools from its embedded
+source. For this step use the **private** SDK again, not the one for
+application builds. From the checkout root, with `GOROOT` and `GOARCH`
+unset, build into a new directory and attach the updated ZIP before running
+the new driver. Its default `GOROOT` is inside that ZIP.
+
+```sh
+(
+  set -eu
+  root=$PWD
+  mkdir "$root/dist/rebuilt"
+  cd "$root/dist/rebuilt"
+  export PATH="$root/dist/sdk-zipos/bin:$PATH" GOENV=off GOCACHE="$PWD/cache"
+  for tool in asm compile link export preprofile go; do
+    GOOS=cosmo "$root/dist/single-file/go.com" build -o "$tool" "cmd/$tool"
+  done
+  cp go go.com
+  python3 - <<'PY'
+from pathlib import Path
+from zipfile import ZipFile
+
+with ZipFile('../single-file/go.com') as src, ZipFile('resources.zip', 'x') as dst:
+    for entry in src.infolist():
+        name = entry.filename
+        if name.startswith('goroot/pkg/tool/linux_') and not entry.is_dir():
+            data = Path(name.rsplit('/', 1)[-1]).read_bytes()
+        else:
+            data = src.read(entry)
+        dst.writestr(entry, data)
+PY
+  zipcopy resources.zip go.com
+  ./go.com version
+)
+```
+
+This replaces the five backends in both tool directories and uses the
+newly built driver. The original source stays in the archive. On Linux/amd64
+the second `go.com` built a fresh dual-CPU app with the **stock** SDK and
+ran its amd64 image.
+
+Both portable layouts target `go build`, not the full Go distribution.
+For example, `go test` looks for `vet` even with `-vet=off`. Use the full
+native installation for testing and vetting.
 
 ## Source map and contracts
 
