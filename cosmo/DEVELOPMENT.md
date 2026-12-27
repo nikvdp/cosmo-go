@@ -146,6 +146,18 @@ use a new output directory:
 cosmo\tests\single-file.cmd dist\go.com test-output
 ```
 
+On Windows, the Cosmo Go command uses the Go project's vendored
+`golang.org/x/crypto/x509roots/fallback/bundle` when no system roots are
+available. It does not read the Windows certificate store. If you set
+`SSL_CERT_FILE` or `SSL_CERT_DIR`, it uses that configuration instead,
+even if it contains no valid roots. This affects the command, not your
+compiled programs. Update the pinned bundle in `src/cmd` when refreshing
+the toolchain so it follows changes to the public trust list.
+
+Append `https` to the smoke command above to test a fresh download from
+`proxy.golang.org`, checksum verification and rejection with a missing CA
+file. The default smoke test stays offline.
+
 The archive has one copy of each dual-CPU Go tool in `pkg/tool/ape` and
 `gofmt` in `bin`. `cmd/link` calls the bundled GNU BFD linker for each target
 with that target's startup objects, linker script and stock `libcosmo.a`

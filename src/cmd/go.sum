@@ -10,6 +10,8 @@ golang.org/x/arch v0.34.1-0.20261209201958-7dbbef940439 h1:Xb0hb5AlU6V2j7jfwz/qu
 golang.org/x/arch v0.34.1-0.20261209201958-7dbbef940439/go.mod h1:yelN722/RE0EdL5KBgAqvVqP++p/dn8sL4UaLD8n8As=
 golang.org/x/build v0.0.0-20261119205413-41b438ee44b1 h1:cqZR/7vWX6cRca9yj1SCk7odm7YBfdJW3ninO/ioJ28=
 golang.org/x/build v0.0.0-20261119205413-41b438ee44b1/go.mod h1:DOKivSdemrobpP+uz+8ayH3p2t2tLE+IwRPpOfUxL+Q=
+golang.org/x/crypto/x509roots/fallback v0.0.0-20261222204925-9fdfd382df7f h1:PNmJ2UKIbkoWF1qunb9GFbwZ5aY1gbhE45aqDns5SW0=
+golang.org/x/crypto/x509roots/fallback v0.0.0-20261222204925-9fdfd382df7f/go.mod h1:HPze8vhfG6fO06AM+VSvxRm4E3+5Yk375mgrJ5M2z1E=
 golang.org/x/mod v0.43.1-0.20261203225801-dd05bf97a6a5 h1:u6LG13Y7xtpSEjTHcR10buvRpeKP4a0p1pN9pIGMJFc=
 golang.org/x/mod v0.43.1-0.20261203225801-dd05bf97a6a5/go.mod h1:4ec1JnuyBz5+FIVhg86UsA39YG8BpnrZdJYSNHmGzHY=
 golang.org/x/sync v0.25.0 h1:dJnifr0nMV8/SBnBvdo4eSGGnrc3O4FFx6IqvtLcmRs=
