@@ -629,10 +629,15 @@ var depsRules = `
 	CRYPTO-MATH, golang.org/x/crypto/chacha20poly1305
 	< crypto/hpke;
 
+	embed, iter < crypto/x509/internal/cosmoroots;
+	SYSCALL, strings < internal/syscall/windowscrypt;
+
 	CRYPTO-MATH, NET, container/list, encoding/hex, encoding/pem, crypto/hpke,
 	golang.org/x/crypto/chacha20poly1305, crypto/tls/internal/fips140tls
 	< crypto/x509/internal/macos
-	< crypto/x509/pkix
+	< crypto/x509/pkix;
+
+	crypto/x509/pkix, crypto/x509/internal/cosmoroots, internal/syscall/windowscrypt
 	< crypto/x509
 	< crypto/internal/upki
 	< crypto/tls;

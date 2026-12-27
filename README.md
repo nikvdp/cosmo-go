@@ -80,8 +80,8 @@ Skip ahead to [building your application](#build-your-own-application).
 
 ### Build from source
 
-You'll need Bash, Git, a native C compiler, the usual build tools, `unzip`
-and either `sha256sum` or `shasum`. Then grab:
+You'll need Bash, Git, Python 3, a native C compiler, the usual build tools,
+`patch`, `unzip` and either `sha256sum` or `shasum`. Then grab:
 
 1. [Go 1.26 or newer](https://go.dev/dl/) to compile Cosmo Go itself.
    Go 1.27.0 is known to work. If you've already [installed Go](https://go.dev/doc/install),
@@ -89,6 +89,9 @@ and either `sha256sum` or `shasum`. Then grab:
 2. The [Cosmopolitan SDK 5.1.0 ZIP](https://github.com/jart/cosmopolitan/releases/download/5.1.0/cosmocc-5.1.0.zip)
    to link your programs. From your download directory, check the ZIP and
    unpack it:
+3. The matching [Cosmopolitan source](https://github.com/jart/cosmopolitan/tree/b498f8cae7e22a6532206f180765602d59eabf72)
+   to generate the toolchain's scoped Windows native-call repair. Keep this
+   separate from the SDK; the installed SDK remains unchanged.
 
 On macOS, use `shasum -a 256` in place of `sha256sum` below.
 
@@ -99,17 +102,20 @@ mkdir "$HOME/opt/cosmocc-5.1.0"
 unzip -q cosmocc-5.1.0.zip -d "$HOME/opt/cosmocc-5.1.0"
 ```
 
-Back at the root of this repository, use your existing Go installation to
-build Cosmo Go:
+Back at the root of this repository, create a private repaired SDK and use
+your existing Go installation to build Cosmo Go:
 
 ```sh
-./cosmo/build "$(go env GOROOT)"
+./cosmo/sdk-zipos "$HOME/opt/cosmocc-5.1.0" /absolute/path/to/cosmopolitan-source /absolute/new/private-sdk
+./cosmo/build "$(go env GOROOT)" /absolute/new/private-sdk
 export PATH="$PWD/bin:$HOME/opt/cosmocc-5.1.0/bin:$PATH"
 go version
 ```
 
 The new compiler is **`bin/go` in this checkout**. The build also installs
 the helper that `go run` and `go test` use to run Cosmo programs locally.
+It includes a small native-call repair object for Windows certificate APIs.
+Your ordinary application builds still use the stock SDK on `PATH`.
 If you've set `GOROOT` to point at another Go installation, unset it before
 using Cosmo Go.
 

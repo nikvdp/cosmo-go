@@ -29,9 +29,6 @@ golang.org/x/arch/x86/x86asm
 # golang.org/x/build v0.0.0-20261119205413-41b438ee44b1
 ## explicit; go 1.26.0
 golang.org/x/build/relnote
-# golang.org/x/crypto/x509roots/fallback v0.0.0-20261222204925-9fdfd382df7f
-## explicit; go 1.26.0
-golang.org/x/crypto/x509roots/fallback/bundle
 # golang.org/x/mod v0.43.1-0.20261203225801-dd05bf97a6a5
 ## explicit; go 1.26.0
 golang.org/x/mod/internal/lazyregexp

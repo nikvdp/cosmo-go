@@ -6,7 +6,6 @@ require (
 	github.com/google/pprof v0.0.0-20261118010117-084b33a85f63
 	golang.org/x/arch v0.34.1-0.20261209201958-7dbbef940439
 	golang.org/x/build v0.0.0-20261119205413-41b438ee44b1
-	golang.org/x/crypto/x509roots/fallback v0.0.0-20261222204925-9fdfd382df7f
 	golang.org/x/mod v0.43.1-0.20261203225801-dd05bf97a6a5
 	golang.org/x/sync v0.25.0
 	golang.org/x/sys v0.50.1-0.20261120131340-d4690d67735d

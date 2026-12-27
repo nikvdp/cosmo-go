@@ -114,10 +114,10 @@ func (s *CertPool) Clone() *CertPool {
 // used, unless the x509sslcertoverrideplatform=0 GODEBUG setting is used. (This
 // changed in Go 1.27.)
 //
-// On Cosmopolitan, certificate files are loaded from the supported host's
-// standard locations. Windows has no certificate-file default, so portable
-// programs running there must set SSL_CERT_FILE or SSL_CERT_DIR, or provide
-// roots explicitly.
+// On Cosmopolitan, native Windows and macOS trust is used when available,
+// and other hosts use their standard certificate files. If neither mechanism
+// is available, an embedded root bundle is used. Explicit certificate
+// environment settings disable native trust and the embedded fallback.
 //
 // Any mutations to the returned pool are not written to disk and do not affect
 // any other pool returned by SystemCertPool.

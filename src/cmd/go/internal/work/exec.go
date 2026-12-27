@@ -2201,6 +2201,9 @@ func (b *Builder) linkActionID(a *Action) cache.ActionID {
 	} else if p.Internal.CosmoFat {
 		fmt.Fprintf(h, "apeadd %s\n", b.fileHash(cosmoELF(b.cosmoArm64Dir(), p.ImportPath)))
 	}
+	if cfg.Goos == "cosmo" && cfg.Goarch == "amd64" {
+		fmt.Fprintf(h, "cosmonative %s\n", b.fileHash(filepath.Join(cfg.GOROOT, "pkg", "include", "cosmo_amd64_native.o")))
+	}
 
 	// Toolchain-dependent configuration, shared with b.linkSharedActionID.
 	b.printLinkerConfig(h, p)

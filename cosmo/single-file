@@ -30,13 +30,17 @@ for name in "${tools[@]}"; do
   (cd "$out/goroot/src" && "${clean[@]}" GOOS=cosmo "$out/goroot/bin/go" build -x -trimpath -ldflags='-s -w' -o "$out/$name" "cmd/$name") >"$out/$name.build.log" 2>&1
   python3 "$root/cosmo/tests/fat-ape.py" "$out/$name" >"$out/$name.inspection.json"
 done
-# Keep the stock runtime for user applications. The three replacement objects
-# are only needed when rebuilding the ZIP-reading compiler itself.
+# ZIP descriptor repairs are needed only by the compiler itself. The scoped
+# Windows exception repair also applies to ordinary native-trust applications.
 for cpu in x86_64 aarch64; do
   objects=$sdk/zipos-objects
   [[ $cpu = x86_64 ]] || objects+=/.aarch64
-  "$stock/bin/$cpu-linux-cosmo-ld.bfd" -r "$objects"/{close,fexecve,zipos-close}.o -o "$out/$cpu.o"
-  "$stock/bin/$cpu-linux-cosmo-objcopy" --strip-debug "$stock/$cpu-linux-cosmo/lib/libcosmo.a" "$out/$cpu.a"
+  repairs=("$objects/close.o" "$objects/fexecve.o" "$objects/zipos-close.o")
+  if [[ $cpu = x86_64 ]]; then repairs+=("$objects/sig.o" "$objects/winmain.greg.o"); fi
+  "$stock/bin/$cpu-linux-cosmo-ld.bfd" -r "${repairs[@]}" -o "$out/$cpu.o"
+  cp "$stock/$cpu-linux-cosmo/lib/libcosmo.a" "$out/$cpu.a"
+  if [[ $cpu = x86_64 ]]; then /bin/sh "$stock/bin/$cpu-linux-cosmo-ar" r "$out/$cpu.a" "$objects/sig.o" "$objects/winmain.greg.o"; fi
+  "$stock/bin/$cpu-linux-cosmo-objcopy" --strip-debug "$out/$cpu.a"
 done
 cp "$out/go" "$out/go.com"
 python3 - "$out" "$stock" "${tools[@]}" <<'PY'

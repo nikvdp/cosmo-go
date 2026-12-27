@@ -21,17 +21,21 @@ from the same release.
 From this repository's root:
 
 ```sh
-./cosmo/build /absolute/path/to/bootstrap-go
+./cosmo/sdk-zipos /absolute/path/to/cosmocc-5.1.0 /absolute/path/to/cosmopolitan-5.1.0-source /absolute/new/private-sdk
+./cosmo/build /absolute/path/to/bootstrap-go /absolute/new/private-sdk
 export PATH="$PWD/bin:/absolute/path/to/cosmocc-5.1.0/bin:$PATH"
 go version
 go env GOROOT GOARCH GOENV GOFLAGS GOWORK
 ```
 
-`cosmo/build` runs the normal `src/make.bash` native compiler build, then builds
-`bin/go_cosmo_<GOHOSTARCH>_exec` from `misc/cosmo`. It produces the genuine Go binary,
-not a shell wrapper. `GOROOT_BOOTSTRAP` can be used instead of the positional
-bootstrap path. The SDK is needed when linking Cosmo programs, not for the
-native compiler build itself. Do not point `GOROOT` at another Go installation.
+`cosmo/build` installs the scoped Windows native-call repair as
+`pkg/include/cosmo_amd64_native.o`, runs the normal `src/make.bash` native
+compiler build, then builds `bin/go_cosmo_<GOHOSTARCH>_exec` from `misc/cosmo`.
+It produces the genuine Go binary, not a shell wrapper. Application builds
+continue to use the unchanged stock SDK on `PATH`; the linker supplies the
+distribution's repair object before the SDK archive. `GOROOT_BOOTSTRAP` can
+be used instead of the positional bootstrap path. Do not point `GOROOT` at
+another Go installation.
 
 For the underlying upstream build directly:
 
@@ -40,6 +44,9 @@ For the underlying upstream build directly:
 arch=$(./bin/go env GOHOSTARCH)
 ./bin/go build -o "bin/go_cosmo_${arch}_exec" ./misc/cosmo/go_cosmo_exec.go
 ```
+
+The underlying build assumes the native-call repair resource has already
+been installed by `cosmo/build`; retain it when copying or packaging a GOROOT.
 
 The last command installs the helper `cmd/go` discovers for local Cosmo
 `go run` and `go test`. Its normal APE execution uses the shell bootstrap after
@@ -146,22 +153,52 @@ use a new output directory:
 cosmo\tests\single-file.cmd dist\go.com test-output
 ```
 
-On Windows, the Cosmo Go command uses the Go project's vendored
-`golang.org/x/crypto/x509roots/fallback/bundle` when no system roots are
-available. It does not read the Windows certificate store. If you set
-`SSL_CERT_FILE` or `SSL_CERT_DIR`, it uses that configuration instead,
-even if it contains no valid roots. This affects the command, not your
-compiled programs. Update the pinned bundle in `src/cmd` when refreshing
-the toolchain so it follows changes to the public trust list.
+Certificate trust belongs to `crypto/x509`, so ordinary compiled applications
+and the Go command use the same policy. Windows amd64 uses the native
+certificate store and SSL policy. macOS arm64 uses Security.framework when
+the APE loader provides framework loading. The current SDK cannot load native
+macOS frameworks on Intel, so Intel macOS uses the embedded root fallback.
+Unix hosts use their system CA files. The embedded Mozilla-derived root set
+is selected only when the host trust mechanism is unavailable, never after a
+native verifier rejects a certificate, hostname, usage or policy.
+
+A non-empty `SSL_CERT_FILE` or `SSL_CERT_DIR` disables native/default trust and
+the embedded fallback, even when the configured path is empty or missing.
+Empty environment values retain Go's existing unset semantics.
+An explicit `VerifyOptions.Roots` or TLS `RootCAs` remains application-owned.
+`x509.SetFallbackRoots` remains available to applications; the embedded roots
+do not preempt that API. Keep the pinned root data and its constraints current
+when refreshing the toolchain.
 
 Append `https` to the smoke command above to test a fresh download from
 `proxy.golang.org`, checksum verification and rejection with a missing CA
 file. The default smoke test stays offline.
 
+`cosmo/tests/trust/main.go` is an ordinary HTTPS test application. Build it
+with `go.com build -o trust.com cosmo/tests/trust/main.go`, then run
+`./trust.com self-test` for offline positive, expired, wrong-hostname and
+untrusted-chain checks. `generate DIR` creates short-lived private fixtures;
+`serve DIR 127.0.0.1:8443` serves those fixtures and `check URL SERVERNAME
+system|file:PEM|fallback:PEM ok|unknown|expired|hostname` requires the specified
+result. `cosmo/tests/trust/check` exercises overrides and fallback replacement.
+`check.cmd` runs the same checks from Windows without changing its certificate
+store. Native private-root verification uses a separately prepared disposable
+Windows/Wine profile, not a shipped root installer. Acceptance of that private
+CA with default roots proves native trust, since the CA is absent from the bundle.
+
+On macOS, run the same unmodified test application and the focused x509 test
+`TestCosmoMacOSNativeTrust`. The latter distinguishes native availability
+from fallback without adding a production environment switch. A successful
+public HTTPS request alone does not distinguish those paths. Do not modify
+the host Keychain for this test.
+
 The archive has one copy of each dual-CPU Go tool in `pkg/tool/ape` and
 `gofmt` in `bin`. `cmd/link` calls the bundled GNU BFD linker for each target
-with that target's startup objects, linker script and stock `libcosmo.a`
-(without C debug information). It then runs `fixupobj` and `apelink`.
+with that target's startup objects, linker script and `libcosmo.a` without C
+debug information. The Windows archive includes the scoped native-call SEH
+repair; it lets handled CryptoAPI exceptions reach Windows while preserving
+normal Go fault handling outside native calls. It then runs `fixupobj` and
+`apelink`.
 Go's own debug flags still apply to the program being built. An explicit
 external compiler or `-extld` can still require an external SDK.
 

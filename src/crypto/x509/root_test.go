@@ -218,18 +218,18 @@ func TestEnvVars(t *testing.T) {
 			if r == nil {
 				t.Fatal("nil roots")
 			}
-
-			wantSystemPool := (runtime.GOOS == "darwin" || runtime.GOOS == "windows") && tc.dirEnv == "" && tc.fileEnv == ""
-
-			if wantSystemPool {
-				if !r.systemPool {
-					t.Fatal("expected returned cert pool to be a system pool")
+			if systemVerifierAvailable() && tc.dirEnv == "" && tc.fileEnv == "" {
+				// First assert native default dispatch, then exercise the same
+				// Unix discovery fixtures through the disk loader directly.
+				if !r.systemPool || r.len() != 0 {
+					t.Fatalf("expected empty native system pool, got %v", r)
 				}
-				if r.len() != 0 {
-					t.Fatalf("expected empty system pool, pool has %d roots", r.len())
+				r, err = loadOnDiskRoots(tc.fileEnv, tc.dirEnv)
+				if err != nil {
+					t.Fatal("unexpected disk discovery failure:", err)
 				}
-				return
 			}
+
 
 			// Verify that the returned certs match, otherwise report where the mismatch is.
 			for i, cn := range tc.cns {

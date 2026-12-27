@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if (($# > 1)); then
-  echo 'usage: cosmo/build [BOOTSTRAP_GO_ROOT]' >&2
+if (($# > 2)); then
+  echo 'usage: cosmo/build [BOOTSTRAP_GO_ROOT [PRIVATE_SDK_ROOT]]' >&2
   exit 2
 fi
 root=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -16,6 +16,17 @@ fi
 bootstrap=$(cd "$bootstrap" && pwd -P)
 [[ -x "$bootstrap/bin/go" && "$bootstrap" != "$root" ]] || {
   echo 'Supply a separate working Go >=1.26.0 bootstrap root.' >&2
+  exit 1
+}
+if [[ -n ${2:-} ]]; then
+  sdk=$(cd "$2" && pwd -P)
+  mkdir -p "$root/pkg/include"
+  "$sdk/bin/x86_64-linux-cosmo-ld.bfd" -r \
+    "$sdk/zipos-objects/sig.o" "$sdk/zipos-objects/winmain.greg.o" \
+    -o "$root/pkg/include/cosmo_amd64_native.o"
+fi
+[[ -f "$root/pkg/include/cosmo_amd64_native.o" ]] || {
+  echo 'Supply the cosmo/sdk-zipos private SDK as the second argument to install the native-call repair.' >&2
   exit 1
 }
 clean=(env -u GOOS -u GOARCH -u GOROOT -u GOFLAGS -u GOEXPERIMENT -u GOWORK -u CGO_ENABLED GOENV=off GOTOOLCHAIN=local GOROOT_BOOTSTRAP="$bootstrap")

@@ -2073,6 +2073,25 @@ func (ctxt *Link) hostlink() {
 
 	argv = append(argv, godotopath)
 	argv = append(argv, hostObjCopyPaths...)
+	if ctxt.HeadType == objabi.Hcosmo && ctxt.IsAMD64() {
+		// Supply the distribution's native-call repair before stock libcosmo.
+		// A paired SDK may already provide it in its archive instead.
+		root := buildcfg.GOROOT
+		if root == "" {
+			// -trimpath clears GOROOT, but the tool still lives in pkg/tool/host.
+			exe, err := os.Executable()
+			if err != nil {
+				Exitf("locating Cosmopolitan native-call repair: %v", err)
+			}
+			root = filepath.Join(filepath.Dir(exe), "..", "..", "..")
+		}
+		path := filepath.Join(root, "pkg", "include", "cosmo_amd64_native.o")
+		if _, err := os.Stat(path); err == nil {
+			argv = append(argv, path)
+		} else if !os.IsNotExist(err) {
+			Exitf("reading Cosmopolitan native-call repair: %v", err)
+		}
+	}
 	if ctxt.HeadType == objabi.Haix {
 		// We want to have C files after Go files to remove
 		// trampolines csects made by ld.

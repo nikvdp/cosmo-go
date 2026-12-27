@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	_ "unsafe" // for linkname
@@ -50,11 +49,11 @@ func initSystemRoots() {
 		systemRoots = nil
 	}
 
-	if fallbackRoots == nil {
+	if fallbackRoots == nil || !systemRootsFallbackAllowed() {
 		return // no fallbacks to try
 	}
 
-	systemCertsAvail := systemRoots != nil && (systemRoots.len() > 0 || systemRoots.systemPool)
+	systemCertsAvail := systemRoots != nil && !isBuiltinFallback(systemRoots) && (systemRoots.len() > 0 || systemRoots.systemPool)
 
 	if !useFallbackRoots && systemCertsAvail {
 		return
@@ -94,6 +93,9 @@ func SetFallbackRoots(roots *CertPool) {
 		panic("SetFallbackRoots has already been called")
 	}
 	fallbacksSet = true
+	if !systemRootsFallbackAllowed() {
+		return
+	}
 
 	// Handle case when initSystemRoots was not yet executed.
 	// We handle that specially instead of calling loadSystemRoots, to avoid
@@ -108,7 +110,7 @@ func SetFallbackRoots(roots *CertPool) {
 	once.Do(func() { panic("unreachable") }) // asserts that system roots were indeed loaded before.
 
 	forceFallbackRoots := x509usefallbackroots.Value() == "1"
-	systemCertsAvail := systemRoots != nil && (systemRoots.len() > 0 || systemRoots.systemPool)
+	systemCertsAvail := systemRoots != nil && !isBuiltinFallback(systemRoots) && (systemRoots.len() > 0 || systemRoots.systemPool)
 
 	if !forceFallbackRoots && systemCertsAvail {
 		return
@@ -137,47 +139,42 @@ var x509sslcertoverrideplatform = godebug.New("x509sslcertoverrideplatform")
 func loadSystemRoots() (*CertPool, error) {
 	certFilePath, certDirPath := os.Getenv(certFileEnv), os.Getenv(certDirEnv)
 
-	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" || runtime.GOOS == "ios" {
-		if certFilePath == "" && certDirPath == "" {
-			return &CertPool{systemPool: true}, nil
-		}
-		if x509sslcertoverrideplatform.Value() == "0" {
-			x509sslcertoverrideplatform.IncNonDefault()
-			return &CertPool{systemPool: true}, nil
-		}
-	}
-
-	return loadOnDiskRoots(certFilePath, certDirPath)
+	return loadPlatformRoots(certFilePath, certDirPath)
 }
 
 func loadOnDiskRoots(certFilePath, certDirPath string) (*CertPool, error) {
-	roots := NewCertPool()
-
 	files := certFiles
 	if certFilePath != "" {
 		files = []string{certFilePath}
 	}
+	dirs := certDirectories
+	if certDirPath != "" {
+		// OpenSSL uses the host's path-list separator.
+		dirs = filepath.SplitList(certDirPath)
+	}
+	return loadRootsFromPaths(files, dirs)
+}
+
+func loadRootsFromPaths(files, dirs []string) (*CertPool, error) {
+	roots, _, err := loadRootsWithAvailability(files, dirs)
+	return roots, err
+}
+
+func loadRootsWithAvailability(files, dirs []string) (*CertPool, bool, error) {
+	roots := NewCertPool()
+	available := false
 
 	var firstErr error
 	for _, file := range files {
 		data, err := os.ReadFile(file)
 		if err == nil {
+			available = true
 			roots.AppendCertsFromPEM(data)
 			break
 		}
 		if firstErr == nil && !os.IsNotExist(err) {
 			firstErr = err
 		}
-	}
-
-	dirs := certDirectories
-	if certDirPath != "" {
-		// OpenSSL and BoringSSL both use ":" as the SSL_CERT_DIR separator on
-		// Unix-like systems, and ";" on Windows.
-		// See:
-		//  * https://golang.org/issue/35325
-		//  * https://docs.openssl.org/4.0/man1/openssl-rehash/#environment
-		dirs = filepath.SplitList(certDirPath)
 	}
 
 	for _, directory := range dirs {
@@ -188,6 +185,7 @@ func loadOnDiskRoots(certFilePath, certDirPath string) (*CertPool, error) {
 			}
 			continue
 		}
+		available = true
 		for _, fi := range fis {
 			data, err := os.ReadFile(filepath.Join(directory, fi.Name()))
 			if err == nil {
@@ -197,10 +195,10 @@ func loadOnDiskRoots(certFilePath, certDirPath string) (*CertPool, error) {
 	}
 
 	if roots.len() > 0 || firstErr == nil {
-		return roots, nil
+		return roots, available, nil
 	}
 
-	return nil, firstErr
+	return nil, available, firstErr
 }
 
 // readUniqueDirectoryEntries is like os.ReadDir but omits
