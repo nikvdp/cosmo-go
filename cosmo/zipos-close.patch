@@ -1,7 +1,6 @@
 --- a/libc/calls/close.c
 +++ b/libc/calls/close.c
-@@ -60,7 +60,9 @@
-     case kFdEmpty:
+@@ -61,14 +61,19 @@
        if (IsWindows() || IsMetal()) {
          rc = ebadf();
        } else {
@@ -11,7 +10,6 @@
 +        return sys_close(fd);
        }
        break;
-@@ -67,8 +69,11 @@
      case kFdReserved:
        return ebadf();
      case kFdZip:
