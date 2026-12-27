@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+if [ "$#" != 3 ]; then
+  echo 'usage: trust/check TRUST_BINARY FIXTURE_DIRECTORY LOOPBACK_HTTPS_URL' >&2
+  exit 2
+fi
+binary=$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")
+fixtures=$(cd "$2" && pwd -P)
+url=$3
+unset SSL_CERT_FILE SSL_CERT_DIR
+"$binary" self-test
+"$binary" check "$url" valid.testing.golang.invalid "file:$fixtures/root.pem" ok
+"$binary" check "$url" expired.testing.golang.invalid "file:$fixtures/root.pem" expired
+"$binary" check "$url" wrong.testing.golang.invalid "file:$fixtures/root.pem" hostname
+"$binary" check "$url" untrusted-leaf.testing.golang.invalid "file:$fixtures/root.pem" unknown
+SSL_CERT_FILE="$fixtures/root.pem" SSL_CERT_DIR="$fixtures/missing" "$binary" check "$url" valid.testing.golang.invalid system ok
+SSL_CERT_FILE="$fixtures/missing" SSL_CERT_DIR="$fixtures/missing" "$binary" check "$url" valid.testing.golang.invalid system unknown
+SSL_CERT_FILE= SSL_CERT_DIR= "$binary" check https://proxy.golang.org/ proxy.golang.org system ok
+GODEBUG=x509usefallbackroots=1 "$binary" check "$url" valid.testing.golang.invalid "fallback:$fixtures/root.pem" ok
+"$binary" check https://proxy.golang.org/ proxy.golang.org system ok
+SSL_CERT_FILE="$fixtures/missing" SSL_CERT_DIR="$fixtures/missing" "$binary" check https://proxy.golang.org/ proxy.golang.org system unknown
