@@ -107,7 +107,7 @@ func cosmoCommand(goarch, internal string) *exec.Cmd {
 	cmd := exec.Command(exe, os.Args[1:]...)
 	// Use the original environment, not one with settings such as CC
 	// that this command filled in for its own architecture.
-	cmd.Env = append(slices.Clip(cfg.OrigEnv), "GOARCH="+goarch, cfg.CosmoEnv+"="+internal)
+	cmd.Env = cfg.ToolEnv(append(slices.Clip(cfg.OrigEnv), "GOARCH="+goarch, cfg.CosmoEnv+"="+internal))
 	cmd.Stderr = os.Stderr
 	return cmd
 }

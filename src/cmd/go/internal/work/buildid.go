@@ -172,6 +172,7 @@ func (b *Builder) toolID(name string) string {
 
 		cmdline := str.StringList(cfg.BuildToolexec, path, "-V=full")
 		cmd := exec.Command(cmdline[0], cmdline[1:]...)
+		cmd.Env = cfg.ToolEnv(cmd.Environ())
 		var stdout, stderr strings.Builder
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr

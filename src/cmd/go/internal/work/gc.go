@@ -501,8 +501,10 @@ func (gcToolchain) asm(b *Builder, a *Action, sfiles []string) ([]string, error)
 	for _, sfile := range sfiles {
 		ofile := a.Objdir + strings.TrimSuffix(filepath.Base(sfile), ".s") + ".o"
 		ofiles = append(ofiles, ofile)
+		// Inputs and include paths are absolute; the source directory may be
+		// virtual (for example, an embedded Cosmopolitan GOROOT).
 		args1 := append(args, "-o", ofile, fsys.Actual(mkAbs(p.Dir, sfile)))
-		if err := b.Shell(a).run(p.Dir, p.ImportPath, cfgChangedEnv, args1...); err != nil {
+		if err := b.Shell(a).run(base.Cwd(), p.ImportPath, cfgChangedEnv, args1...); err != nil {
 			return nil, err
 		}
 	}
@@ -529,7 +531,7 @@ func (gcToolchain) symabis(b *Builder, a *Action, sfiles []string) (string, erro
 			return err
 		}
 
-		return sh.run(p.Dir, p.ImportPath, cfgChangedEnv, args...)
+		return sh.run(base.Cwd(), p.ImportPath, cfgChangedEnv, args...)
 	}
 
 	var symabis string // Only set if we actually create the file

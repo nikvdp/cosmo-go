@@ -1,0 +1,33 @@
+--- a/libc/calls/close.c
++++ b/libc/calls/close.c
+@@ -67,8 +67,11 @@
+     case kFdReserved:
+       return ebadf();
+     case kFdZip:
+-      if (_weaken(__zipos_close))
++      if (_weaken(__zipos_close)) {
++        if (!IsWindows() && !IsMetal())
++          return _weaken(__zipos_close)(fd);
+         rc = _weaken(__zipos_close)(fd);
++      }
+       break;
+ #if SupportsMetal()
+     case kFdSerial:
+--- a/libc/runtime/zipos-close.c
++++ b/libc/runtime/zipos-close.c
+@@ -32,6 +32,15 @@
+  */
+ int __zipos_close(int fd) {
+   int rc;
++  if (!IsWindows() && !IsMetal() && !__vforked) {
++    struct ZiposHandle *h =
++        (struct ZiposHandle *)(intptr_t)__get_pib()->fds.p[fd].handle;
++    // Retire metadata before the kernel number can be reused by dup().
++    __releasefd(fd);
++    rc = sys_close(fd);
++    __zipos_drop(h);
++    return rc;
++  }
+   if (!IsWindows()) {
+     rc = sys_close(fd);
+   } else {

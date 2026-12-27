@@ -639,7 +639,7 @@ func (sh *Shell) startOut(dir string, env []string, done func(), cmdargs ...any)
 	if dir != "." {
 		cmd.Dir = dir
 	}
-	cmd.Env = cmd.Environ() // Pre-allocate with correct PWD.
+	cmd.Env = cfg.ToolEnv(cmd.Environ()) // Pre-allocate with correct PWD.
 
 	// Add the TOOLEXEC_IMPORTPATH environment variable for -toolexec tools.
 	// It doesn't really matter if -toolexec isn't being used.

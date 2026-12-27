@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"internal/buildcfg"
 	"internal/cfg"
+	"internal/goos"
 	"internal/platform"
 	"io"
 	"io/fs"
@@ -626,6 +627,9 @@ func findGOROOT(env string) string {
 	if env != "" {
 		return filepath.Clean(env)
 	}
+	if goos.GOOS == "cosmo" && isGOROOT("/zip/goroot") {
+		return "/zip/goroot"
+	}
 	def := ""
 	if r := runtime.GOROOT(); r != "" {
 		def = filepath.Clean(r)
@@ -677,6 +681,17 @@ func findGOROOT(env string) string {
 		}
 	}
 	return def
+}
+
+// ToolEnv gives embedded Go tools their driver's read-only archive, without
+// changing the environment inherited by user programs.
+func ToolEnv(env []string) []string {
+	if goos.GOOS == "cosmo" && (GOROOT == "/zip" || strings.HasPrefix(GOROOT, "/zip/")) {
+		if exe, err := os.Executable(); err == nil {
+			return append(slices.Clip(env), "COSMOPOLITAN_INIT_ZIPOS="+exe)
+		}
+	}
+	return env
 }
 
 // isSameDir reports whether dir1 and dir2 are the same directory.

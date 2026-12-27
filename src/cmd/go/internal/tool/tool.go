@@ -444,6 +444,9 @@ func runBuiltTool(toolName string, env, cmdline []string) error {
 			Stderr: os.Stderr,
 			Env:    env,
 		}
+		if env == nil {
+			toolCmd.Env = cfg.ToolEnv(toolCmd.Environ())
+		}
 		err = toolCmd.Start()
 		if err == nil || !base.IsETXTBSY(err) {
 			break

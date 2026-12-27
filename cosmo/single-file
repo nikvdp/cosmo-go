@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (($# != 3)); then
+  echo 'usage: cosmo/single-file PORTABLE_GO_ROOT PRIVATE_ZIPOS_SDK NEW_OUTPUT_DIRECTORY' >&2
+  exit 2
+fi
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+seed=$(cd "$1" && pwd -P)
+sdk=$(cd "$2" && pwd -P)
+out=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$3")
+[[ ! -e "$out" && "$out/" != "$seed/"* && "$out/" != "$sdk/"* ]] || { echo 'Use a new output directory outside the inputs.' >&2; exit 1; }
+[[ -x "$seed/bin/go" && -f "$sdk/ZIPOS-REPAIR" ]] || { echo 'A portable Go root and cosmo/sdk-zipos SDK are required.' >&2; exit 1; }
+[[ -z $(git -C "$root" status --porcelain --untracked-files=normal) ]] || { echo 'Use a clean committed source checkout.' >&2; exit 1; }
+(cd "$sdk" && sha256sum -c ZIPOS-SHA256SUMS)
+mkdir -p "$out/goroot/bin" "$out/home" "$out/tmp" "$out/cache"
+git -C "$root" archive HEAD | tar -xf - -C "$out/goroot"
+git -C "$root" rev-parse HEAD >"$out/SOURCE_HEAD"
+git -C "$root" rev-parse HEAD^{tree} >"$out/SOURCE_TREE"
+for file in src/cmd/cgo/zdefaultcc.go src/cmd/go/internal/cfg/zdefaultcc.go src/cmd/internal/objabi/zbootstrap.go src/internal/buildcfg/zbootstrap.go src/internal/runtime/sys/zversion.go src/time/tzdata/zzipdata.go VERSION; do
+  cp "$seed/$file" "$out/goroot/$file"
+done
+cp -a "$seed/pkg" "$out/goroot/"
+cp "$seed/bin/go" "$out/goroot/bin/go"
+clean=(env -i "HOME=$out/home" "TMPDIR=$out/tmp" "GOCACHE=$out/cache" GOENV=off GOTOOLCHAIN=local GOTELEMETRY=off "GOROOT=$out/goroot" "PATH=$sdk/bin:/usr/bin:/bin")
+for name in compile asm link export preprofile go; do
+  echo "Building portable $name"
+  (cd "$out/goroot/src" && "${clean[@]}" GOOS=cosmo "$out/goroot/bin/go" build -x -o "$out/$name" "cmd/$name") >"$out/$name.build.log" 2>&1
+  python3 "$root/cosmo/tests/fat-ape.py" "$out/$name" >"$out/$name.inspection.json"
+  if [[ $name != go ]]; then
+    for arch in amd64 arm64; do cp --remove-destination "$out/$name" "$out/goroot/pkg/tool/linux_$arch/$name"; done
+  fi
+done
+cp "$out/go" "$out/go.com"
+python3 - "$out" <<'PY'
+import pathlib, stat, sys, zipfile
+out = pathlib.Path(sys.argv[1])
+root = out / 'goroot'
+with zipfile.ZipFile(out / 'goroot.zip', 'w', compression=zipfile.ZIP_STORED) as archive:
+    seen = set()
+    def add(path, relative):
+        name = 'goroot/' + relative
+        parent = pathlib.PurePosixPath(name).parent
+        for directory in reversed((parent, *parent.parents)):
+            dirname = str(directory) + '/'
+            if str(directory) != '.' and dirname not in seen:
+                info = zipfile.ZipInfo(dirname)
+                info.create_system = 3
+                info.external_attr = (stat.S_IFDIR | 0o755) << 16
+                archive.writestr(info, '')
+                seen.add(dirname)
+        info = zipfile.ZipInfo(name)
+        info.create_system = 3
+        info.external_attr = (stat.S_IFREG | (0o755 if path.stat().st_mode & 0o111 else 0o644)) << 16
+        archive.writestr(info, path.read_bytes())
+    for directory in ['src', 'lib', 'pkg/include']:
+        for path in sorted((root / directory).rglob('*')):
+            if path.is_file():
+                add(path, path.relative_to(root).as_posix())
+    for name in ['VERSION', 'go.env', 'LICENSE', 'PATENTS']:
+        add(root / name, name)
+    for arch in ['amd64', 'arm64']:
+        for name in ['asm', 'compile', 'link', 'export', 'preprofile']:
+            add(out / name, f'pkg/tool/linux_{arch}/{name}')
+PY
+"$sdk/bin/zipcopy" "$out/goroot.zip" "$out/go.com"
+rm "$out/goroot.zip"
+python3 "$root/cosmo/tests/fat-ape.py" "$out/go.com" >"$out/go.com.inspection.json"
+(cd "$out" && sha256sum go.com >go.com.sha256)
+printf '\nSingle-file Go: %s/go.com\nUse the unchanged stock SDK on PATH to link applications.\n' "$out"

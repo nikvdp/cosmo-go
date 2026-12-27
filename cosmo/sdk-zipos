@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (($# != 3)); then
+  echo 'usage: cosmo/sdk-zipos STOCK_SDK COSMOPOLITAN_SOURCE NEW_PRIVATE_SDK' >&2
+  exit 2
+fi
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+stock=$(cd "$1" && pwd -P)
+source=$(cd "$2" && pwd -P)
+output=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$3")
+[[ ! -e "$output" && "$output/" != "$stock/"* && "$output/" != "$source/"* ]] || { echo 'Use a new private output directory.' >&2; exit 1; }
+(cd "$stock" && sha256sum -c "$root/cosmo/sdk.sha256")
+(cd "$source" && printf '%s\n' \
+  '33c6f749e880b0d33c2ddea830064aa6ba04c4e4badb96d0e4f459e026239321  libc/calls/close.c' \
+  'b39cbeb35ad0fdfa852201a0ed48c5648231487585fc7e57125366546b24a8ae  libc/runtime/zipos-close.c' | sha256sum -c -)
+cp -a "$stock" "$output"
+mkdir -p "$output/zipos-source/libc/calls" "$output/zipos-source/libc/runtime" "$output/zipos-objects"
+cp "$source/libc/calls/close.c" "$output/zipos-source/libc/calls/"
+cp "$source/libc/runtime/zipos-close.c" "$output/zipos-source/libc/runtime/"
+(cd "$output/zipos-source" && patch -p1 <"$root/cosmo/zipos-close.patch")
+for name in close zipos-close; do
+  if [[ $name = close ]]; then directory=calls; else directory=runtime; fi
+  "$stock/bin/cosmocc" -O2 -std=gnu23 -D_COSMO_SOURCE -include libc/integral/normalize.inc \
+    -c "$output/zipos-source/libc/$directory/$name.c" -o "$output/zipos-objects/$name.o"
+done
+for arch in x86_64 aarch64; do
+  objects=$output/zipos-objects
+  [[ $arch = x86_64 ]] || objects+=/.aarch64
+  /bin/sh "$stock/bin/$arch-linux-cosmo-ar" r "$output/$arch-linux-cosmo/lib/libcosmo.a" "$objects/close.o" "$objects/zipos-close.o"
+done
+cp "$root/cosmo/zipos-close.patch" "$output/zipos-source/"
+printf '%s\n' 'Cosmopolitan 5.1.0 ZIP descriptor lifecycle repair' \
+  'Source: b498f8cae7e22a6532206f180765602d59eabf72' \
+  'Only the default two-CPU libcosmo archives changed; other SDK modes remain stock.' >"$output/ZIPOS-REPAIR"
+(cd "$output" && sha256sum x86_64-linux-cosmo/lib/libcosmo.a aarch64-linux-cosmo/lib/libcosmo.a >ZIPOS-SHA256SUMS)
+printf '\nPrivate tool-creator SDK: %s\nInstalled stock SDK unchanged: %s\n' "$output" "$stock"

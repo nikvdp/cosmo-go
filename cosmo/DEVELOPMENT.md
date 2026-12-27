@@ -106,6 +106,61 @@ may need additional tools. The seed compiler's version string is retained
 alongside the exact current source commit and tree, not relabeled as a new
 native compiler build.
 
+## Build a single-file Go command
+
+The `cosmo/single-file` recipe packages the driver, five real portable backend
+tools, Go source, version/default inputs and assembly includes in one APE.
+It uses stock Cosmopolitan ZIP APIs rather than extracting a Go installation.
+The external Cosmopolitan SDK is **not** embedded. Ordinary application links
+continue to use the unchanged stock SDK from `PATH`.
+
+Creating the ZIP-reading driver currently requires a private libc correction.
+Stock Cosmopolitan 5.1.0 can reuse a closed kernel descriptor before clearing
+its ZIP bookkeeping, corrupting a concurrently duplicated ZIP descriptor.
+A pure-C concurrent directory reproduction fails with the stock SDK; the
+two-file Unix lifecycle correction in `zipos-close.patch` retires bookkeeping
+before releasing the kernel number. Windows/Metal behavior is unchanged.
+This is not a requirement of the six-file bootstrap above.
+
+Prepare a separate SDK from the stock release and Cosmopolitan source commit
+`b498f8cae7e22a6532206f180765602d59eabf72`. The recipe checks the exact source
+file hashes and stock SDK assets before copying; it never modifies either input.
+Only the default amd64/arm64 libc archives in the private copy are rebuilt.
+
+```sh
+./cosmo/sdk-zipos /absolute/cosmocc-5.1.0 /absolute/cosmopolitan-source "$PWD/dist/sdk-zipos"
+./cosmo/tests/zipos "$PWD/dist/sdk-zipos" "$PWD/dist/zipos-check"
+./cosmo/single-file /absolute/ape-bootstrap/stage2 "$PWD/dist/sdk-zipos" "$PWD/dist/single-file"
+```
+
+`single-file` requires a clean committed checkout, uses only the portable APE
+seed driver/backends (no native Go), keeps normal compiler PGO, and records the
+source commit/tree and executable hash. Run from an unchanged pure-Go main module:
+
+```sh
+unset GOROOT GOARCH COSMOPOLITAN_INIT_ZIPOS
+export PATH="/absolute/cosmocc-5.1.0/bin:$PATH"
+GOOS=cosmo /absolute/single-file/go.com build
+```
+
+There is no manually configured Go tree. Explicit `GOROOT`, including a saved
+Go environment choice, retains precedence. Otherwise the driver discovers its
+embedded `/zip/goroot`. It passes the parent archive only to build-tool children
+and recursive driver invocations; user programs do not inherit that setting.
+Assembler inputs/includes are absolute, allowing assembly from a real working
+directory instead of attempting the unsupported `chdir` into `/zip`.
+
+The first isolated Linux/amd64 proof used an empty cache and a private root
+containing only the one APE, stock SDK and shell utilities: it produced an
+inspected dual-CPU application and executed its amd64 half. The same proof
+checked builtin tool identity and that archive environment settings did not leak
+to the application. This is not an ARM or other-host execution claim. Only the
+tools needed for ordinary builds and compiler regeneration are embedded;
+additional commands such as testing/vetting may require more tools. The stored
+archive favors a simple first proof over size (about 360 MiB); it contains two
+directory entries for each identical fat backend, not OS-specific payloads.
+
+
 ## Source map and contracts
 
 | Area | Main locations |
