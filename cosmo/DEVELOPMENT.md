@@ -75,6 +75,37 @@ only already-built applications. Packaging/relocation proof is distinct from
 cross-host execution: old same-source application results are not a claim that
 newly packaged bytes were rerun on every host.
 
+## Bootstrap an APE toolchain
+
+`cosmo/bootstrap-ape` starts with an existing native Cosmo Go installation,
+builds dual-CPU APE versions of `go`, `compile`, `asm`, `link`, `export` and
+`preprofile`, then uses those portable tools to rebuild themselves. Finally,
+the regenerated tools build and run a dual-CPU example program. `preprofile`
+is needed for the compiler's normal PGO build; the experiment does not turn
+that optimization off.
+
+From a clean checkout, with a matching stock SDK and a native Cosmo Go root:
+
+```sh
+./cosmo/bootstrap-ape /absolute/native-cosmo-go /absolute/cosmocc-5.1.0 "$PWD/dist/ape-bootstrap"
+export PATH="$PWD/dist/ape-bootstrap/stage2/bin:/absolute/cosmocc-5.1.0/bin:$PATH"
+```
+
+The destination must be new. Every generation has a separate build cache.
+`stage1` and `stage2` contain source, generated version/default files and
+assembly includes, but no native Go tools. Identical fat tool files are
+installed under both `pkg/tool/linux_amd64` and `pkg/tool/linux_arm64` because
+the port reports a Linux-compatible runtime identity. Each executing CPU
+selects its own code from the same files.
+
+This is a portable **toolchain**, not yet one self-contained `go` file. The
+driver still executes the other tools, reads GOROOT source/includes and uses
+the external Cosmopolitan SDK to link. Only the tools needed for ordinary
+builds and compiler regeneration are included; commands such as `go test`
+may need additional tools. The seed compiler's version string is retained
+alongside the exact current source commit and tree, not relabeled as a new
+native compiler build.
+
 ## Source map and contracts
 
 | Area | Main locations |

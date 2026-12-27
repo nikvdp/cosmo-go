@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (($# != 3)); then
+  echo 'usage: cosmo/bootstrap-ape NATIVE_GO_ROOT STOCK_SDK_ROOT NEW_OUTPUT_DIRECTORY' >&2
+  exit 2
+fi
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+native=$(cd "$1" && pwd -P)
+sdk=$(cd "$2" && pwd -P)
+out=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$3")
+[[ ! -e "$out" ]] || { echo 'Output directory must not exist.' >&2; exit 1; }
+[[ "$out/" != "$native/"* && "$out/" != "$sdk/"* ]] || { echo 'Output must not be inside the seed toolchain or SDK.' >&2; exit 1; }
+[[ -z $(git -C "$root" status --porcelain --untracked-files=normal) ]] || { echo 'Use a clean committed source checkout.' >&2; exit 1; }
+[[ -x "$native/bin/go" && -x "$sdk/bin/apelink" ]] || { echo 'Native Cosmo Go and stock SDK are required.' >&2; exit 1; }
+mkdir -p "$out"
+mkdir "$out/seed" "$out/home" "$out/tmp" "$out/cache-seed" "$out/cache-self" "$out/cache-app"
+git -C "$root" archive HEAD | tar -xf - -C "$out/seed"
+git -C "$root" rev-parse HEAD >"$out/SOURCE_HEAD"
+git -C "$root" rev-parse HEAD^{tree} >"$out/SOURCE_TREE"
+# These generated inputs must match the native seed's runtime/compiler version.
+for file in src/cmd/cgo/zdefaultcc.go src/cmd/go/internal/cfg/zdefaultcc.go src/cmd/internal/objabi/zbootstrap.go src/internal/buildcfg/zbootstrap.go src/internal/runtime/sys/zversion.go src/time/tzdata/zzipdata.go; do
+  cp "$native/$file" "$out/seed/$file"
+done
+cp -a "$native/pkg" "$out/seed/"
+mkdir "$out/seed/bin"
+cp -L "$native/bin/go" "$out/seed/bin/go"
+env -u GOROOT GOENV=off GOTOOLCHAIN=local "$native/bin/go" env GOVERSION >"$out/seed/VERSION"
+sha256sum "$native/bin/go" >"$out/native-go.sha256"
+(cd "$sdk" && sha256sum -c "$root/cosmo/sdk.sha256") >"$out/sdk-verification.log"
+clean=(env -i "HOME=$out/home" "TMPDIR=$out/tmp" GOENV=off GOTOOLCHAIN=local GOTELEMETRY=off "PATH=$sdk/bin:/usr/bin:/bin")
+make_root() {
+  local dest=$1
+  mkdir -p "$dest/bin" "$dest/pkg/include" "$dest/pkg/tool/linux_amd64" "$dest/pkg/tool/linux_arm64"
+  for item in src lib misc go.env VERSION; do cp -a "$out/seed/$item" "$dest/"; done
+  cp -a "$out/seed/pkg/include/." "$dest/pkg/include/"
+}
+build_tools() {
+  local driver=$1 goroot=$2 dest=$3 cache=$4 name target
+  for name in go compile asm link export preprofile; do
+    if [[ $name = go ]]; then target=$dest/bin/go; else target=$dest/pkg/tool/linux_amd64/$name; fi
+    printf 'Building %s with %s\n' "$name" "$driver"
+    (cd "$goroot/src" && "${clean[@]}" "GOROOT=$goroot" "GOCACHE=$cache" GOOS=cosmo "$driver" build -x -o "$target" "cmd/$name") >"$dest/$name.build.log" 2>&1
+    python3 "$root/cosmo/tests/fat-ape.py" "$target" >"$dest/$name.inspection.json"
+    if [[ $name != go ]]; then
+      # The same dual-CPU tool is used by either executing Go slice.
+      ln "$target" "$dest/pkg/tool/linux_arm64/$name"
+      "${clean[@]}" "GOROOT=$dest" "GOCACHE=$cache" "$target" -V=full
+    else
+      "${clean[@]}" "GOROOT=$dest" "GOCACHE=$cache" "$target" version
+    fi
+  done
+  (cd "$dest" && sha256sum bin/go pkg/tool/linux_amd64/* >tools.sha256)
+}
+make_root "$out/stage1"
+build_tools "$out/seed/bin/go" "$out/seed" "$out/stage1" "$out/cache-seed"
+make_root "$out/stage2"
+build_tools "$out/stage1/bin/go" "$out/stage1" "$out/stage2" "$out/cache-self"
+mkdir "$out/app"
+printf '%s\n' 'module example.org/apehello' 'go 1.26' >"$out/app/go.mod"
+printf '%s\n' 'package main' 'import ("fmt"; "runtime")' 'func main() { fmt.Println("APE-CHILD", runtime.GOOS, runtime.GOARCH) }' >"$out/app/main.go"
+(cd "$out/app" && "${clean[@]}" "GOROOT=$out/stage2" "GOCACHE=$out/cache-app" GOOS=cosmo "$out/stage2/bin/go" build -x -o "$out/hello.com" .) >"$out/app.build.log" 2>&1
+python3 "$root/cosmo/tests/fat-ape.py" "$out/hello.com" >"$out/app.inspection.json"
+"$out/hello.com" | tee "$out/app.stdout"
+printf '\nRegenerated portable toolchain: %s/stage2\nMatching stock SDK: %s\n' "$out" "$sdk"
