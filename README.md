@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="logo.png" alt="Cosmo Go logo: a Go gopher riding a skunk" width="500">
+  <img src="logo.svg" alt="Cosmo Go logo: a Go gopher riding a skunk" width="500">
 </p>
 
 # Cosmo Go
