@@ -61,10 +61,16 @@ goenv=$("${clean[@]}" "$go" env GOENV)
   printf 'go.path\t%s\n' "$go"
   printf 'go.sha256\t%s\n' "$(sha256sum "$go" | awk '{print $1}')"
   "${clean[@]}" "$go" version
-  "${clean[@]}" "$go" env GOROOT GOTOOLDIR
-  cc=$("${clean[@]}" GOOS=cosmo "$go" env CC)
-  cc_path=$(PATH="$path" command -v "$cc") || die "Cosmopolitan compiler is missing: $cc"
-  printf 'cc.path\t%s\ncc.sha256\t%s\n' "$cc_path" "$(sha256sum "$cc_path" | awk '{print $1}')"
+  goroot=$("${clean[@]}" "$go" env GOROOT)
+  printf '%s\n' "$goroot"
+  "${clean[@]}" "$go" env GOTOOLDIR
+  if [[ $goroot = /zip/goroot ]]; then
+    printf 'linker\tembedded\n'
+  else
+    cc=$("${clean[@]}" GOOS=cosmo "$go" env CC)
+    cc_path=$(PATH="$path" command -v "$cc") || die "Cosmopolitan compiler is missing: $cc"
+    printf 'cc.path\t%s\ncc.sha256\t%s\n' "$cc_path" "$(sha256sum "$cc_path" | awk '{print $1}')"
+  fi
 } >"$result/toolchain.tsv"
 if [[ "$mode" = test ]]; then
   command=(go test -c)

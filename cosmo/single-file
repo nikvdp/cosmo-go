@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if (($# != 3)); then
-  echo 'usage: cosmo/single-file PORTABLE_GO_ROOT PRIVATE_ZIPOS_SDK NEW_OUTPUT_DIRECTORY' >&2
+if (($# != 4)); then
+  echo 'usage: cosmo/single-file PORTABLE_GO_ROOT STOCK_SDK PRIVATE_ZIPOS_SDK NEW_OUTPUT_DIRECTORY' >&2
   exit 2
 fi
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 seed=$(cd "$1" && pwd -P)
-sdk=$(cd "$2" && pwd -P)
-out=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$3")
-[[ ! -e "$out" && "$out/" != "$seed/"* && "$out/" != "$sdk/"* ]] || { echo 'Use a new output directory outside the inputs.' >&2; exit 1; }
+stock=$(cd "$2" && pwd -P)
+sdk=$(cd "$3" && pwd -P)
+out=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$4")
+[[ ! -e "$out" && "$out/" != "$seed/"* && "$out/" != "$sdk/"* && "$out/" != "$stock/"* ]] || { echo 'Use a new output directory outside the inputs.' >&2; exit 1; }
 [[ -x "$seed/bin/go" && -f "$sdk/ZIPOS-REPAIR" ]] || { echo 'A portable Go root and cosmo/sdk-zipos SDK are required.' >&2; exit 1; }
 [[ -z $(git -C "$root" status --porcelain --untracked-files=normal) ]] || { echo 'Use a clean committed source checkout.' >&2; exit 1; }
+(cd "$stock" && sha256sum -c "$root/cosmo/sdk.sha256")
 (cd "$sdk" && sha256sum -c ZIPOS-SHA256SUMS)
 mkdir -p "$out/goroot/bin" "$out/home" "$out/tmp" "$out/cache"
 git -C "$root" archive HEAD | tar -xf - -C "$out/goroot"
@@ -22,23 +24,28 @@ done
 cp -a "$seed/pkg" "$out/goroot/"
 cp "$seed/bin/go" "$out/goroot/bin/go"
 clean=(env -i "HOME=$out/home" "TMPDIR=$out/tmp" "GOCACHE=$out/cache" GOENV=off GOTOOLCHAIN=local GOTELEMETRY=off "GOROOT=$out/goroot" "PATH=$sdk/bin:/usr/bin:/bin")
-for name in compile asm link export preprofile go; do
+tools=(compile asm link export preprofile vet test2json cover gofmt go)
+for name in "${tools[@]}"; do
   echo "Building portable $name"
-  (cd "$out/goroot/src" && "${clean[@]}" GOOS=cosmo "$out/goroot/bin/go" build -x -o "$out/$name" "cmd/$name") >"$out/$name.build.log" 2>&1
+  (cd "$out/goroot/src" && "${clean[@]}" GOOS=cosmo "$out/goroot/bin/go" build -x -trimpath -ldflags='-s -w' -o "$out/$name" "cmd/$name") >"$out/$name.build.log" 2>&1
   python3 "$root/cosmo/tests/fat-ape.py" "$out/$name" >"$out/$name.inspection.json"
-  if [[ $name != go ]]; then
-    for arch in amd64 arm64; do cp --remove-destination "$out/$name" "$out/goroot/pkg/tool/linux_$arch/$name"; done
-  fi
+done
+# Keep the stock runtime for user applications. The three replacement objects
+# are only needed when rebuilding the ZIP-reading compiler itself.
+for cpu in x86_64 aarch64; do
+  objects=$sdk/zipos-objects
+  [[ $cpu = x86_64 ]] || objects+=/.aarch64
+  "$stock/bin/$cpu-linux-cosmo-ld.bfd" -r "$objects"/{close,fexecve,zipos-close}.o -o "$out/$cpu.o"
+  "$stock/bin/$cpu-linux-cosmo-objcopy" --strip-debug "$stock/$cpu-linux-cosmo/lib/libcosmo.a" "$out/$cpu.a"
 done
 cp "$out/go" "$out/go.com"
-python3 - "$out" <<'PY'
+python3 - "$out" "$stock" "${tools[@]}" <<'PY'
 import pathlib, stat, sys, zipfile
-out = pathlib.Path(sys.argv[1])
+out, sdk = map(pathlib.Path, sys.argv[1:3])
 root = out / 'goroot'
-with zipfile.ZipFile(out / 'goroot.zip', 'w', compression=zipfile.ZIP_STORED) as archive:
+with zipfile.ZipFile(out / 'goroot.zip', 'w') as archive:
     seen = set()
-    def add(path, relative):
-        name = 'goroot/' + relative
+    def add(path, name):
         parent = pathlib.PurePosixPath(name).parent
         for directory in reversed((parent, *parent.parents)):
             dirname = str(directory) + '/'
@@ -51,19 +58,34 @@ with zipfile.ZipFile(out / 'goroot.zip', 'w', compression=zipfile.ZIP_STORED) as
         info = zipfile.ZipInfo(name)
         info.create_system = 3
         info.external_attr = (stat.S_IFREG | (0o755 if path.stat().st_mode & 0o111 else 0o644)) << 16
-        archive.writestr(info, path.read_bytes())
+        archive.writestr(info, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
     for directory in ['src', 'lib', 'pkg/include']:
         for path in sorted((root / directory).rglob('*')):
             if path.is_file():
-                add(path, path.relative_to(root).as_posix())
-    for name in ['VERSION', 'go.env', 'LICENSE', 'PATENTS']:
-        add(root / name, name)
-    for arch in ['amd64', 'arm64']:
-        for name in ['asm', 'compile', 'link', 'export', 'preprofile']:
-            add(out / name, f'pkg/tool/linux_{arch}/{name}')
+                add(path, 'goroot/' + path.relative_to(root).as_posix())
+    for name in ['VERSION', 'LICENSE', 'PATENTS']:
+        add(root / name, 'goroot/' + name)
+    defaults = (root / 'go.env').read_text().replace('GOTOOLCHAIN=auto', 'GOTOOLCHAIN=local')
+    (out / 'go.env').write_text(defaults + '\nGOOS=cosmo\n')
+    add(out / 'go.env', 'goroot/go.env')
+    for tool in sys.argv[3:]:
+        if tool != 'go':
+            add(out / tool, 'goroot/bin/gofmt' if tool == 'gofmt' else 'goroot/pkg/tool/ape/' + tool)
+    for name in ['apelink', 'fixupobj', 'ape-x86_64.elf', 'ape-aarch64.elf', 'ape-m1.c']:
+        add(sdk / 'bin' / name, 'cosmo/' + name)
+    for arch, cpu in [('amd64', 'x86_64'), ('arm64', 'aarch64')]:
+        lib = sdk / (cpu + '-linux-cosmo/lib')
+        add(sdk / 'bin' / (cpu + '-linux-cosmo-ld.bfd'), f'cosmo/{arch}-ld.bfd')
+        add(out / (cpu + '.a'), f'cosmo/{arch}/libcosmo.a')
+        add(out / (cpu + '.o'), f'cosmo/{arch}/zipos.o')
+        for name in ['crt.o'] + (['ape.lds', 'ape-no-modify-self.o'] if arch == 'amd64' else ['aarch64.lds']):
+            add(lib / name, f'cosmo/{arch}/{name}')
+    for path in [sdk / 'README.md', *sorted(sdk.glob('LICENSE.*'))]:
+        add(path, 'cosmo/' + path.name)
+    add(root / 'cosmo/rebuild.go', 'cosmo/rebuild.go')
 PY
 "$sdk/bin/zipcopy" "$out/goroot.zip" "$out/go.com"
 rm "$out/goroot.zip"
 python3 "$root/cosmo/tests/fat-ape.py" "$out/go.com" >"$out/go.com.inspection.json"
 (cd "$out" && sha256sum go.com >go.com.sha256)
-printf '\nSingle-file Go: %s/go.com\nUse the unchanged stock SDK on PATH to link applications.\n' "$out"
+printf '\nSingle-file Go: %s/go.com\nUse go.com build in a pure-Go main package.\n' "$out"

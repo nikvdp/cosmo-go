@@ -41,16 +41,25 @@ around, give it a shot!
 
 ## Quickstart
 
-If you have the [prebuilt Linux amd64 toolchain](#use-the-prebuilt-toolchain),
-it comes with everything you need. There's no public binary download yet,
-so if you've just cloned this repository, [build from source](#build-from-source).
+If you have **`go.com`**, you don't need a separate Go installation or
+Cosmopolitan SDK. It links pure-Go programs without invoking a C compiler.
+From the directory containing your program's `main` package:
 
-The quickstart builds a compiler for your current machine. There's also an
-experimental [portable compiler](cosmo/DEVELOPMENT.md#bootstrap-an-ape-toolchain).
-The same tools built programs on Linux (amd64 and arm64) and FreeBSD (amd64).
-They also rebuilt themselves on both amd64 hosts. You can even
-[pack Go into one `go.com`](cosmo/DEVELOPMENT.md#build-a-single-file-go-command).
-You still need the Cosmopolitan SDK to link programs.
+```sh
+/path/to/go.com build -o app.com .
+./app.com
+```
+
+`go.com` defaults to `GOOS=cosmo` and both CPUs. Unset `GOROOT` if it points
+at another installation. As with regular Go, third-party dependencies must
+be available in the module cache, vendored or downloadable. See the
+[host requirements](cosmo/DEVELOPMENT.md#build-a-single-file-go-command)
+for the APE loader.
+
+There's no public binary download yet. To make `go.com`, follow the
+[single-file build instructions](cosmo/DEVELOPMENT.md#build-a-single-file-go-command).
+For a conventional installation, use the [Linux amd64 archive](#use-the-prebuilt-toolchain)
+or [build from source](#build-from-source).
 
 ### Use the prebuilt toolchain
 

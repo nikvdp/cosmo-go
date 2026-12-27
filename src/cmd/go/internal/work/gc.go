@@ -746,6 +746,9 @@ func (gcToolchain) ld(b *Builder, root *Action, targetPath, importcfg, mainpkg s
 		compiler = envList("CXX", cfg.DefaultCXX(cfg.Goos, cfg.Goarch))
 	} else {
 		compiler = envList("CC", cfg.DefaultCC(cfg.Goos, cfg.Goarch))
+		if cfg.Goos == "cosmo" && cfg.GOROOT == "/zip/goroot" && len(compiler) == 1 && compiler[0] == cfg.DefaultCC(cfg.Goos, cfg.Goarch) {
+			compiler[0] = "/zip/cosmo/" + cfg.Goarch + "-ld.bfd"
+		}
 	}
 	ldflags = append(ldflags, "-buildmode="+ldBuildmode)
 	if root.buildID != "" {

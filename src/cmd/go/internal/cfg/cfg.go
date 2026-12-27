@@ -259,6 +259,11 @@ func init() {
 // GOOS and GOARCH.
 func ForceHost() {
 	Goos = runtime.GOOS
+	if goos.GOOS == "cosmo" {
+		// runtime.GOOS reports linux for source compatibility. A new host
+		// tool must be runnable on the actual host, which need not be Linux.
+		Goos = "cosmo"
+	}
 	Goarch = runtime.GOARCH
 	CosmoFat = false
 	ExeSuffix = exeSuffix()
@@ -316,6 +321,9 @@ func SetGOROOT(goroot string, isTestGo bool) {
 	if runtime.Compiler != "gccgo" {
 		if goroot == "" {
 			build.ToolDir = ""
+		} else if goos.GOOS == "cosmo" && goroot == "/zip/goroot" {
+			// Each embedded tool is itself a dual-CPU executable.
+			build.ToolDir = filepath.Join(GOROOTpkg, "tool", "ape")
 		} else {
 			// Note that we must use the installed OS and arch here: the tool
 			// directory does not move based on environment variables, and even if we

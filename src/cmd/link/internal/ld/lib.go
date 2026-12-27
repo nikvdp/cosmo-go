@@ -1495,10 +1495,12 @@ func (ctxt *Link) checkCosmoSDK() cosmoSDK {
 // an arm64 ELF executable, the output contains the code of both.
 func (ctxt *Link) apelink(elf, out string) {
 	sdk := ctxt.checkCosmoSDK()
-
-	// The apelink tool is itself an Actually Portable Executable.
-	// Not every kernel can execute those directly, but sh can.
-	argv := []string{"sh", sdk.apelink, "-o", out}
+	// Use the shell bootstrap on ordinary hosts. Only Cosmopolitan itself
+	// can open a program inside the current executable's ZIP archive.
+	argv := []string{sdk.apelink, "-o", out}
+	if !strings.HasPrefix(sdk.apelink, "/zip/") {
+		argv = append([]string{"sh"}, argv...)
+	}
 	if *FlagS || debug_s {
 		argv = append(argv, "-s")
 	}
@@ -1611,6 +1613,11 @@ func (ctxt *Link) hostlink() {
 		Exitf("external linking is not allowed when GORESTRICTEDBUILD=1")
 	}
 	if ctxt.BuildMode == BuildModeCArchive {
+		return
+	}
+
+	if ctxt.HeadType == objabi.Hcosmo && len(flagExtld) == 1 && flagExtld[0] == "/zip/cosmo/"+buildcfg.GOARCH+"-ld.bfd" {
+		ctxt.linkEmbeddedCosmo(flagExtld[0])
 		return
 	}
 
@@ -2379,21 +2386,25 @@ func (ctxt *Link) hostlink() {
 	}
 	hostlinkfips(ctxt, outfile, *flagFipso)
 	if ctxt.HeadType == objabi.Hcosmo && !*flagApeELF {
-		ctxt.apelink(outfile, *flagOutfile)
-		if *FlagSplitDWARF {
-			debugOut := *flagOutfile + ".dbg"
-			if err := os.Remove(debugOut); err != nil && !os.IsNotExist(err) {
-				Exitf("%s: removing stale Cosmopolitan debug companion failed: %v", os.Args[0], err)
-			}
-			if err := os.Rename(outfile, debugOut); err != nil {
-				Exitf("%s: writing Cosmopolitan debug companion %s failed: %v", os.Args[0], debugOut, err)
-			}
-		}
+		ctxt.finishCosmo(outfile)
 	}
 	if ctxt.NeedCodeSign() {
 		err := machoCodeSign(ctxt, *flagOutfile)
 		if err != nil {
 			Exitf("%s: code signing failed: %v", os.Args[0], err)
+		}
+	}
+}
+
+func (ctxt *Link) finishCosmo(outfile string) {
+	ctxt.apelink(outfile, *flagOutfile)
+	if *FlagSplitDWARF {
+		debugOut := *flagOutfile + ".dbg"
+		if err := os.Remove(debugOut); err != nil && !os.IsNotExist(err) {
+			Exitf("%s: removing stale Cosmopolitan debug companion failed: %v", os.Args[0], err)
+		}
+		if err := os.Rename(outfile, debugOut); err != nil {
+			Exitf("%s: writing Cosmopolitan debug companion %s failed: %v", os.Args[0], debugOut, err)
 		}
 	}
 }
