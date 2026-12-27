@@ -5,6 +5,7 @@
 package ld
 
 import (
+	"cmd/internal/pathcache"
 	"cmd/link/internal/loader"
 	"fmt"
 	"internal/buildcfg"
@@ -13,6 +14,14 @@ import (
 	"sort"
 	"strings"
 )
+
+func cosmoTool(path string) string {
+	name, err := pathcache.Tool(path, AtExit)
+	if err != nil {
+		Exitf("preparing %s: %v", path, err)
+	}
+	return name
+}
 
 // linkEmbeddedCosmo uses the SDK's BFD linker directly. The input is already
 // an object file, so we need neither a C compiler nor its feature probes.
@@ -73,7 +82,7 @@ func (ctxt *Link) linkEmbeddedCosmo(ld string) {
 	}
 	args = append(args, "-z", "noexecstack", "-T", dir+"/"+script,
 		"-z", "common-page-size="+page, "-z", "max-page-size=16384", dir+"/libcosmo.a")
-	for _, cmd := range []*exec.Cmd{exec.Command(ld, args...), exec.Command(tools+"/fixupobj", out)} {
+	for _, cmd := range []*exec.Cmd{exec.Command(cosmoTool(ld), args...), exec.Command(cosmoTool(tools+"/fixupobj"), out)} {
 		if ctxt.Debugvlog != 0 {
 			ctxt.Logf("host link: %s\n", cmd)
 		}

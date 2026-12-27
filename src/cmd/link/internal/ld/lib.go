@@ -1497,7 +1497,7 @@ func (ctxt *Link) apelink(elf, out string) {
 	sdk := ctxt.checkCosmoSDK()
 	// Use the shell bootstrap on ordinary hosts. Only Cosmopolitan itself
 	// can open a program inside the current executable's ZIP archive.
-	argv := []string{sdk.apelink, "-o", out}
+	argv := []string{cosmoTool(sdk.apelink), "-o", out}
 	if !strings.HasPrefix(sdk.apelink, "/zip/") {
 		argv = append([]string{"sh"}, argv...)
 	}

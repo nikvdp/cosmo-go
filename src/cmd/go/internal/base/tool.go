@@ -12,6 +12,7 @@ import (
 	"cmd/go/internal/build"
 	"cmd/go/internal/cfg"
 	"cmd/internal/par"
+	"cmd/internal/pathcache"
 )
 
 // Tool returns the path to the named builtin tool (for example, "vet").
@@ -38,6 +39,12 @@ func ToolPath(toolName string) (string, error) {
 		_, err := os.Stat(toolPath)
 		return err
 	})
+	if err == nil {
+		toolPath, err = pathcache.Tool(toolPath, AtExit)
+		if err != nil {
+			Fatalf("go: preparing %s: %v", toolName, err)
+		}
+	}
 	return toolPath, err
 }
 

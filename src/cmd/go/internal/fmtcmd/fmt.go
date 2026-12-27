@@ -16,6 +16,7 @@ import (
 	"cmd/go/internal/cfg"
 	"cmd/go/internal/load"
 	"cmd/go/internal/modload"
+	"cmd/internal/pathcache"
 	"cmd/internal/sys"
 )
 
@@ -107,7 +108,11 @@ func gofmtPath() string {
 
 	gofmtPath = filepath.Join(cfg.GOROOT, "bin", gofmt)
 	if _, err := os.Stat(gofmtPath); err == nil {
-		return gofmtPath
+		path, err := pathcache.Tool(gofmtPath, base.AtExit)
+		if err != nil {
+			base.Fatal(err)
+		}
+		return path
 	}
 
 	// fallback to looking for gofmt in $PATH

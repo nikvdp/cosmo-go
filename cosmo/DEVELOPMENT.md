@@ -9,8 +9,8 @@ build/test surface, current compatibility work and preserved project history.
 
 The native build and packaging recipe was tested on Linux/amd64. Native Go
 tools also built a dual-CPU program in a Linux/arm64 VM. The [portable
-compiler](#bootstrap-an-ape-toolchain) has separate host tests. The macOS
-results below cover running Go programs, not building them.
+compiler](#bootstrap-an-ape-toolchain) and [single-file command](#build-a-single-file-go-command)
+have separate host tests.
 
 Install Bash, Git, a native C build environment and a separate Go installation
 to bootstrap the compiler (Go 1.26 minimum; 1.27.0 is known to work). Use the
@@ -115,10 +115,10 @@ FreeBSD-built files ran unchanged on both Linux CPUs.
 ## Build a single-file Go command
 
 `go.com` is a dual-CPU APE containing Go, its source tree and the parts of
-Cosmopolitan 5.1.0 needed to link pure-Go programs. It runs the Go tools and
-SDK tools directly from a compressed ZIP. It doesn't install an SDK, run a C
-compiler to link programs or need a Go tree on disk. It does use normal Go
-build and module caches and writable temporary storage.
+Cosmopolitan 5.1.0 needed to link pure-Go programs. It reads the Go tree
+and SDK inputs from a compressed ZIP. It doesn't install an SDK or invoke
+a C compiler to link programs. It uses normal Go build and module caches
+and writable temporary storage.
 
 Without a system APE loader, the shell bootstrap uses `dd` and `gzip` to
 start the bundled loader. On Apple Silicon the bootstrap instead needs `cc`
@@ -126,9 +126,25 @@ to compile the loader if one isn't installed. On FreeBSD, mount `fdescfs`
 at `/dev/fd` so the loader can open the embedded tools.
 
 The same `go.com` built and ran dual-CPU programs with empty caches on
-Linux amd64, a Linux arm64 VM and a FreeBSD 14.4 amd64 VM. None needed
-an external Go installation or Cosmopolitan SDK. The FreeBSD-built program
-ran unchanged on both Linux CPUs. The ARM-built program also ran on amd64.
+Linux amd64, a Linux arm64 VM, a FreeBSD 14.4 amd64 VM and macOS 26.7.5 on
+Apple Silicon. None needed an external Go installation or Cosmopolitan SDK.
+The FreeBSD-built program ran unchanged on both Linux CPUs. The ARM Linux
+and Mac builds also ran on Linux amd64.
+
+Windows cannot start `/zip` programs through Cosmopolitan's `vfork`-based
+`posix_spawn`. On Windows only, the driver and linker copy each executable
+they need into a private temporary directory once per process and remove
+it on normal exit. Source and libraries stay in the archive.
+
+The Windows launch fix built and ran dual-CPU and explicit amd64 programs
+under Wine 11 with a modified Wine server that places DLLs at Windows-like
+addresses. Some cold builds stalled waiting for a child process. Stock Wine
+also stalled during startup. Native Windows needs a retest. From `cmd.exe`,
+use a new output directory:
+
+```bat
+cosmo\tests\single-file.cmd dist\go.com test-output
+```
 
 The archive has one copy of each dual-CPU Go tool in `pkg/tool/ape` and
 `gofmt` in `bin`. `cmd/link` calls the bundled GNU BFD linker for each target
