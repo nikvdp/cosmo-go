@@ -12,8 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
-
-	"golang.org/x/sys/unix"
 )
 
 const (
@@ -28,7 +26,7 @@ type exportPipe struct {
 
 func newExportPipe(objdir string) (*exportPipe, error) {
 	path := filepath.Join(objdir, "export.fifo")
-	if err := unix.Mkfifo(path, 0600); err != nil {
+	if err := mkfifo(path, 0600); err != nil {
 		return nil, err
 	}
 	// Without NONBLOCK, open(2) would wait for the writing peer.
