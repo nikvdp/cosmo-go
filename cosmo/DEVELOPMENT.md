@@ -116,10 +116,11 @@ continue to use the unchanged stock SDK from `PATH`.
 
 Creating the ZIP-reading driver currently requires a private libc correction.
 Stock Cosmopolitan 5.1.0 can reuse a closed kernel descriptor before clearing
-its ZIP bookkeeping, corrupting a concurrently duplicated ZIP descriptor.
-A pure-C concurrent directory reproduction fails with the stock SDK; the
-two-file Unix lifecycle correction in `zipos-close.patch` retires bookkeeping
-before releasing the kernel number. Windows/Metal behavior is unchanged.
+its bookkeeping, corrupting a concurrently duplicated ZIP descriptor. The
+pure-C regression mixes ordinary files with ZIP directory duplication in
+serial and parallel runs. The two-file Unix lifecycle correction in
+`zipos-close.patch` retires bookkeeping before releasing the kernel number;
+Windows/Metal behavior is unchanged.
 This is not a requirement of the six-file bootstrap above.
 
 Prepare a separate SDK from the stock release and Cosmopolitan source commit

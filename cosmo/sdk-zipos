@@ -17,7 +17,7 @@ cp -a "$stock" "$output"
 mkdir -p "$output/zipos-source/libc/calls" "$output/zipos-source/libc/runtime" "$output/zipos-objects"
 cp "$source/libc/calls/close.c" "$output/zipos-source/libc/calls/"
 cp "$source/libc/runtime/zipos-close.c" "$output/zipos-source/libc/runtime/"
-(cd "$output/zipos-source" && patch -p1 <"$root/cosmo/zipos-close.patch")
+(cd "$output/zipos-source" && patch --fuzz=0 -p1 <"$root/cosmo/zipos-close.patch")
 for name in close zipos-close; do
   if [[ $name = close ]]; then directory=calls; else directory=runtime; fi
   "$stock/bin/cosmocc" -O2 -std=gnu23 -D_COSMO_SOURCE -include libc/integral/normalize.inc \

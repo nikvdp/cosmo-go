@@ -1,6 +1,17 @@
 --- a/libc/calls/close.c
 +++ b/libc/calls/close.c
-@@ -67,8 +67,11 @@
+@@ -60,7 +60,9 @@
+     case kFdEmpty:
+       if (IsWindows() || IsMetal()) {
+         rc = ebadf();
+       } else {
+-        rc = sys_close(fd);
++        // Unix allocation uses the kernel number; retire bookkeeping first.
++        __releasefd(fd);
++        return sys_close(fd);
+       }
+       break;
+@@ -67,8 +69,11 @@
      case kFdReserved:
        return ebadf();
      case kFdZip:

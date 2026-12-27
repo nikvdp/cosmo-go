@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+static char ordinary_path[] = "/tmp/cosmo-zipos-XXXXXX";
+
 static void check(int condition, const char *operation) {
   if (!condition) {
     fprintf(stderr, "FAIL %s errno=%d\n", operation, errno);
@@ -16,8 +18,11 @@ static void check(int condition, const char *operation) {
 static void *worker(void *unused) {
   (void)unused;
   for (int iteration = 0; iteration < 2000; ++iteration) {
+    int ordinary = open(ordinary_path, O_RDONLY | O_CLOEXEC);
+    check(ordinary != -1, "open ordinary file");
     int fd = open("/zip/data", O_RDONLY | O_CLOEXEC);
     check(fd != -1, "open directory");
+    check(close(ordinary) == 0, "close ordinary file");
     int copy = fcntl(fd, F_DUPFD_CLOEXEC, 0);
     check(copy != -1, "F_DUPFD_CLOEXEC");
     DIR *dir = fdopendir(copy);
@@ -40,11 +45,15 @@ static void *worker(void *unused) {
 int main(int argc, char **argv) {
   int count = argc > 1 ? atoi(argv[1]) : 8;
   if (count < 1 || count > 64) return 2;
+  int ordinary = mkstemp(ordinary_path);
+  check(ordinary != -1, "create ordinary file");
+  check(close(ordinary) == 0, "close initial ordinary file");
   pthread_t threads[64];
   for (int i = 0; i < count; ++i)
     check(pthread_create(&threads[i], NULL, worker, NULL) == 0, "pthread_create");
   for (int i = 0; i < count; ++i)
     check(pthread_join(threads[i], NULL) == 0, "pthread_join");
+  check(unlink(ordinary_path) == 0, "unlink ordinary file");
   printf("C ZIP DIR PASS %d\n", count);
   return 0;
 }
