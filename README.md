@@ -4,31 +4,31 @@
 
 # Cosmo Go
 
-**Just want to build portable Go executables? [Use `go.com`.](#quickstart)**
+**Just want to build portable Go executables? [Grab the magic single-file Go compiler.](https://github.com/nikvdp/cosmo-go/releases/latest/download/go.exe)**
 
 ## Quickstart
 
-[`go.com`](https://github.com/nikvdp/cosmo-go/releases/latest/download/go.com) is
-an entire Go toolchain in one portable executable. You don't need to install
-Go, a C compiler or the Cosmopolitan SDK. The compiler is portable, too: you
-can use the same `go.com` on Windows, Linux and macOS.
+The trick is that the compiler itself is an Actually Portable Executable.
+Despite the `.exe` extension, the same `go.exe` runs on Windows, Linux and
+macOS. It's the whole Go toolchain in one file. You don't need to install
+Go, a C compiler or the Cosmopolitan SDK.
 
 The download link will go live with the first release. Until then, you can
-[build `go.com` from source](cosmo/DEVELOPMENT.md#build-a-single-file-go-command).
+[build `go.exe` from source](cosmo/DEVELOPMENT.md#build-a-single-file-go-command).
 
-Put `go.com` one directory above your pure-Go program's `main` package. From the
+Put `go.exe` one directory above your pure-Go program's `main` package. From the
 package directory, run:
 
 ```sh
-chmod +x ../go.com
-../go.com build -o app.com .
+chmod +x ../go.exe
+../go.exe build -o app.com .
 ./app.com
 ```
 
 On Windows, use Command Prompt:
 
 ```bat
-..\go.com build -o app.com .
+..\go.exe build -o app.com .
 app.com
 ```
 
