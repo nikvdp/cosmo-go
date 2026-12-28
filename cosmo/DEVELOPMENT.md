@@ -428,7 +428,7 @@ retains that material. The integrated first-parent chain contains chronological
 snapshots from both original repositories on the preserved upstream Go base:
 
 ```sh
-git log --first-parent --oneline e580d345730fd53d8e8a2c660a9b8b91a781632a..main
+git log --first-parent --oneline e580d345730fd53d8e8a2c660a9b8b91a781632a..master
 git show f10ba4c7^:.cosmo-history/README.md
 git log --first-parent -- .cosmo-history/compatibility-matrix.jsonl
 ```
@@ -454,11 +454,14 @@ git log archive/original-cosmo-go
 git show archive/original-cosmo-go:release/BUILD
 ```
 
-In a fresh clone, archive branches may initially be remote-tracking refs;
-substitute `gitea/archive/original-go-port` and
-`gitea/archive/original-cosmo-go` after fetching that remote (or your clone's
-remote name). Historical tooling may assume the old directory layout; a
-retrievable snapshot is not a claim that every old build was valid.
+Archive branches are not guaranteed to be published. In a fresh clone, check
+whether your remote advertises them with
+`git ls-remote --heads <remote> 'archive/*'`. If available, fetch them with
+`git fetch <remote> 'refs/heads/archive/*:refs/remotes/<remote>/archive/*'`
+and substitute `<remote>/archive/original-go-port` and
+`<remote>/archive/original-cosmo-go` for the local branch names above.
+Historical tooling may assume the old directory layout; a retrievable
+snapshot is not a claim that every old build was valid.
 
 Keep future upstream changes separate from product-layout migration. The
 existing upstream base and original histories are preserved so later work can
