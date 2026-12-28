@@ -23,85 +23,46 @@ jobs:
           go-version: '1.27.0'
           cache: false
 
-      - name: Prepare Cosmopolitan 5.1.0
-        shell: bash
-        run: |
-          set -euo pipefail
-          curl -fL --retry 3 -o "$RUNNER_TEMP/cosmocc.zip" \
-            https://github.com/jart/cosmopolitan/releases/download/5.1.0/cosmocc-5.1.0.zip
-          echo '5b315854a1700760dbb9bd4b0278e924b55cbc368d233cce429c7e6d0ea2ca69  '"$RUNNER_TEMP/cosmocc.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/cosmocc.zip" -d "$RUNNER_TEMP/cosmocc"
-          mkdir "$RUNNER_TEMP/cosmopolitan-source"
-          curl -fL --retry 3 -o "$RUNNER_TEMP/cosmopolitan-source.tar.gz" \
-            https://codeload.github.com/jart/cosmopolitan/tar.gz/3b5cef4ad7a0c6b5e7517491d97eaeae9565278c
-          echo 'c76f8a6a17ef427da56d0e348e7c4651ce9d90573300ba75a87d1c81732381bb  '"$RUNNER_TEMP/cosmopolitan-source.tar.gz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/cosmopolitan-source.tar.gz" --strip-components=1 -C "$RUNNER_TEMP/cosmopolitan-source"
-          ./cosmo/sdk-zipos "$RUNNER_TEMP/cosmocc" "$RUNNER_TEMP/cosmopolitan-source" "$RUNNER_TEMP/private-sdk"
-          ./cosmo/corresponding-source prepare "$RUNNER_TEMP/cosmocc" "$RUNNER_TEMP/corresponding-source"
-          ./cosmo/corresponding-source build "$RUNNER_TEMP/cosmocc" "$RUNNER_TEMP/corresponding-source" 2 "$RUNNER_TEMP/private-sdk/notices"
-          rm -f "$RUNNER_TEMP/cosmocc.zip"
-
-      - name: Build native bootstrap
-        shell: bash
-        env:
-          GOCACHE: ${{ runner.temp }}/native-cache
-        run: |
-          set -euo pipefail
-          ./cosmo/build "$(go env GOROOT)" "$RUNNER_TEMP/private-sdk"
-
-      - name: Bootstrap portable tools
-        shell: bash
-        run: |
-          set -euo pipefail
-          ./cosmo/bootstrap-ape "$GITHUB_WORKSPACE" "$RUNNER_TEMP/cosmocc" "$RUNNER_TEMP/portable"
-          rm -rf "$RUNNER_TEMP/portable/seed" "$RUNNER_TEMP/portable/stage1" \
-            "$RUNNER_TEMP/portable/cache-seed" "$RUNNER_TEMP/portable/cache-self" \
-            "$RUNNER_TEMP/portable/cache-app" "$RUNNER_TEMP/native-cache"
-
-      - name: Build single-file compiler
-        shell: bash
-        run: |
-          set -euo pipefail
-          ./cosmo/single-file "$RUNNER_TEMP/portable/stage2" "$RUNNER_TEMP/cosmocc" \
-            "$RUNNER_TEMP/private-sdk" "$RUNNER_TEMP/single-file" "$RUNNER_TEMP/corresponding-source"
-          ./cosmo/corresponding-source verify "$RUNNER_TEMP/cosmocc" "$RUNNER_TEMP/corresponding-source"
-
-      - name: Upload corresponding source
-        id: source
-        uses: actions/upload-artifact@v6
+      - uses: actions/setup-python@v6
         with:
-          name: go-source.tar.gz
-          path: |
-            ${{ runner.temp }}/corresponding-source/go-source.tar.gz
-            ${{ runner.temp }}/corresponding-source/go-source.tar.gz.sha256
-            ${{ runner.temp }}/corresponding-source/SOURCE_MANIFEST.json
-          if-no-files-found: error
-          compression-level: 0
+          python-version: '3.12'
 
-      - name: Record adjacent source download directions
+      - name: Build the standalone compiler
+        shell: bash
+        run: ./cosmo/bootstrap
+
+      - name: Record source and build instructions
         shell: bash
         env:
-          SOURCE_URL: ${{ steps.source.outputs.artifact-url }}
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+          SOURCE_REVISION: ${{ github.sha }}
         run: |
           set -euo pipefail
-          test -n "$SOURCE_URL"
           {
-            echo "Corresponding source for this go.exe: $SOURCE_URL"
-            echo 'Download go-source.tar.gz from the source artifact; source is optional to use go.exe.'
-            cat "$RUNNER_TEMP/corresponding-source/go-source.tar.gz.sha256"
-            cat "$RUNNER_TEMP/single-file/go.exe.sha256"
-          } | tee "$RUNNER_TEMP/single-file/SOURCE.txt" >> "$GITHUB_STEP_SUMMARY"
+            echo "Source snapshot: $REPOSITORY_URL/tree/$SOURCE_REVISION"
+            echo "Build instructions: $REPOSITORY_URL/blob/$SOURCE_REVISION/cosmo/DEVELOPMENT.md#one-command-build"
+            echo "Exact third-party sources and licenses: $REPOSITORY_URL/blob/$SOURCE_REVISION/DEPENDENCIES.md"
+            echo 'Build this revision with ./cosmo/bootstrap; every external input is pinned and checksum-verified.'
+            cat dist/go.exe.sha256
+          } | tee dist/SOURCE.txt >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload go.exe
+        id: compiler
         uses: actions/upload-artifact@v6
         with:
           name: go.exe
           path: |
-            ${{ runner.temp }}/single-file/go.exe
-            ${{ runner.temp }}/single-file/go.exe.sha256
-            ${{ runner.temp }}/single-file/SOURCE.txt
+            dist/go.exe
+            dist/go.exe.sha256
+            dist/SOURCE.txt
           if-no-files-found: error
           compression-level: 0
+
+      - name: Link the compiler download
+        shell: bash
+        env:
+          COMPILER_URL: ${{ steps.compiler.outputs.artifact-url }}
+        run: printf '\n[Download go.exe](%s)\n' "$COMPILER_URL" >> "$GITHUB_STEP_SUMMARY"
 
   windows:
     name: Native Windows amd64

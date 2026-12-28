@@ -5,6 +5,46 @@ compiler here; use the resulting compiler from a separate application module.
 The [README](../README.md) is the user quickstart. This guide covers the port's
 build/test surface, current compatibility work and preserved project history.
 
+## One-command build
+
+From a clean, committed checkout on Linux amd64, run:
+
+```sh
+./cosmo/bootstrap
+```
+
+The build needs Bash, Git, Python 3.12+, native C and C++ compilers, Make,
+GNU `patch`, `unzip`, tar, gzip and GNU coreutils (`sha256sum` and `timeout`).
+Install a separate [Go 1.26 or newer](https://go.dev/dl/) first; Go 1.27.0 is
+known to work. The bootstrap uses `/usr/local/go` when available, otherwise
+the native Go installation on `PATH`. Set `GOROOT_BOOTSTRAP` to select another
+bootstrap installation.
+
+The script downloads and checksum-verifies the pinned SDK and source inputs,
+prepares the private Cosmopolitan repairs, builds the native and portable Go
+tools, rebuilds the two GNU linkers from source, and packages `dist/go.exe`.
+It also writes `dist/go.exe.sha256`, `dist/go.exe.inspection.json` and
+`dist/SOURCE_MANIFEST.json`. The inspection requires both amd64 and arm64 Go
+images. Source building currently targets Linux amd64; the resulting compiler
+is portable.
+
+Downloaded inputs stay in `${XDG_CACHE_HOME:-$HOME/.cache}/cosmo-go/downloads`
+for later builds. The bootstrap manages its own work directory at
+`dist/.bootstrap`; it removes that directory on success and retains failed
+work for diagnosis. Rerunning replaces only its own marked work directory.
+The downloaded SDK is not modified. A fresh cache needs Internet access and
+a full build takes considerably longer than compiling an application.
+`COSMO_JOBS` controls build parallelism and defaults to two. An existing
+`dist/go.exe` is replaced only after the new package passes its checks.
+
+[`DEPENDENCIES.md`](../DEPENDENCIES.md) lists the exact upstream source URLs,
+checksums, licenses and local patches used by the build. Those definitions
+are shared with the downloader, not a separate set of instructions. Users of
+the finished `go.exe` do not need these build tools or source downloads.
+
+The remaining recipes describe the individual stages for compiler development
+and debugging. Most developers can use `./cosmo/bootstrap` instead.
+
 ## Build the toolchain
 
 The source recipes below use Linux amd64, where the native build and packaging
@@ -12,34 +52,22 @@ path was tested. Native Go tools also built a dual-CPU application in a Linux
 arm64 VM. The [portable tools](#bootstrap-an-ape-toolchain) and
 [single-file compiler](#build-a-single-file-go-command) have separate host tests.
 
-Start with a clean committed checkout. Install Bash, Git, curl, Python 3.12+,
-a native C compiler and the usual build tools, GNU `patch`, `unzip`, tar, gzip
-and GNU coreutils (`sha256sum` and `timeout`). The build scripts require
-`sha256sum`, not just `shasum`.
-Install a separate [Go 1.26 or newer](https://go.dev/dl/) to bootstrap the
-compiler; Go 1.27.0 is known to work. Follow Go's
-[installation instructions](https://go.dev/doc/install) if needed.
-
-Use the stock [Cosmopolitan SDK 5.1.0 ZIP](https://github.com/jart/cosmopolitan/releases/download/5.1.0/cosmocc-5.1.0.zip)
-and [matching public source](https://github.com/jart/cosmopolitan/tree/3b5cef4ad7a0c6b5e7517491d97eaeae9565278c).
-Keep the compiler drivers, libc, loaders and `apelink` from that release.
-From this repository's root, create a new sibling work directory, download
-the inputs and prepare a private repaired SDK:
+Start with a clean committed checkout and the prerequisites from
+[One-command build](#one-command-build). The native build needs the stock
+Cosmopolitan SDK and its matching public source. Use the shared fetcher so
+these inputs have the same versions and checksums as the bootstrap and CI:
 
 ```sh
-bootstrap=$(env -u GOROOT GOENV=off go env GOROOT)
+bootstrap=$(env -u GOROOT GOENV=off GOTOOLCHAIN=local go env GOROOT)
 work="$(dirname "$PWD")/cosmo-go-build"
 mkdir "$work"
-curl -fL https://github.com/jart/cosmopolitan/releases/download/5.1.0/cosmocc-5.1.0.zip -o "$work/cosmocc-5.1.0.zip"
-printf '%s  %s\n' 5b315854a1700760dbb9bd4b0278e924b55cbc368d233cce429c7e6d0ea2ca69 "$work/cosmocc-5.1.0.zip" | sha256sum -c -
-mkdir "$work/cosmocc-5.1.0" "$work/cosmopolitan-source"
-unzip -q "$work/cosmocc-5.1.0.zip" -d "$work/cosmocc-5.1.0"
-curl -fL https://codeload.github.com/jart/cosmopolitan/tar.gz/3b5cef4ad7a0c6b5e7517491d97eaeae9565278c -o "$work/cosmopolitan-source.tar.gz"
-printf '%s  %s\n' c76f8a6a17ef427da56d0e348e7c4651ce9d90573300ba75a87d1c81732381bb "$work/cosmopolitan-source.tar.gz" | sha256sum -c -
-tar -xzf "$work/cosmopolitan-source.tar.gz" --strip-components=1 -C "$work/cosmopolitan-source"
-./cosmo/sdk-zipos "$work/cosmocc-5.1.0" "$work/cosmopolitan-source" "$work/private-sdk"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/cosmo-go/downloads"
+./cosmo/dependencies prepare "$work/dependencies" "$cache"
+sdk="$work/dependencies/sdk"
+source="$work/dependencies/source/cosmopolitan-3b5cef4ad7a0c6b5e7517491d97eaeae9565278c"
+./cosmo/sdk-zipos "$sdk" "$source" "$work/private-sdk"
 ./cosmo/build "$bootstrap" "$work/private-sdk"
-export PATH="$PWD/bin:$work/cosmocc-5.1.0/bin:$PATH"
+export PATH="$PWD/bin:$sdk/bin:$PATH"
 unset GOROOT
 go version
 ```
@@ -89,7 +117,7 @@ After the [native build](#build-the-toolchain), run from a clean committed
 checkout, using a new output directory outside the checkout and SDK:
 
 ```sh
-./cosmo/package "$work/cosmocc-5.1.0" "$work/package"
+./cosmo/package "$sdk" "$work/package"
 ```
 
 Packaging uses Git, Python 3.9+, `sha256sum` or `shasum`, tar and gzip. The
@@ -117,11 +145,12 @@ portable programs, just as with the source-built directory toolchain.
 `README.cosmo-go.md` describes this fork; archive-root `README.md` belongs to
 the SDK and is retained for its tools.
 
-The package includes compiler binaries, matching source and notices. Review
-the bundled SDK's redistribution and corresponding-source obligations before
-sharing it. This toolchain archive is not a functional test kit of already-built
-applications: packaging/relocation checks do not transfer old cross-host results
-to newly built bytes.
+The package includes compiler binaries, matching source and notices, plus a
+`LOCAL-DISTRIBUTION` warning. It is for local use: the full SDK contains extra
+GNU and LLVM tools beyond those shipped in `go.exe`, and their redistribution
+and corresponding-source obligations have not been completed by this recipe.
+Packaging/relocation checks also do not transfer old cross-host application
+results to newly built bytes.
 
 ## Bootstrap an APE toolchain
 
@@ -138,7 +167,7 @@ be new and outside both the native installation and SDK; a directory inside
 this checkout is invalid when this checkout is the native seed.
 
 ```sh
-./cosmo/bootstrap-ape "$PWD" "$work/cosmocc-5.1.0" "$work/ape-bootstrap"
+./cosmo/bootstrap-ape "$PWD" "$sdk" "$work/ape-bootstrap"
 ```
 
 The destination must be new. Every generation has a separate build cache.
@@ -166,7 +195,8 @@ and SDK inputs from a compressed ZIP. It doesn't install an SDK or invoke
 a C compiler to link programs. It uses normal Go build and module caches
 and writable temporary storage.
 
-To create it, follow [Build the toolchain](#build-the-toolchain),
+To create it, run the [one-command build](#one-command-build). For the
+individual stages, follow [Build the toolchain](#build-the-toolchain),
 [Bootstrap an APE toolchain](#bootstrap-an-ape-toolchain), then the
 [single-file packaging recipe below](#create-the-single-file-compiler).
 
@@ -277,11 +307,9 @@ Return to this repository's root, keep the checkout clean and committed, and run
 
 ```sh
 ./cosmo/tests/zipos "$work/private-sdk" "$work/zipos-check"
-./cosmo/corresponding-source prepare "$work/cosmocc-5.1.0" "$work/corresponding-source"
-./cosmo/corresponding-source build "$work/cosmocc-5.1.0" "$work/corresponding-source" 2 "$work/private-sdk/notices"
-./cosmo/single-file "$work/ape-bootstrap/stage2" "$work/cosmocc-5.1.0" "$work/private-sdk" "$work/single-file" "$work/corresponding-source"
+./cosmo/dependencies build "$sdk" "$work/dependencies" 2 "$work/private-sdk/notices"
+./cosmo/single-file "$work/ape-bootstrap/stage2" "$sdk" "$work/private-sdk" "$work/single-file" "$work/dependencies"
 (cd "$work/single-file" && sha256sum -c go.exe.sha256)
-(cd "$work/corresponding-source" && sha256sum -c go-source.tar.gz.sha256)
 ```
 
 The private SDK recipe replaces five objects in each default libc archive;
@@ -293,17 +321,17 @@ valid Go images for both CPUs.
 `single-file` builds ten Go commands from a clean committed checkout,
 keeping the compiler's default PGO profile. It distributes two GNU linkers
 built by `cosmo/build-linkers` from the verified Binutils sources and port
-patches in `go-source.tar.gz`, not the stock SDK linker binaries. Each linker
-contains both host CPU images. Stock SDK tools are still used while building
-the compiler; the installed SDK is not modified.
+patches identified in [`DEPENDENCIES.md`](../DEPENDENCIES.md), not the stock
+SDK linker binaries. Each linker contains both host CPU images. Stock SDK
+tools are still used while building the compiler; the installed SDK is not
+modified.
 
-The source preparation script verifies every downloaded archive and keeps
-them in a reusable cache. Its manifest records project files, upstream input
-hashes, the build recipe and the two resulting linker hashes. Packaging
-checks those exact linker bytes again inside `go.exe`. If project sources
-change after the source archive is made, verification refuses it: rerun the
-source build/finalization before packaging. The `finalize` mode can reuse an
-existing complete linker build without compiling it again.
+The dependency script verifies every downloaded input and keeps it in the
+shared cache. Its manifest records the project revision, upstream input hashes,
+the build recipe and the two resulting linker hashes. Packaging checks those
+exact linker bytes again inside `go.exe`. If project sources change after
+the dependencies are built, regenerate the private SDK notices and rebuild
+the dependency manifest before packaging. No source archive is assembled.
 
 The compiler contains `licenses/THIRD_PARTY_NOTICES.txt`,
 `licenses/NOTICE_MANIFEST.json` and `licenses/SOURCE_MANIFEST.json` in its
@@ -336,19 +364,29 @@ SDK on `PATH`. Both layouts honor the same explicit-architecture rule.
 ### Tagged builds and releases
 
 Pushing a tag beginning with `v` runs
-[`build-go-exe.yml`](../.github/workflows/build-go-exe.yml). It builds the
-native seed, portable tools and source-backed GNU linkers using the pinned
-inputs above. It verifies the source package and embedded linker hashes,
-uploads `go-source.tar.gz` with its checksum and source manifest first, then
-uploads the compiler as an Actions artifact named `go.exe`. The run summary
-and compiler artifact's `SOURCE.txt` identify the corresponding source
-artifact and its checksum. A failed source check prevents the compiler upload.
+[`build-go-exe.yml`](../.github/workflows/build-go-exe.yml). The build job runs
+the same `./cosmo/bootstrap` command as a developer, verifies the embedded
+linker hashes and uploads `dist/go.exe` and its checksum as an Actions
+artifact named `go.exe`. It does not create a GitHub Release or upload a
+separate source archive.
 
-Download the executable from that workflow run; it does not create or attach
-a GitHub Release asset. For a public Release, place `go-source.tar.gz` and its
-checksum next to `go.exe` and its checksum, with a clearly labeled source link.
-Users only need the executable; source is a separate optional download.
-Keep both downloads available together for the same version.
+The run summary and the compiler artifact's `SOURCE.txt` link to the exact
+repository commit, its build instructions and its `DEPENDENCIES.md`. These
+immutable links identify the source used for that binary, rather than the
+moving `master` branch. `DEPENDENCIES.md` supplies direct, version-specific
+upstream source links, checksums and the locations of our patches and recipes.
+
+To publish a GitHub Release manually, attach `go.exe` and its checksum after
+the native smoke jobs pass. Next to the binary download, include these links
+with `REVISION` replaced by the full commit that produced it:
+
+- **Source:** `https://github.com/nikvdp/cosmo-go/tree/REVISION`
+- **Build instructions:** `https://github.com/nikvdp/cosmo-go/blob/REVISION/cosmo/DEVELOPMENT.md#one-command-build`
+- **Third-party sources and licenses:** `https://github.com/nikvdp/cosmo-go/blob/REVISION/DEPENDENCIES.md`
+
+Users need only the executable. Developers can check out that revision and
+run the bootstrap to collect the exact sources and build it themselves.
+No custom source tarball, second repository or submodule is required.
 
 The workflow's hosted smoke jobs use the same uploaded compiler on Windows
 x64 and on both Intel and Arm Linux/macOS. Each builds an ordinary offline
@@ -365,12 +403,16 @@ A successful build doesn't mean the binary is ready to publish. Check these
 items **before pushing a `v*` tag to a public repository**: the workflow makes
 build artifacts available even if you never create a GitHub Release.
 
-- **Linkers.** `go.exe` contains GNU `ld` for both targets. Provide the
-  [corresponding source](https://www.gnu.org/licenses/gpl-3.0.html#section6)
-  for those exact builds, including patches and build scripts. The release
-  recipe produces this as `go-source.tar.gz`; retain its pairing with the
-  compiler and source manifest. This does not cover the extra GNU tools in
-  a full SDK archive, which remains a local-only distribution.
+- **Linkers.** `go.exe` contains GNU `ld` for both targets. Provide clear
+  directions to the [corresponding source](https://www.gnu.org/licenses/gpl-3.0.html#section6)
+  for those exact builds, including patches and build scripts, beside every
+  binary download. The immutable project revision and its pinned
+  `DEPENDENCIES.md` identify those sources. Upstream hosting is acceptable,
+  but we remain responsible for continued source availability: preserve the
+  verified source cache and repair broken links or provide equivalent access
+  if an upstream source disappears. A generic upstream homepage is not enough.
+  This does not cover the extra GNU tools in a full SDK archive, which remains
+  a local-only distribution.
 - **Runtime and data.** `go.exe license` prints the complete attributed
   compiler collection. `go.exe license app.com` reads a generated program's
   runtime collection without executing it. Both are also standard ZIP entries
@@ -381,7 +423,8 @@ build artifacts available even if you never create a GitHub Release.
   `src/cmd/internal/cosmonotices/runtime.txt` before rebuilding the linker.
   The embedded certificate input is pinned separately in
   `src/crypto/x509/internal/cosmoroots/NOTICE`; its complete Mozilla terms and
-  matching NSS input/transformation sources are included in the release materials.
+  exact NSS input/transformation sources are identified there and in
+  `DEPENDENCIES.md`.
 - **Applications.** Running the linker doesn't by itself put your program
   under the GPL. The embedded runtime collection covers what the toolchain
   supplies, not arbitrary application dependencies or external link inputs.
