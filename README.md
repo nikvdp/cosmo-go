@@ -4,17 +4,20 @@
 
 # Cosmo Go
 
+Cosmo Go lets you compile a Go program once and run the same executable on
+Windows, Linux, macOS and BSD. You can build it on an Intel PC, copy it to
+an Apple Silicon Mac and run it there without changing a line of Go.
+
+The compiler is portable, too. `go.exe` is the whole Go toolchain in one
+file. Despite the name, it runs on Windows, Linux and macOS. You don't need
+to install Go, a C compiler or the Cosmopolitan SDK.
+
 **Just want to build portable Go executables? [Grab the magic single-file Go compiler.](https://github.com/nikvdp/cosmo-go/releases/latest/download/go.exe)**
-
-## Quickstart
-
-The trick is that the compiler itself is an Actually Portable Executable.
-Despite the `.exe` extension, the same `go.exe` runs on Windows, Linux and
-macOS. It's the whole Go toolchain in one file. You don't need to install
-Go, a C compiler or the Cosmopolitan SDK.
 
 The download link will go live with the first release. Until then, you can
 [build `go.exe` from source](cosmo/DEVELOPMENT.md#build-a-single-file-go-command).
+
+## Quickstart
 
 Put `go.exe` one directory above your pure-Go program's `main` package. From the
 package directory, run:
@@ -32,15 +35,8 @@ On Windows, use Command Prompt:
 app.com
 ```
 
-Now copy **just `app.com`** to another machine and run it. By default it
-contains both amd64 and arm64 code. Build it on an Intel PC and run that
-same file on an Apple Silicon Mac. No need to recompile.
-
-Leave `GOARCH` unset. If your shell or `go env -w` sets it, you'll get only
-that CPU. Unset `GOROOT` if it points to another Go installation. Go still
-needs access to your project's dependencies, just as it does with `go build`.
-See the [host requirements](cosmo/DEVELOPMENT.md#build-a-single-file-go-command)
-if your system needs an APE loader.
+That's it. `app.com` contains both amd64 and arm64 code. It's the only file
+you need to copy over. Leave the compiler behind.
 
 ## How it works
 
