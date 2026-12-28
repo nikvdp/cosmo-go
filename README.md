@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="logo.svg" alt="Cosmo Go logo: a Go gopher riding a skunk" width="500">
+  <img src="logo.svg" alt="Cosmo Go logo: a Go gopher riding a honey badger" width="500">
 </p>
 
 # Cosmo Go
@@ -175,5 +175,10 @@ Cosmo Go is derived from [the Go project](https://go.dev/), the work of
 thousands of contributors. Go's [BSD 3-Clause license](LICENSE) covers the
 Go source unless a file says otherwise. See also [PATENTS](PATENTS). The
 single-file compiler bundles third-party tools and libraries under their own
-licenses.
+licenses. See [redistribution](cosmo/DEVELOPMENT.md#redistribution) before
+sharing a build.
 The [official Go distribution](https://go.dev/dl/) doesn't include this port.
+
+The Cosmo Go logo adapts the [Go gopher](https://go.dev/blog/gopher) by
+Renée French, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The gopher was redrawn in a riding pose.

@@ -332,6 +332,26 @@ These jobs describe intended CI coverage, not a claim that a hosted run has
 passed. BSD VM results remain separate evidence; the SDK does not support
 native Windows on Arm.
 
+### Redistribution
+
+A successful build doesn't mean the binary is ready to publish. Check these
+items **before pushing a `v*` tag to a public repository**: the workflow makes
+build artifacts available even if you never create a GitHub Release.
+
+- **Linkers.** `go.exe` contains GNU `ld` for both targets. For a binary
+  download, provide the [corresponding source](https://www.gnu.org/licenses/gpl-3.0.html#section6)
+  for the exact linker builds, including patches and build scripts. A link
+  to a different Binutils release won't do. Check the other GNU tools too
+  if you're distributing a full SDK.
+- **Runtime and data.** Include the applicable copyright notices and license
+  texts for the Go toolchain, the bundled certificate data, Cosmopolitan and
+  the third-party code in its libraries. Check the whole archive, not just
+  the objects used in one test program.
+- **Applications.** Running the linker doesn't by itself put your program
+  under the GPL. When distributing a compiled program, account for the code
+  linked into it, including the Go and Cosmopolitan runtimes, as well as
+  your own dependencies. Include the required notices with the distribution.
+
 ### Rebuild the compiler from itself
 
 Run this in an empty writable directory, with the absolute path to the
