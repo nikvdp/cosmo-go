@@ -11,7 +11,7 @@ body:
     id: go-version
     attributes:
       label: Cosmo Go version
-      description: Output of go.com version (or go version for a directory installation), plus compiler checksum or source commit if available.
+      description: Output of go.exe version (or go version for a directory installation), plus compiler checksum or source commit if available.
     validations:
       required: true
   - type: textarea
@@ -25,7 +25,7 @@ body:
     id: go-env
     attributes:
       label: Relevant environment
-      description: Output of go.com env -changed (or go env -changed). Redact private information.
+      description: Output of go.exe env -changed (or go env -changed). Redact private information.
       render: shell
     validations:
       required: true

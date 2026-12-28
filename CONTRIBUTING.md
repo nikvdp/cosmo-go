@@ -10,9 +10,9 @@ public issue.
 
 For other issues, include:
 
-1. The Cosmo Go version (`go.com version`, or `go version` for a directory installation).
+1. The Cosmo Go version (`go.exe version`, or `go version` for a directory installation).
 2. The host operating system, CPU architecture and shell used to build.
-3. The exact build command and relevant environment settings (`go.com env -changed`).
+3. The exact build command and relevant environment settings (`go.exe env -changed`).
 4. The operating system and CPU architecture where the executable runs or fails.
 5. A small reproducer, expected behavior and actual output.
 

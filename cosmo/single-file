@@ -42,7 +42,7 @@ for cpu in x86_64 aarch64; do
   if [[ $cpu = x86_64 ]]; then /bin/sh "$stock/bin/$cpu-linux-cosmo-ar" r "$out/$cpu.a" "$objects/sig.o" "$objects/winmain.greg.o"; fi
   "$stock/bin/$cpu-linux-cosmo-objcopy" --strip-debug "$out/$cpu.a"
 done
-cp "$out/go" "$out/go.com"
+cp "$out/go" "$out/go.exe"
 python3 - "$out" "$stock" "${tools[@]}" <<'PY'
 import pathlib, stat, sys, zipfile
 out, sdk = map(pathlib.Path, sys.argv[1:3])
@@ -88,8 +88,8 @@ with zipfile.ZipFile(out / 'goroot.zip', 'w') as archive:
         add(path, 'cosmo/' + path.name)
     add(root / 'cosmo/rebuild.go', 'cosmo/rebuild.go')
 PY
-"$sdk/bin/zipcopy" "$out/goroot.zip" "$out/go.com"
+"$sdk/bin/zipcopy" "$out/goroot.zip" "$out/go.exe"
 rm "$out/goroot.zip"
-python3 "$root/cosmo/tests/fat-ape.py" "$out/go.com" >"$out/go.com.inspection.json"
-(cd "$out" && sha256sum go.com >go.com.sha256)
-printf '\nSingle-file Go: %s/go.com\nUse go.com build in a pure-Go main package.\n' "$out"
+python3 "$root/cosmo/tests/fat-ape.py" "$out/go.exe" >"$out/go.exe.inspection.json"
+(cd "$out" && sha256sum go.exe >go.exe.sha256)
+printf '\nSingle-file Go: %s/go.exe\nUse go.exe build in a pure-Go main package.\n' "$out"

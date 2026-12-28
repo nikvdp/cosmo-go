@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 
 // Rebuild the Go commands in a single-file distribution, keeping its SDK
-// and source archive. Run with go.com run /zip/cosmo/rebuild.go go.com new.com.
+// and source archive. Run with go.exe run /zip/cosmo/rebuild.go go.exe new.exe.
 package main
 
 import (
@@ -23,7 +23,7 @@ import (
 func main() {
 	log.SetFlags(0)
 	if len(os.Args) != 3 {
-		log.Fatal("usage: go.com run /zip/cosmo/rebuild.go GO_COM NEW_OUTPUT")
+		log.Fatal("usage: go.exe run /zip/cosmo/rebuild.go GO_EXE NEW_OUTPUT")
 	}
 	if err := rebuild(os.Args[1], os.Args[2]); err != nil {
 		log.Fatal(err)

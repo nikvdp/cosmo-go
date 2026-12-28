@@ -121,7 +121,7 @@ FreeBSD-built files ran unchanged on both Linux CPUs.
 
 ## Build a single-file Go command
 
-`go.com` is a dual-CPU APE containing Go, its source tree and the parts of
+`go.exe` is a dual-CPU APE containing Go, its source tree and the parts of
 Cosmopolitan 5.1.0 needed to link pure-Go programs. It reads the Go tree
 and SDK inputs from a compressed ZIP. It doesn't install an SDK or invoke
 a C compiler to link programs. It uses normal Go build and module caches
@@ -150,7 +150,7 @@ also stalled during startup. Native Windows needs a retest. From `cmd.exe`,
 use a new output directory:
 
 ```bat
-cosmo\tests\single-file.cmd dist\go.com test-output
+cosmo\tests\single-file.cmd dist\go.exe test-output
 ```
 
 Certificate trust belongs to `crypto/x509`, so ordinary compiled applications
@@ -175,7 +175,7 @@ Append `https` to the smoke command above to test a fresh download from
 file. The default smoke test stays offline.
 
 `cosmo/tests/trust/main.go` is an ordinary HTTPS test application. Build it
-with `go.com build -o trust.com cosmo/tests/trust/main.go`, then run
+with `go.exe build -o trust.com cosmo/tests/trust/main.go`, then run
 `./trust.com self-test` for offline positive, expired, wrong-hostname and
 untrusted-chain checks. `generate DIR` creates short-lived private fixtures;
 `serve DIR 127.0.0.1:8443` serves those fixtures and `check URL SERVERNAME
@@ -233,7 +233,7 @@ corresponding-source obligations for the bundled GNU tools before sharing.
 To **use** the resulting file:
 
 ```sh
-compiler="$PWD/dist/single-file/go.com"
+compiler="$PWD/dist/single-file/go.exe"
 cd /absolute/path/to/your/main-package
 unset GOROOT GOARCH COSMOPOLITAN_INIT_ZIPOS
 "$compiler" build

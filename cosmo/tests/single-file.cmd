@@ -1,7 +1,7 @@
 @echo off
 setlocal
 if "%~2"=="" (
-  echo usage: single-file.cmd GO.COM NEW_DIRECTORY [https] 1>&2
+  echo usage: single-file.cmd GO.EXE NEW_DIRECTORY [https] 1>&2
   exit /b 2
 )
 set "compiler=%~f1"
