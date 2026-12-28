@@ -1,0 +1,137 @@
+GNU LINKER COMPONENTS (compiler only)
+
+The single-file compiler carries separate GNU ld executables for amd64 and
+arm64. These programs incorporate BFD, libctf and libsframe from GNU Binutils
+2.47. They are licensed under GPL version 3 or, at your option, a later version.
+They are invoked as separate build tools, not linked into generated programs.
+The GPL text follows this section in the compiler collection.
+
+Source: GNU Binutils 2.47, SHA-256
+15f5abd0db9cf8ea116f516a9ce12bc1cefef491ef9e50942868093d8f92a6f3
+https://ftp.gnu.org/gnu/binutils/binutils-2.47.tar.gz
+Port/build machinery: jart/superconfigure
+https://github.com/jart/superconfigure/tree/d3b8ea81208f3985a6cae3f796e1b54cb0d5879f
+Local rebuild and source-distribution scripts accompany the corresponding source.
+The separately distributed go-source.tar.gz supplies matching source, port patches
+and build machinery. Releasing a binary requires offering that source beside it;
+printing this notice is not a substitute for providing corresponding source.
+
+The rebuilt linkers use Binutils' bundled zlib 1.3.1. Cosmopolitan's runtime
+zlib is a separate component covered by its source notices in this collection.
+
+Source: binutils-2.47/zlib/zlib.h (opening comment, comment framing removed)
+
+zlib.h -- interface of the 'zlib' general purpose compression library
+version 1.3.1, January 22nd, 2024
+
+Copyright (C) 1995-2024 Jean-loup Gailly and Mark Adler
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+
+Jean-loup Gailly        Mark Adler
+jloup@gzip.org          madler@alumni.caltech.edu
+
+The data format used by the zlib library is described by RFCs (Request for
+Comments) 1950 to 1952 in the files http://tools.ietf.org/html/rfc1950
+(zlib format), rfc1951 (deflate format) and rfc1952 (gzip format).
+
+Source: binutils-2.47/ld/ldmain.c (opening comment, comment framing removed)
+
+Main program of GNU linker.
+Copyright (C) 1991-2026 Free Software Foundation, Inc.
+Written by Steve Chamberlain steve@cygnus.com
+
+This file is part of the GNU Binutils.
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street - Fifth Floor, Boston,
+MA 02110-1301, USA.
+
+Source: binutils-2.47/bfd/bfd.c (opening comment, comment framing removed)
+
+Generic BFD library interface and support routines.
+Copyright (C) 1990-2026 Free Software Foundation, Inc.
+Written by Cygnus Support.
+
+This file is part of BFD, the Binary File Descriptor library.
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street - Fifth Floor, Boston,
+MA 02110-1301, USA.
+
+Source: binutils-2.47/libctf/ctf-open.c (opening comment, comment framing removed)
+
+Opening CTF files.
+Copyright (C) 2019-2026 Free Software Foundation, Inc.
+
+This file is part of libctf.
+
+libctf is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation; either version 3, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; see the file COPYING. If not see
+<http://www.gnu.org/licenses/>.
+
+Source: binutils-2.47/libsframe/sframe.c (opening comment, comment framing removed)
+
+sframe.c - SFrame decoder/encoder.
+Copyright (C) 2022-2026 Free Software Foundation, Inc.
+
+This file is part of libsframe.
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see <http://www.gnu.org/licenses/>.
