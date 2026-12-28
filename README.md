@@ -4,9 +4,49 @@
 
 # Cosmo Go
 
+**Just want to build portable Go executables? [Use `go.com`.](#quickstart)**
+
+## Quickstart
+
+[`go.com`](https://github.com/nikvdp/cosmo-go/releases/latest/download/go.com) is
+an entire Go toolchain in one portable executable. You don't need to install
+Go, a C compiler or the Cosmopolitan SDK. The compiler is portable, too: you
+can use the same `go.com` on Windows, Linux and macOS.
+
+The download link will go live with the first release. Until then, you can
+[build `go.com` from source](cosmo/DEVELOPMENT.md#build-a-single-file-go-command).
+
+Put `go.com` one directory above your pure-Go program's `main` package. From the
+package directory, run:
+
+```sh
+chmod +x ../go.com
+../go.com build -o app.com .
+./app.com
+```
+
+On Windows, use Command Prompt:
+
+```bat
+..\go.com build -o app.com .
+app.com
+```
+
+Now copy **just `app.com`** to another machine and run it. By default it
+contains both amd64 and arm64 code. Build it on an Intel PC and run that
+same file on an Apple Silicon Mac. No need to recompile.
+
+Leave `GOARCH` unset. If your shell or `go env -w` sets it, you'll get only
+that CPU. Unset `GOROOT` if it points to another Go installation. Go still
+needs access to your project's dependencies, just as it does with `go build`.
+See the [host requirements](cosmo/DEVELOPMENT.md#build-a-single-file-go-command)
+if your system needs an APE loader.
+
+## How it works
+
 Cosmo Go is a port of Go to [Cosmopolitan Libc](https://github.com/jart/cosmopolitan).
-It lets you compile an ordinary Go program into a single executable that runs
-natively on multiple operating systems and CPU architectures.
+With the [directory toolchain](#use-the-prebuilt-toolchain), you can also
+build a portable executable with:
 
 ```sh
 GOOS=cosmo go build
@@ -39,27 +79,7 @@ environments](#compatibility).
 Cosmo Go is still experimental, but if you've got a pure-Go project lying
 around, give it a shot!
 
-## Quickstart
-
-If you have **`go.com`**, you don't need a separate Go installation or
-Cosmopolitan SDK. It links pure-Go programs without invoking a C compiler.
-From the directory containing your program's `main` package:
-
-```sh
-/path/to/go.com build -o app.com .
-./app.com
-```
-
-`go.com` defaults to `GOOS=cosmo` and both CPUs. Unset `GOROOT` if it points
-at another installation. As with regular Go, third-party dependencies must
-be available in the module cache, vendored or downloadable. See the
-[host requirements](cosmo/DEVELOPMENT.md#build-a-single-file-go-command)
-for the APE loader.
-
-There's no public binary download yet. To make `go.com`, follow the
-[single-file build instructions](cosmo/DEVELOPMENT.md#build-a-single-file-go-command).
-For a conventional installation, use the [Linux amd64 archive](#use-the-prebuilt-toolchain)
-or [build from source](#build-from-source).
+## Other ways to install Cosmo Go
 
 ### Use the prebuilt toolchain
 
