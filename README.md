@@ -5,89 +5,95 @@
 # Cosmo Go
 
 Cosmo Go is a port of Go to [Cosmopolitan Libc](https://github.com/jart/cosmopolitan).
-It lets you compile an ordinary Go program into a single executable that
+It lets you compile most any pure Go program into a single executable that
 runs natively on Windows, Linux, macOS and BSD.
 
 For example, you can build [Caddy](https://github.com/caddyserver/caddy) on
 an amd64 Linux box, copy the **exact same executable** to an Apple Silicon
-Mac and serve a website with it. That file runs on FreeBSD, too.
+Mac and serve a website with it. That same Caddy executable will run on
+FreeBSD, too.
 
-**Just want to build portable Go executables? [Grab the magic single-file Go compiler.](https://github.com/nikvdp/cosmo-go/releases/latest/download/go.exe)**
+As luck would have it, the Go compiler is itself written in Go. So what happens
+if you use Cosmo Go to compile itself? You get a single-file, portable Go
+compiler! In fact, the `go.exe` you can download below is itself a Go program
+compiled with Cosmo Go.
 
-[Corresponding source](https://github.com/nikvdp/cosmo-go/releases/latest/download/go-source.tar.gz)
-is a separate download. You only need `go.exe` to build programs.
-Both links will go live with the first release. Until then, you can
-[build `go.exe` from source](cosmo/DEVELOPMENT.md#build-a-single-file-go-command).
+**Just want to build portable Go executables? [Grab the magic single-file Go compiler.](https://github.com/nikvdp/cosmo-go/releases/latest)**
 
 ## Quickstart
 
-The compiler is portable, too. Despite the name, the same `go.exe` runs on
-Windows, Linux and macOS. It includes the Go standard library and everything
-it needs to link pure-Go programs.
+Despite the `.exe` extension, the same `go.exe` binary runs on Windows, Linux and
+macOS. It's a fully functional Go toolchain, complete with the Go standard
+library and everything it needs to link pure-Go programs.
 
-Put `go.exe` one directory above your pure-Go program's `main` package.
-From the package directory, run:
+[Download `go.exe`](https://github.com/nikvdp/cosmo-go/releases/latest) and put it
+in the directory containing your Go program's `main` package. Then run:
 
 ```sh
-chmod +x ../go.exe
-../go.exe build -o app.com .
+chmod +x go.exe
+./go.exe build -o app.com .
 ./app.com
 ```
 
-On Windows, use Command Prompt:
+On Windows, using `cmd.exe`:
 
 ```bat
-..\go.exe build -o app.com .
+go.exe build -o app.com .
 app.com
 ```
 
-That's it. By default, `app.com` contains both amd64 and arm64 code. Copy
-it to the other machine and run it. Leave the compiler behind.
+That's it. By default, `app.com` contains both amd64 and arm64 code, so you can
+copy it to any machine on any of the supported platforms and run it directly.
 
 ## How well does it work?
 
 Surprisingly well!
 
 Quite a few substantial Go programs already compile and run unmodified,
-including Caddy, [Hugo](https://github.com/gohugoio/hugo),
+including [Caddy](https://github.com/caddyserver/caddy), [Hugo](https://github.com/gohugoio/hugo),
 [restic](https://github.com/restic/restic), [age](https://github.com/FiloSottile/age)
 and [gojq](https://github.com/itchyny/gojq).
 
-And by *run*, I mean serving HTTP requests with Caddy, generating a site
-with Hugo and backing up a directory with restic, then restoring it byte
-for byte. We tried the same binaries in [eight test environments](#compatibility).
+And they do more than just start up. Caddy served HTTP requests, Hugo
+generated a site and restic backed up a directory and restored it byte for
+byte. The same binaries ran in [eight test environments](#compatibility).
 
 Cosmo Go is still experimental, but if you've got a pure-Go project lying
 around, give it a shot!
 
 ## Everyday use
 
-Use `go.exe` much as you'd use `go`. Here are a few examples with the
-compiler in the same place as in the [Quickstart](#quickstart):
+Use `go.exe` exactly as you'd use `go`. If you're on a Unix-like system, you can
+also just rename it to `go` and put it on your `PATH` to get the standard Go
+workflow you're used to. Here are a few examples with the compiler in the same
+place as in the [Quickstart](#quickstart):
 
 | Command | What it does |
 | --- | --- |
-| `../go.exe build .` | Build one executable for both CPUs, with the usual Go filename |
-| `../go.exe build -o app.com .` | Give that executable a name of your choice |
-| `../go.exe run .` | Build and run the program for the local CPU |
-| `../go.exe test ./...` | Run the tests for the local CPU |
-| `../go.exe install .` | Install a dual-CPU executable for a `main` package |
+| `./go.exe build .` | Build one executable for both CPUs, with the usual Go filename |
+| `./go.exe build -o app.com .` | Give that executable a name of your choice |
+| `./go.exe run .` | Build and run the program for the local CPU |
+| `./go.exe test ./...` | Run the tests for the local CPU |
+| `./go.exe install .` | Install a dual-CPU executable for a `main` package |
 
-`go.exe test -c` and `go.exe test -o` also produce dual-CPU test executables
+`./go.exe test -c` and `./go.exe test -o` also produce dual-CPU test executables
 by default.
 
-### Why did I get a single-CPU executable?
+### Why did the build produce a single-CPU executable?
 
 Setting `GOARCH` asks for just that CPU, even if it matches the machine
 you're building on. That's useful if you only want, say, an arm64 binary:
 
 ```sh
-GOARCH=arm64 ../go.exe build -o app.com .
+GOARCH=arm64 ./go.exe build -o app.com .
 ```
 
-If you expected both CPUs, run `../go.exe env -changed GOARCH`. Plain
-`go env GOARCH` always prints a CPU name, even when you haven't set one.
-Check your shell environment and any setting saved with `go env -w`.
+If you expected both CPUs, run `./go.exe env -changed GOARCH`. Plain
+`./go.exe env GOARCH` always prints a CPU name, even when you haven't set one.
+
+To build for both CPUs again, run `unset GOARCH` in your shell or
+`set GOARCH=` in `cmd.exe`. If you saved the setting with `./go.exe env -w`,
+remove it with `./go.exe env -u GOARCH`.
 
 ## How it works
 
@@ -113,20 +119,16 @@ to the Go runtime so it can be translated for the host OS.
 
 ## Compatibility
 
-### Where can I run the compiler?
+### Where does the compiler run?
 
-We've built programs with the single-file compiler on Linux (amd64 and
-arm64), FreeBSD (amd64), Apple Silicon macOS and native Windows on amd64.
-For example, we built `gogauth` from Command Prompt on Windows. The resulting
-executable ran on Intel Linux and an Apple Silicon Mac.
+Most anywhere. `go.exe` has successfully built programs on Linux (amd64 and
+arm64), FreeBSD (amd64), macOS (Apple Silicon) and Windows (amd64).
 
 ### Where have the programs run?
 
-We tested Caddy, Hugo, restic, age, `age-keygen`, gojq and
-[go-httpbin](https://github.com/mccutchen/go-httpbin) in the environments
-below. For each program, we copied the same executable to every system.
-These are results from the application tests, not a list of every machine
-that can run a Cosmo Go program.
+Caddy, Hugo, restic, age, `age-keygen`, gojq and
+[go-httpbin](https://github.com/mccutchen/go-httpbin) all ran on the systems
+below. Each program used the same executable in all eight environments.
 
 | System | Architecture | Test environment |
 | --- | --- | --- |
@@ -136,8 +138,7 @@ that can run a Cosmo Go program.
 | OpenBSD and NetBSD | amd64 | Full-system VMs |
 | Wine 11 | amd64 | Wine on Linux, not Windows itself |
 
-We also ran `gogauth` on native Windows. The larger set of application
-tests used Wine, not a Windows machine.
+A separate build-and-run test passed on native Windows (amd64).
 
 ## Known limitations
 
@@ -147,25 +148,27 @@ tests used Wine, not a Windows machine.
   starting the loader can require a C compiler. See the
   [host requirements](cosmo/DEVELOPMENT.md#build-a-single-file-go-command).
 - **Windows on Arm.** The current SDK supports native Windows on amd64 only.
-- **Intel Macs.** We haven't tested on an Intel Mac yet. The current SDK
-  can't load the Keychain APIs there, so HTTPS uses bundled roots by default.
-- **SQLite depends on the driver.** The [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite)
-  example and four tests passed in every environment in the table. With
-  [ncruces/go-sqlite3 v0.32.0](https://github.com/ncruces/go-sqlite3),
-  all three tests passed on Linux and macOS. On BSD and Wine, transactions
-  passed but the file and backup tests failed because they rely on Linux
-  open file description locks.
+- **Intel Macs.** Untested so far. The current SDK can't load the Keychain
+  APIs there, so HTTPS uses bundled roots by default.
+- **SQLite:** [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite)
+  passed its tests in all eight environments listed above.
+  [ncruces/go-sqlite3](https://github.com/ncruces/go-sqlite3) passed its tests
+  on Linux and macOS but has file locking issues on BSD and Wine.
 
 The [development guide](cosmo/DEVELOPMENT.md#known-compatibility-work)
 covers the remaining compatibility issues in more detail.
 
 ## Build from source
 
-To build `go.exe` yourself, follow the [single-file build instructions](cosmo/DEVELOPMENT.md#build-a-single-file-go-command).
-If you're working on the compiler, it's usually quicker to
-[build the toolchain in this checkout](cosmo/DEVELOPMENT.md#build-the-toolchain).
-With the resulting `bin/go` and the Cosmopolitan SDK on your `PATH`, run
-`GOOS=cosmo go build`. The single-file compiler selects `cosmo` for you.
+On Linux amd64, install the [build prerequisites](cosmo/DEVELOPMENT.md#one-command-build),
+then run this from the root of a clean checkout:
+
+```sh
+./cosmo/bootstrap
+```
+
+The script downloads and verifies the [dependencies](DEPENDENCIES.md) and
+builds `dist/go.exe`.
 
 See the [development guide](cosmo/DEVELOPMENT.md) for tests, packaging and
 project history. To report a bug or send a patch, see [Contributing](CONTRIBUTING.md).
