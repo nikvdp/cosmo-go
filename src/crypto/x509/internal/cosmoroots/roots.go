@@ -5,7 +5,8 @@
 // Package bundle provides Cosmo's embedded NSS root data without depending on
 // crypto/x509. bundle.go and bundle.der are copied unchanged from
 // golang.org/x/crypto/x509roots/fallback v0.0.0-20261222204925-9fdfd382df7f.
-// To refresh, copy both files from the same module version and update this pin.
+// To refresh, copy both files from the same module version and update this pin
+// and the source-input provenance in NOTICE. LICENSE.mozilla covers NSS data.
 package bundle
 
 import (
