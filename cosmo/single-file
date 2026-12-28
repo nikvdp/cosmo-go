@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if (($# != 4)); then
-  echo 'usage: cosmo/single-file PORTABLE_GO_ROOT STOCK_SDK PRIVATE_ZIPOS_SDK NEW_OUTPUT_DIRECTORY' >&2
+if (($# != 5)); then
+  echo 'usage: cosmo/single-file PORTABLE_GO_ROOT STOCK_SDK PRIVATE_ZIPOS_SDK NEW_OUTPUT_DIRECTORY CORRESPONDING_SOURCE_DIRECTORY' >&2
   exit 2
 fi
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 seed=$(cd "$1" && pwd -P)
 stock=$(cd "$2" && pwd -P)
 sdk=$(cd "$3" && pwd -P)
+sources=$(cd "$5" && pwd -P)
 out=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$4")
-[[ ! -e "$out" && "$out/" != "$seed/"* && "$out/" != "$sdk/"* && "$out/" != "$stock/"* ]] || { echo 'Use a new output directory outside the inputs.' >&2; exit 1; }
+[[ ! -e "$out" && "$out/" != "$seed/"* && "$out/" != "$sdk/"* && "$out/" != "$stock/"* && "$out/" != "$sources/"* ]] || { echo 'Use a new output directory outside the inputs.' >&2; exit 1; }
 [[ -x "$seed/bin/go" && -f "$sdk/ZIPOS-REPAIR" ]] || { echo 'A portable Go root and cosmo/sdk-zipos SDK are required.' >&2; exit 1; }
 [[ -z $(git -C "$root" status --porcelain --untracked-files=normal) ]] || { echo 'Use a clean committed source checkout.' >&2; exit 1; }
 (cd "$stock" && sha256sum -c "$root/cosmo/sdk.sha256")
 (cd "$sdk" && sha256sum -c ZIPOS-SHA256SUMS)
+cmp "$sdk/notices/application.txt" "$root/src/cmd/internal/cosmonotices/runtime.txt"
+[[ $(cat "$sdk/notices/SOURCE_TREE") = $(git -C "$root" rev-parse HEAD^{tree}) ]] || { echo 'Regenerate the private SDK notices from this source tree.' >&2; exit 1; }
+"$root/cosmo/corresponding-source" verify "$stock" "$sources"
 mkdir -p "$out/goroot/bin" "$out/home" "$out/tmp" "$out/cache"
 git -C "$root" archive HEAD | tar -xf - -C "$out/goroot"
 git -C "$root" rev-parse HEAD >"$out/SOURCE_HEAD"
@@ -43,12 +47,20 @@ for cpu in x86_64 aarch64; do
   "$stock/bin/$cpu-linux-cosmo-objcopy" --strip-debug "$out/$cpu.a"
 done
 cp "$out/go" "$out/go.exe"
-python3 - "$out" "$stock" "${tools[@]}" <<'PY'
-import pathlib, stat, sys, zipfile
-out, sdk = map(pathlib.Path, sys.argv[1:3])
+python3 - "$out" "$stock" "$sdk/notices/compiler.txt" "$sources" "${tools[@]}" <<'PY'
+import hashlib, json, pathlib, stat, sys, zipfile
+out, sdk, notices, sources = map(pathlib.Path, sys.argv[1:5])
 root = out / 'goroot'
+manifest = sources / 'SOURCE_MANIFEST.json'
+source_manifest = json.loads(manifest.read_text())
 with zipfile.ZipFile(out / 'goroot.zip', 'w') as archive:
     seen = set()
+    with zipfile.ZipFile(out / 'go') as original:
+        for entry in original.infolist():
+            if entry.filename != 'licenses/THIRD_PARTY_NOTICES.txt':
+                archive.writestr(entry, original.read(entry))
+                if entry.is_dir():
+                    seen.add(entry.filename)
     def add(path, name):
         parent = pathlib.PurePosixPath(name).parent
         for directory in reversed((parent, *parent.parents)):
@@ -72,14 +84,17 @@ with zipfile.ZipFile(out / 'goroot.zip', 'w') as archive:
     defaults = (root / 'go.env').read_text().replace('GOTOOLCHAIN=auto', 'GOTOOLCHAIN=local')
     (out / 'go.env').write_text(defaults + '\nGOOS=cosmo\n')
     add(out / 'go.env', 'goroot/go.env')
-    for tool in sys.argv[3:]:
+    for tool in sys.argv[5:]:
         if tool != 'go':
             add(out / tool, 'goroot/bin/gofmt' if tool == 'gofmt' else 'goroot/pkg/tool/ape/' + tool)
     for name in ['apelink', 'fixupobj', 'ape-x86_64.elf', 'ape-aarch64.elf', 'ape-m1.c']:
         add(sdk / 'bin' / name, 'cosmo/' + name)
     for arch, cpu in [('amd64', 'x86_64'), ('arm64', 'aarch64')]:
         lib = sdk / (cpu + '-linux-cosmo/lib')
-        add(sdk / 'bin' / (cpu + '-linux-cosmo-ld.bfd'), f'cosmo/{arch}-ld.bfd')
+        linker = sources / 'bin' / (arch + '-ld.bfd')
+        if hashlib.sha256(linker.read_bytes()).hexdigest() != source_manifest['linkers'][f'cosmo/{arch}-ld.bfd']['sha256']:
+            raise SystemExit(f'Rebuilt linker/source mismatch: {arch}')
+        add(linker, f'cosmo/{arch}-ld.bfd')
         add(out / (cpu + '.a'), f'cosmo/{arch}/libcosmo.a')
         add(out / (cpu + '.o'), f'cosmo/{arch}/zipos.o')
         for name in ['crt.o'] + (['ape.lds', 'ape-no-modify-self.o'] if arch == 'amd64' else ['aarch64.lds']):
@@ -87,9 +102,24 @@ with zipfile.ZipFile(out / 'goroot.zip', 'w') as archive:
     for path in [sdk / 'README.md', *sorted(sdk.glob('LICENSE.*'))]:
         add(path, 'cosmo/' + path.name)
     add(root / 'cosmo/rebuild.go', 'cosmo/rebuild.go')
+    add(notices, 'licenses/THIRD_PARTY_NOTICES.txt')
+    add(notices.with_name('manifest.json'), 'licenses/NOTICE_MANIFEST.json')
+    add(manifest, 'licenses/SOURCE_MANIFEST.json')
 PY
 "$sdk/bin/zipcopy" "$out/goroot.zip" "$out/go.exe"
 rm "$out/goroot.zip"
+python3 - "$out/go.exe" "$sources/SOURCE_MANIFEST.json" <<'PY'
+import hashlib, json, sys, zipfile
+expected = json.load(open(sys.argv[2]))
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    if archive.read('licenses/SOURCE_MANIFEST.json') != open(sys.argv[2], 'rb').read():
+        raise SystemExit('Packaged source manifest mismatch')
+    for name, record in expected['linkers'].items():
+        if archive.namelist().count(name) != 1 or hashlib.sha256(archive.read(name)).hexdigest() != record['sha256']:
+            raise SystemExit(f'Packaged linker/source mismatch: {name}')
+    if archive.namelist().count('licenses/THIRD_PARTY_NOTICES.txt') != 1:
+        raise SystemExit('Compiler notice collection missing or duplicated')
+PY
 python3 "$root/cosmo/tests/fat-ape.py" "$out/go.exe" >"$out/go.exe.inspection.json"
 (cd "$out" && sha256sum go.exe >go.exe.sha256)
 printf '\nSingle-file Go: %s/go.exe\nUse go.exe build in a pure-Go main package.\n' "$out"

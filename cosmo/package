@@ -18,6 +18,7 @@ runner="go_cosmo_${arch}_exec"
 tools="pkg/tool/${os}_${arch}"
 [[ -x "$root/bin/$runner" && -d "$root/$tools" ]] || { echo 'Run cosmo/build first.' >&2; exit 1; }
 [[ -f "$root/pkg/include/cosmo_amd64_native.o" ]] || { echo 'Run cosmo/build with the private SDK to install the native-call repair first.' >&2; exit 1; }
+[[ -s "$root/pkg/include/cosmo_compiler_notices.txt" ]] || { echo 'Run cosmo/build with a notice-complete private SDK first.' >&2; exit 1; }
 sha=(sha256sum)
 if ! command -v sha256sum >/dev/null; then
   sha=(shasum -a 256)
@@ -51,6 +52,9 @@ mkdir -p "$prefix/bin" "$prefix/pkg/tool" "$prefix/pkg/include"
 cp -a "$root/bin/go" "$root/bin/gofmt" "$root/bin/$runner" "$prefix/bin/"
 cp -a "$root/$tools" "$prefix/pkg/tool/"
 cp -a "$root/pkg/include/." "$prefix/pkg/include/"
+mkdir -p "$prefix/licenses"
+cp "$root/pkg/include/cosmo_compiler_notices.txt" "$prefix/licenses/THIRD_PARTY_NOTICES.txt"
+cp "$root/pkg/include/cosmo_notices_manifest.json" "$prefix/licenses/NOTICE_MANIFEST.json"
 # make.bash generates these host defaults and runtime version inputs.
 for file in src/cmd/cgo/zdefaultcc.go src/cmd/go/internal/cfg/zdefaultcc.go src/cmd/internal/objabi/zbootstrap.go src/internal/buildcfg/zbootstrap.go src/internal/runtime/sys/zversion.go src/time/tzdata/zzipdata.go; do
   cp -a "$root/$file" "$prefix/$file"

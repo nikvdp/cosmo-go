@@ -32,11 +32,14 @@ jobs:
           echo '5b315854a1700760dbb9bd4b0278e924b55cbc368d233cce429c7e6d0ea2ca69  '"$RUNNER_TEMP/cosmocc.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/cosmocc.zip" -d "$RUNNER_TEMP/cosmocc"
           mkdir "$RUNNER_TEMP/cosmopolitan-source"
-          curl -fL --retry 3 \
-            https://github.com/jart/cosmopolitan/archive/b498f8cae7e22a6532206f180765602d59eabf72.tar.gz \
-            | tar -xz --strip-components=1 -C "$RUNNER_TEMP/cosmopolitan-source"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/cosmopolitan-source.tar.gz" \
+            https://codeload.github.com/jart/cosmopolitan/tar.gz/3b5cef4ad7a0c6b5e7517491d97eaeae9565278c
+          echo 'c76f8a6a17ef427da56d0e348e7c4651ce9d90573300ba75a87d1c81732381bb  '"$RUNNER_TEMP/cosmopolitan-source.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/cosmopolitan-source.tar.gz" --strip-components=1 -C "$RUNNER_TEMP/cosmopolitan-source"
           ./cosmo/sdk-zipos "$RUNNER_TEMP/cosmocc" "$RUNNER_TEMP/cosmopolitan-source" "$RUNNER_TEMP/private-sdk"
-          rm -rf "$RUNNER_TEMP/cosmocc.zip" "$RUNNER_TEMP/cosmopolitan-source"
+          ./cosmo/corresponding-source prepare "$RUNNER_TEMP/cosmocc" "$RUNNER_TEMP/corresponding-source"
+          ./cosmo/corresponding-source build "$RUNNER_TEMP/cosmocc" "$RUNNER_TEMP/corresponding-source" 2 "$RUNNER_TEMP/private-sdk/notices"
+          rm -f "$RUNNER_TEMP/cosmocc.zip"
 
       - name: Build native bootstrap
         shell: bash
@@ -60,7 +63,34 @@ jobs:
         run: |
           set -euo pipefail
           ./cosmo/single-file "$RUNNER_TEMP/portable/stage2" "$RUNNER_TEMP/cosmocc" \
-            "$RUNNER_TEMP/private-sdk" "$RUNNER_TEMP/single-file"
+            "$RUNNER_TEMP/private-sdk" "$RUNNER_TEMP/single-file" "$RUNNER_TEMP/corresponding-source"
+          ./cosmo/corresponding-source verify "$RUNNER_TEMP/cosmocc" "$RUNNER_TEMP/corresponding-source"
+
+      - name: Upload corresponding source
+        id: source
+        uses: actions/upload-artifact@v6
+        with:
+          name: go-source.tar.gz
+          path: |
+            ${{ runner.temp }}/corresponding-source/go-source.tar.gz
+            ${{ runner.temp }}/corresponding-source/go-source.tar.gz.sha256
+            ${{ runner.temp }}/corresponding-source/SOURCE_MANIFEST.json
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Record adjacent source download directions
+        shell: bash
+        env:
+          SOURCE_URL: ${{ steps.source.outputs.artifact-url }}
+        run: |
+          set -euo pipefail
+          test -n "$SOURCE_URL"
+          {
+            echo "Corresponding source for this go.exe: $SOURCE_URL"
+            echo 'Download go-source.tar.gz from the source artifact; source is optional to use go.exe.'
+            cat "$RUNNER_TEMP/corresponding-source/go-source.tar.gz.sha256"
+            cat "$RUNNER_TEMP/single-file/go.exe.sha256"
+          } | tee "$RUNNER_TEMP/single-file/SOURCE.txt" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload go.exe
         uses: actions/upload-artifact@v6
@@ -69,6 +99,7 @@ jobs:
           path: |
             ${{ runner.temp }}/single-file/go.exe
             ${{ runner.temp }}/single-file/go.exe.sha256
+            ${{ runner.temp }}/single-file/SOURCE.txt
           if-no-files-found: error
           compression-level: 0
 

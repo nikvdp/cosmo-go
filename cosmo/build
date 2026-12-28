@@ -24,6 +24,9 @@ if [[ -n ${2:-} ]]; then
   "$sdk/bin/x86_64-linux-cosmo-ld.bfd" -r \
     "$sdk/zipos-objects/sig.o" "$sdk/zipos-objects/winmain.greg.o" \
     -o "$root/pkg/include/cosmo_amd64_native.o"
+  cmp "$sdk/notices/application.txt" "$root/src/cmd/internal/cosmonotices/runtime.txt"
+  cp "$sdk/notices/compiler.txt" "$root/pkg/include/cosmo_compiler_notices.txt"
+  cp "$sdk/notices/manifest.json" "$root/pkg/include/cosmo_notices_manifest.json"
 fi
 [[ -f "$root/pkg/include/cosmo_amd64_native.o" ]] || {
   echo 'Supply the cosmo/sdk-zipos private SDK as the second argument to install the native-call repair.' >&2

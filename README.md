@@ -14,7 +14,9 @@ Mac and serve a website with it. That file runs on FreeBSD, too.
 
 **Just want to build portable Go executables? [Grab the magic single-file Go compiler.](https://github.com/nikvdp/cosmo-go/releases/latest/download/go.exe)**
 
-The download link will go live with the first release. Until then, you can
+[Corresponding source](https://github.com/nikvdp/cosmo-go/releases/latest/download/go-source.tar.gz)
+is a separate download. You only need `go.exe` to build programs.
+Both links will go live with the first release. Until then, you can
 [build `go.exe` from source](cosmo/DEVELOPMENT.md#build-a-single-file-go-command).
 
 ## Quickstart
@@ -175,8 +177,17 @@ Cosmo Go is derived from [the Go project](https://go.dev/), the work of
 thousands of contributors. Go's [BSD 3-Clause license](LICENSE) covers the
 Go source unless a file says otherwise. See also [PATENTS](PATENTS). The
 single-file compiler bundles third-party tools and libraries under their own
-licenses. See [redistribution](cosmo/DEVELOPMENT.md#redistribution) before
-sharing a build.
+licenses.
+
+`go.exe license` prints the compiler's license notices. To read the runtime
+notices in a program you built, run `go.exe license app.com`. This reads the
+file without running it. You can also open either executable as a ZIP archive
+and look for `licenses/THIRD_PARTY_NOTICES.txt`.
+
+These notices cover what the toolchain supplies, not your project's own
+dependencies. See [redistribution](cosmo/DEVELOPMENT.md#redistribution)
+before publishing a build.
+
 The [official Go distribution](https://go.dev/dl/) doesn't include this port.
 
 The Cosmo Go logo adapts the [Go gopher](https://go.dev/blog/gopher) by

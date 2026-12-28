@@ -36,7 +36,10 @@ for arch in x86_64 aarch64; do
 done
 cp "$root/cosmo/zipos.patch" "$output/zipos-source/"
 printf '%s\n' 'Cosmopolitan 5.1.0 ZIP descriptor, FreeBSD launch and scoped Windows SEH repairs' \
-  'Source: b498f8cae7e22a6532206f180765602d59eabf72' \
+  'Source: 3b5cef4ad7a0c6b5e7517491d97eaeae9565278c' \
   'Only the default two-CPU libcosmo archives changed; other SDK modes remain stock.' >"$output/ZIPOS-REPAIR"
-(cd "$output" && sha256sum x86_64-linux-cosmo/lib/libcosmo.a aarch64-linux-cosmo/lib/libcosmo.a >ZIPOS-SHA256SUMS)
+python3 "$root/cosmo/notices.py" "$root" "$source" "$stock" "$output/notices"
+cmp "$output/notices/application.txt" "$root/src/cmd/internal/cosmonotices/runtime.txt"
+git -C "$root" rev-parse HEAD^{tree} >"$output/notices/SOURCE_TREE"
+(cd "$output" && sha256sum x86_64-linux-cosmo/lib/libcosmo.a aarch64-linux-cosmo/lib/libcosmo.a notices/application.txt notices/compiler.txt notices/manifest.json notices/SOURCE_TREE >ZIPOS-SHA256SUMS)
 printf '\nPrivate tool-creator SDK: %s\nInstalled stock SDK unchanged: %s\n' "$output" "$stock"

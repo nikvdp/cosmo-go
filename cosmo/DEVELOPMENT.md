@@ -12,7 +12,7 @@ path was tested. Native Go tools also built a dual-CPU application in a Linux
 arm64 VM. The [portable tools](#bootstrap-an-ape-toolchain) and
 [single-file compiler](#build-a-single-file-go-command) have separate host tests.
 
-Start with a clean committed checkout. Install Bash, Git, curl, Python 3.9+,
+Start with a clean committed checkout. Install Bash, Git, curl, Python 3.12+,
 a native C compiler and the usual build tools, GNU `patch`, `unzip`, tar, gzip
 and GNU coreutils (`sha256sum` and `timeout`). The build scripts require
 `sha256sum`, not just `shasum`.
@@ -21,7 +21,7 @@ compiler; Go 1.27.0 is known to work. Follow Go's
 [installation instructions](https://go.dev/doc/install) if needed.
 
 Use the stock [Cosmopolitan SDK 5.1.0 ZIP](https://github.com/jart/cosmopolitan/releases/download/5.1.0/cosmocc-5.1.0.zip)
-and [matching source](https://github.com/jart/cosmopolitan/tree/b498f8cae7e22a6532206f180765602d59eabf72).
+and [matching public source](https://github.com/jart/cosmopolitan/tree/3b5cef4ad7a0c6b5e7517491d97eaeae9565278c).
 Keep the compiler drivers, libc, loaders and `apelink` from that release.
 From this repository's root, create a new sibling work directory, download
 the inputs and prepare a private repaired SDK:
@@ -34,7 +34,9 @@ curl -fL https://github.com/jart/cosmopolitan/releases/download/5.1.0/cosmocc-5.
 printf '%s  %s\n' 5b315854a1700760dbb9bd4b0278e924b55cbc368d233cce429c7e6d0ea2ca69 "$work/cosmocc-5.1.0.zip" | sha256sum -c -
 mkdir "$work/cosmocc-5.1.0" "$work/cosmopolitan-source"
 unzip -q "$work/cosmocc-5.1.0.zip" -d "$work/cosmocc-5.1.0"
-curl -fL https://github.com/jart/cosmopolitan/archive/b498f8cae7e22a6532206f180765602d59eabf72.tar.gz | tar -xz --strip-components=1 -C "$work/cosmopolitan-source"
+curl -fL https://codeload.github.com/jart/cosmopolitan/tar.gz/3b5cef4ad7a0c6b5e7517491d97eaeae9565278c -o "$work/cosmopolitan-source.tar.gz"
+printf '%s  %s\n' c76f8a6a17ef427da56d0e348e7c4651ce9d90573300ba75a87d1c81732381bb "$work/cosmopolitan-source.tar.gz" | sha256sum -c -
+tar -xzf "$work/cosmopolitan-source.tar.gz" --strip-components=1 -C "$work/cosmopolitan-source"
 ./cosmo/sdk-zipos "$work/cosmocc-5.1.0" "$work/cosmopolitan-source" "$work/private-sdk"
 ./cosmo/build "$bootstrap" "$work/private-sdk"
 export PATH="$PWD/bin:$work/cosmocc-5.1.0/bin:$PATH"
@@ -275,8 +277,11 @@ Return to this repository's root, keep the checkout clean and committed, and run
 
 ```sh
 ./cosmo/tests/zipos "$work/private-sdk" "$work/zipos-check"
-./cosmo/single-file "$work/ape-bootstrap/stage2" "$work/cosmocc-5.1.0" "$work/private-sdk" "$work/single-file"
+./cosmo/corresponding-source prepare "$work/cosmocc-5.1.0" "$work/corresponding-source"
+./cosmo/corresponding-source build "$work/cosmocc-5.1.0" "$work/corresponding-source" 2 "$work/private-sdk/notices"
+./cosmo/single-file "$work/ape-bootstrap/stage2" "$work/cosmocc-5.1.0" "$work/private-sdk" "$work/single-file" "$work/corresponding-source"
 (cd "$work/single-file" && sha256sum -c go.exe.sha256)
+(cd "$work/corresponding-source" && sha256sum -c go-source.tar.gz.sha256)
 ```
 
 The private SDK recipe replaces five objects in each default libc archive;
@@ -286,9 +291,24 @@ the Windows native-call repair in the amd64 application archive. Its output is
 valid Go images for both CPUs.
 
 `single-file` builds ten Go commands from a clean committed checkout,
-keeping the compiler's default PGO profile. The SDK notices and licenses
-are included under `cosmo/` in the ZIP. Review redistribution and
-corresponding-source obligations for the bundled GNU tools before sharing.
+keeping the compiler's default PGO profile. It distributes two GNU linkers
+built by `cosmo/build-linkers` from the verified Binutils sources and port
+patches in `go-source.tar.gz`, not the stock SDK linker binaries. Each linker
+contains both host CPU images. Stock SDK tools are still used while building
+the compiler; the installed SDK is not modified.
+
+The source preparation script verifies every downloaded archive and keeps
+them in a reusable cache. Its manifest records project files, upstream input
+hashes, the build recipe and the two resulting linker hashes. Packaging
+checks those exact linker bytes again inside `go.exe`. If project sources
+change after the source archive is made, verification refuses it: rerun the
+source build/finalization before packaging. The `finalize` mode can reuse an
+existing complete linker build without compiling it again.
+
+The compiler contains `licenses/THIRD_PARTY_NOTICES.txt`,
+`licenses/NOTICE_MANIFEST.json` and `licenses/SOURCE_MANIFEST.json` in its
+ZIP archive. Generated applications get the toolchain's runtime notice
+collection automatically; they do not contain the separate GNU linker tools.
 To **use** the resulting file:
 
 ```sh
@@ -317,11 +337,18 @@ SDK on `PATH`. Both layouts honor the same explicit-architecture rule.
 
 Pushing a tag beginning with `v` runs
 [`build-go-exe.yml`](../.github/workflows/build-go-exe.yml). It builds the
-native seed, portable tools and `go.exe` using the pinned inputs above, then
-uploads the compiler as an Actions artifact named `go.exe`. Download the
-artifact from that workflow run to obtain the executable; it does not create
-or attach a GitHub Release asset. Publishing the release download is a separate
-maintainer step.
+native seed, portable tools and source-backed GNU linkers using the pinned
+inputs above. It verifies the source package and embedded linker hashes,
+uploads `go-source.tar.gz` with its checksum and source manifest first, then
+uploads the compiler as an Actions artifact named `go.exe`. The run summary
+and compiler artifact's `SOURCE.txt` identify the corresponding source
+artifact and its checksum. A failed source check prevents the compiler upload.
+
+Download the executable from that workflow run; it does not create or attach
+a GitHub Release asset. For a public Release, place `go-source.tar.gz` and its
+checksum next to `go.exe` and its checksum, with a clearly labeled source link.
+Users only need the executable; source is a separate optional download.
+Keep both downloads available together for the same version.
 
 The workflow's hosted smoke jobs use the same uploaded compiler on Windows
 x64 and on both Intel and Arm Linux/macOS. Each builds an ordinary offline
@@ -338,19 +365,28 @@ A successful build doesn't mean the binary is ready to publish. Check these
 items **before pushing a `v*` tag to a public repository**: the workflow makes
 build artifacts available even if you never create a GitHub Release.
 
-- **Linkers.** `go.exe` contains GNU `ld` for both targets. For a binary
-  download, provide the [corresponding source](https://www.gnu.org/licenses/gpl-3.0.html#section6)
-  for the exact linker builds, including patches and build scripts. A link
-  to a different Binutils release won't do. Check the other GNU tools too
-  if you're distributing a full SDK.
-- **Runtime and data.** Include the applicable copyright notices and license
-  texts for the Go toolchain, the bundled certificate data, Cosmopolitan and
-  the third-party code in its libraries. Check the whole archive, not just
-  the objects used in one test program.
+- **Linkers.** `go.exe` contains GNU `ld` for both targets. Provide the
+  [corresponding source](https://www.gnu.org/licenses/gpl-3.0.html#section6)
+  for those exact builds, including patches and build scripts. The release
+  recipe produces this as `go-source.tar.gz`; retain its pairing with the
+  compiler and source manifest. This does not cover the extra GNU tools in
+  a full SDK archive, which remains a local-only distribution.
+- **Runtime and data.** `go.exe license` prints the complete attributed
+  compiler collection. `go.exe license app.com` reads a generated program's
+  runtime collection without executing it. Both are also standard ZIP entries
+  at `licenses/THIRD_PARTY_NOTICES.txt`. `cosmo/notices.py` collects pinned
+  legal inputs and emits application/compiler texts plus a hash manifest.
+  When updating the runtime, regenerate the collection using the same public
+  Cosmopolitan source and stock SDK as `cosmo/sdk-zipos`, and update
+  `src/cmd/internal/cosmonotices/runtime.txt` before rebuilding the linker.
+  The embedded certificate input is pinned separately in
+  `src/crypto/x509/internal/cosmoroots/NOTICE`; its complete Mozilla terms and
+  matching NSS input/transformation sources are included in the release materials.
 - **Applications.** Running the linker doesn't by itself put your program
-  under the GPL. When distributing a compiled program, account for the code
-  linked into it, including the Go and Cosmopolitan runtimes, as well as
-  your own dependencies. Include the required notices with the distribution.
+  under the GPL. The embedded runtime collection covers what the toolchain
+  supplies, not arbitrary application dependencies or external link inputs.
+  Account for those separately when distributing a program. No extra runtime
+  license sidecar is needed for the automatically embedded collection.
 
 ### Rebuild the compiler from itself
 

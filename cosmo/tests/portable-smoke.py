@@ -12,6 +12,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import zipfile
 
 INSPECTOR = Path(__file__).with_name("fat-ape.py")
 
@@ -39,6 +40,14 @@ def inspect(path, expected):
     if not report["fat"] or report["sha256"] != expected:
         raise ValueError(f"not an unchanged dual-CPU Go executable: {path}")
     print(f"IMAGES PASS amd64 arm64 SHA256={expected}", flush=True)
+    with zipfile.ZipFile(path) as archive:
+        name = "licenses/THIRD_PARTY_NOTICES.txt"
+        if archive.namelist().count(name) != 1:
+            raise ValueError(f"missing or duplicate license collection: {path}")
+        notices = archive.read(name)
+        if not notices:
+            raise ValueError(f"empty license collection: {path}")
+    return notices
 
 
 def command(path):
@@ -65,7 +74,7 @@ def run_app(path, expected, arch):
 
 def build(compiler, arch, directory):
     expected = recorded_digest(compiler.with_name(compiler.name + ".sha256"))
-    inspect(compiler, expected)
+    compiler_notices = inspect(compiler, expected)
     directory.mkdir()
     main = directory / "cmd" / "probe"
     main.mkdir(parents=True)
@@ -84,11 +93,23 @@ def build(compiler, arch, directory):
             print("go.exe " + " ".join(args), flush=True)
             subprocess.run(command(compiler) + args, cwd=directory, env=env,
                            check=True, timeout=1200)
+        result = subprocess.run(command(compiler) + ["license"], cwd=directory,
+                                env=env, check=True, capture_output=True, timeout=60)
+        if result.stdout != compiler_notices:
+            raise ValueError("compiler license output differs from embedded notices")
     finally:
         inspect(compiler, expected)
     original = directory / "probe"
     built_digest = digest(original)
-    inspect(original, built_digest)
+    app_notices = inspect(original, built_digest)
+    baseline = Path(__file__).resolve().parents[2] / "src/cmd/internal/cosmonotices/runtime.txt"
+    if app_notices != baseline.read_bytes():
+        raise ValueError("application notices differ from the toolchain runtime collection")
+    result = subprocess.run(command(compiler) + ["license", str(original)],
+                            cwd=directory, env=env, check=True,
+                            capture_output=True, timeout=60)
+    if result.stdout != app_notices:
+        raise ValueError("application license output differs from embedded notices")
     app = directory / "probe.exe"
     shutil.copyfile(original, app)
     (directory / "probe.exe.sha256").write_text(f"{built_digest}  probe.exe\n")

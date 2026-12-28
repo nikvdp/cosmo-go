@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (($# < 3 || $# > 4)); then
+  echo 'usage: cosmo/build-linkers STOCK_SDK SOURCE_DIRECTORY NEW_BUILD_DIRECTORY [JOBS]' >&2
+  exit 2
+fi
+sdk=$(cd "$1" && pwd -P)
+source=$(cd "$2" && pwd -P)
+output=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$3")
+jobs=${4:-2}
+[[ $jobs =~ ^[1-9][0-9]*$ ]] || { echo 'JOBS must be a positive integer.' >&2; exit 1; }
+[[ ! -e "$output" && "$output/" != "$source/"* && "$output/" != "$sdk/"* ]] || { echo 'Use a new build directory outside source and SDK.' >&2; exit 1; }
+mkdir -p "$output/bin"
+for target in x86_64 aarch64; do
+  for host in x86_64 aarch64; do
+    build=$output/$target-$host
+    mkdir "$build"
+    (
+      cd "$build"
+      export CC="$sdk/bin/$host-unknown-cosmo-cc" CXX="$sdk/bin/$host-unknown-cosmo-c++"
+      export AR="$sdk/bin/$host-linux-cosmo-ar" RANLIB="$sdk/bin/$host-linux-cosmo-ranlib"
+      export CFLAGS='-Os -D_LARGEFILE64_SOURCE=1 -fpermissive -Wno-implicit-function-declaration'
+      export CXXFLAGS=-Os
+      export PKG_CONFIG=
+      "$source/configure" --prefix="$build/install" --build="$(uname -m)-linux-gnu" \
+        --host="$host-linux-cosmo" --target="$target-linux-cosmo" \
+        --disable-shared --disable-dependency-tracking --disable-silent-rules \
+        --disable-libstdcxx --disable-werror --disable-multilib \
+        --enable-deterministic-archives --enable-targets=x86_64-linux-gnu \
+        --disable-lto --without-system-zlib --with-static-standard-libraries \
+        --disable-libquadmath --disable-pgo-build --disable-libssp --disable-gprofng \
+        --disable-bootstrap --disable-libada --disable-gdb --disable-gdbserver \
+        --disable-gas --disable-binutils --disable-gprof --disable-gold --disable-nls \
+        --without-debuginfod --without-zstd
+      make -j"$jobs" all-ld
+    )
+  done
+  name=amd64
+  [[ $target == x86_64 ]] || name=arm64
+  "$sdk/bin/apelink" -l "$sdk/bin/ape-x86_64.elf" -l "$sdk/bin/ape-aarch64.elf" \
+    -M "$sdk/bin/ape-m1.c" -o "$output/bin/$name-ld.bfd" \
+    "$output/$target-x86_64/ld/ld-new" "$output/$target-aarch64/ld/ld-new"
+done
+sha256sum "$output/bin/amd64-ld.bfd" "$output/bin/arm64-ld.bfd"

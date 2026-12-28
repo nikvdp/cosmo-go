@@ -40,6 +40,15 @@ func rebuild(seed, output string) error {
 		return err
 	}
 	defer src.Close()
+	for _, name := range []string{"licenses/THIRD_PARTY_NOTICES.txt", "licenses/SOURCE_MANIFEST.json"} {
+		f, err := src.Open(name)
+		if err != nil {
+			return fmt.Errorf("rebuild requires %s in seed: %w", name, err)
+		}
+		if err := f.Close(); err != nil {
+			return err
+		}
+	}
 	dir, err := os.MkdirTemp(filepath.Dir(output), ".rebuild-*")
 	if err != nil {
 		return err
@@ -56,7 +65,13 @@ func rebuild(seed, output string) error {
 	if err := build("go"); err != nil {
 		return err
 	}
+	// Keep the new driver's symbol tables, but the seed's compiler notices.
 	driver := filepath.Join(dir, "go")
+	fresh, err := zip.OpenReader(driver)
+	if err != nil {
+		return err
+	}
+	defer fresh.Close()
 	file, err := os.OpenFile(driver, os.O_WRONLY, 0)
 	if err != nil {
 		return err
@@ -68,7 +83,20 @@ func rebuild(seed, output string) error {
 	}
 	w := zip.NewWriter(file)
 	w.SetOffset(offset)
+	seen := make(map[string]bool)
+	for _, entry := range fresh.File {
+		if entry.Name == "licenses/THIRD_PARTY_NOTICES.txt" {
+			continue
+		}
+		if err := w.Copy(entry); err != nil {
+			return err
+		}
+		seen[entry.Name] = true
+	}
 	for _, entry := range src.File {
+		if seen[entry.Name] {
+			continue
+		}
 		if entry.Name == "goroot/bin/gofmt" || strings.HasPrefix(entry.Name, "goroot/pkg/tool/ape/") && !entry.FileInfo().IsDir() {
 			name := filepath.Base(entry.Name)
 			if err := build(name); err != nil {
