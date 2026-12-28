@@ -336,7 +336,7 @@ class PromotionTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 self.receipt()
 
-    def test_capacity_cannot_skip_windows_or_two_native_runners(self):
+    def test_capacity_cannot_skip_windows_or_a_mac_linux_pair(self):
         self.unavailable()
         for index in (2, 3):
             original = copy.deepcopy(self.jobs[index])
@@ -347,6 +347,52 @@ class PromotionTests(unittest.TestCase):
             with self.subTest(index=index), self.assertRaises(ValueError):
                 self.receipt()
             self.jobs[index] = original
+
+    def test_two_confirmed_mac_outages_require_windows_and_both_linux_gates(self):
+        baseline = copy.deepcopy((self.record, self.jobs, self.annotations))
+        for indices, accepted in (((5, 6), True), ((3, 6), False), ((3, 4), False),
+                                  ((2, 6), False), ((3, 5, 6), False)):
+            self.record, self.jobs, self.annotations = copy.deepcopy(baseline)
+            self.unavailable()
+            if 6 not in indices:
+                self.jobs[6] = copy.deepcopy(baseline[1][6])
+                self.annotations.clear()
+            for index in indices:
+                job = self.jobs[index]
+                job.update(conclusion="cancelled", runner_id=0, runner_name="", steps=[])
+                self.annotations[str(job["id"])] = [dict(annotation_level="failure",
+                    message="The job was not acquired by Runner of type hosted even after multiple attempts")]
+            with self.subTest(indices=indices):
+                if accepted:
+                    self.assertEqual([item["job"] for item in self.receipt()["unavailable"]],
+                                     list(release.promotion.NATIVE_JOBS[-2:]))
+                else:
+                    with self.assertRaises(ValueError):
+                        self.receipt()
+
+    def test_dual_mac_outages_never_hide_unproven_jobs_or_failed_linux_steps(self):
+        self.unavailable()
+        job = self.jobs[5]
+        job.update(conclusion="cancelled", runner_id=0, runner_name="", steps=[])
+        self.annotations[str(job["id"])] = [dict(annotation_level="failure",
+            message="The job was not acquired by Runner of type hosted even after multiple attempts")]
+        baseline = copy.deepcopy((self.record, self.jobs, self.annotations))
+        for change in ("notice", "unexplained", "steps", "linux_failure", "linux_crosshost", "windows_upload"):
+            self.record, self.jobs, self.annotations = copy.deepcopy(baseline)
+            if change == "notice":
+                self.annotations[str(self.jobs[5]["id"])][0]["annotation_level"] = "notice"
+            elif change == "unexplained":
+                self.annotations.pop(str(self.jobs[5]["id"]))
+            elif change == "steps":
+                self.jobs[5]["steps"] = [dict(name="actual test", conclusion="failure")]
+            elif change == "linux_failure":
+                self.jobs[4]["steps"].append(dict(name="actual test", conclusion="failure"))
+            else:
+                index = 4 if change == "linux_crosshost" else 2
+                step = release.promotion.CROSSHOST_STEP if index == 4 else "Upload the Windows-built executable"
+                self.jobs[index]["steps"] = [s for s in self.jobs[index]["steps"] if s["name"] != step]
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.receipt()
 
     def test_rerun_preserves_successes_but_not_a_previous_failure(self):
         self.record["run_attempt"] = 2

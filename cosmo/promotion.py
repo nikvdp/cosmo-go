@@ -86,8 +86,8 @@ def validation_receipt(repo, commit, workflow_id, record, jobs, artifacts,
                 fail("a validation job failed or was not proven unavailable before executing")
             unavailable.append({"job": name, "job_id": job["id"], "evidence": capacity})
         evidence.append({"id": job["id"], "name": name, "conclusion": job["conclusion"]})
-    if len(unavailable) > 1:
-        fail("only one unavailable native runner is permitted")
+    if len(unavailable) > 1 and {item["job"] for item in unavailable} != set(NATIVE_JOBS[3:]):
+        fail("only a single Unix outage or both Mac runners unavailable is permitted")
     plans = names.get(PLAN_JOB, [])
     if len(plans) != 1:
         fail("validation release-plan job is absent or ambiguous")
@@ -216,12 +216,14 @@ def artifact_download(release, repo, receipt, output):
 def readiness_summary(receipt):
     unavailable = receipt["unavailable"]
     if unavailable:
-        item = unavailable[0]
-        message = (f"### Release readiness: capacity-limited\n\n"
-                   f"**{item['job']} did not execute.** GitHub never allocated a runner. "
-                   "The other four native gates, including the Windows-built same-file checks, passed. "
-                   "This is not a pass for the unavailable platform.\n\n"
-                   + "\n".join(f"> {text}" for text in item["evidence"]) + "\n")
+        missing = "\n".join(f"- **{item['job']} did not execute.**\n"
+                            + "\n".join(f"  > {text}" for text in item["evidence"])
+                            for item in unavailable)
+        passed = len(NATIVE_JOBS) - len(unavailable)
+        message = ("### Release readiness: capacity-limited\n\n"
+                   f"{missing}\n\nGitHub never allocated these runners. "
+                   f"The remaining {passed} native gates, including the Windows-built same-file checks, passed. "
+                   "This is not a pass for any unavailable platform.\n")
     else:
         message = "### Release readiness: complete\n\nAll five native platform gates passed.\n"
     if os.environ.get("GITHUB_STEP_SUMMARY"):
@@ -251,7 +253,7 @@ def readiness(release, args):
     (output / "notes.md").write_text(selected["notes"])
     (output / "readiness.md").write_text(readiness_summary(receipt))
     values = {"ready": "true", "complete": str(not receipt["unavailable"]).lower(),
-              "unavailable": receipt["unavailable"][0]["job"] if receipt["unavailable"] else ""}
+              "unavailable": ", ".join(item["job"] for item in receipt["unavailable"])}
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
             for key, value in values.items():

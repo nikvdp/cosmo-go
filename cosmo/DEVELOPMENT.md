@@ -394,12 +394,14 @@ release is still a draft, then the release becomes public and its download is
 checked again. Stable tags become the latest release; a tag with a hyphen
 before any `+` metadata, such as `v0.0.2-rc.1`, is a prerelease and does not.
 
-One Unix runner may be unavailable only when GitHub records a runner-acquisition
-error before any job step executes. Readiness then records a warning: that
-platform was not tested in this run. Windows and the other three Unix platforms
-must pass, including execution of the identical Windows-built program. An
-ordinary cancellation, generic queue notice, missing check or actual test
-failure still blocks release. No maintainer override is required or accepted.
+A Unix runner may be unavailable only when GitHub records a runner-acquisition
+error before any job step executes. Two unavailable runners are allowed only
+for the exact Intel-and-Apple-Silicon macOS pair. Windows and both Linux CPUs
+must then pass, including execution of the identical Windows-built program;
+no other pair or larger outage is accepted. Readiness warns explicitly which
+platforms were not tested. An ordinary cancellation, generic queue notice,
+missing check or actual test failure still blocks release. No maintainer
+override is required or accepted.
 The native check keeps its real outcome, so GitHub's overall check suite can
 remain red even when this narrowly evidenced release-readiness gate succeeds.
 Ordinary manual validation never publishes; `promote` explicitly selects an
