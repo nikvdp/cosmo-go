@@ -12,14 +12,6 @@ import tempfile
 from urllib.parse import quote
 
 
-SEMVER = re.compile(
-    r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
-    r"(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
-    r"(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?"
-    r"(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
-)
-
-
 def fail(message):
     raise ValueError(message)
 
@@ -37,12 +29,12 @@ def context(event, ref):
     if event not in ("push", "workflow_dispatch"):
         fail("unsupported workflow event")
     tag = ref.removeprefix("refs/tags/") if ref.startswith("refs/tags/") else ""
-    match = SEMVER.fullmatch(tag)
-    if event == "push" and not match:
-        fail("push release requires an exact vMAJOR.MINOR.PATCH SemVer tag")
-    return {"event": event, "ref": ref, "tag": tag if match else "",
-            "prerelease": bool(match and match[4]),
-            "publish": event == "push" and bool(match)}
+    is_release_tag = bool(tag and tag.startswith("v"))
+    if event == "push" and not is_release_tag:
+        fail("push release requires a v-prefixed tag")
+    return {"event": event, "ref": ref, "tag": tag if is_release_tag else "",
+            "prerelease": is_release_tag and "-" in tag.split("+", 1)[0],
+            "publish": event == "push" and is_release_tag}
 
 
 def check(path, expected):
@@ -75,7 +67,7 @@ def notes(repo, commit, tag, digest):
         lines += ["", f"[Download go.exe]({root}/releases/download/{quote(tag, safe='')}/go.exe)"]
     previous = None
     for candidate in run("git", "tag", "--merged", commit, "--sort=-creatordate").splitlines():
-        if candidate == tag or not SEMVER.fullmatch(candidate):
+        if candidate == tag or not candidate.startswith("v"):
             continue
         old = run("git", "rev-parse", "--verify", f"refs/tags/{candidate}^{{commit}}")
         if old != commit:

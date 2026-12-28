@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -42,17 +43,21 @@ class ReleaseTests(unittest.TestCase):
                     sha256=args.sha256, asset="go.exe", notes="Release notes\n",
                     gates={name: "success" for name in ("build", "windows", "unix")})
 
-    def test_semver_and_manual_dispatch(self):
-        for tag in ("v0.0.1", "v1.2.3-rc.1", "v1.2.3+build.9", "v1.0.0-alpha-1"):
+    def test_version_tags_and_manual_dispatch(self):
+        for tag in ("v1", "v2", "v10", "v0.0.1", "v0.0.2-rc.1", "vnightly", "vbuild/next+meta", "v1.2", "v01.2.3"):
             with self.subTest(tag=tag):
                 self.assertTrue(release.context("push", "refs/tags/" + tag)["publish"])
                 self.assertFalse(release.context("workflow_dispatch", "refs/tags/" + tag)["publish"])
-        for tag in ("v1", "1.2.3", "v01.2.3", "v1.02.3", "v1.2.03", "v1.2.3-01", "v1.2.3-", "v1.2.3\n", "v1.2.3;echo x"):
+        for tag in ("", "1.2.3", "release-1"):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 release.context("push", "refs/tags/" + tag)
         self.assertFalse(release.context("workflow_dispatch", "refs/heads/master")["publish"])
         self.assertTrue(release.context("push", "refs/tags/v0.0.2-rc.1")["prerelease"])
         self.assertFalse(release.context("push", "refs/tags/v0.0.1")["prerelease"])
+        self.assertFalse(release.context("push", "refs/tags/vbuild+meta-1")["prerelease"])
+        self.assertFalse(release.context("workflow_dispatch", "refs/heads/v1")["publish"])
+        with self.assertRaises(ValueError):
+            release.context("push", "refs/heads/v1")
         with self.assertRaises(ValueError):
             release.context("pull_request", "refs/heads/master")
 
@@ -74,8 +79,13 @@ class ReleaseTests(unittest.TestCase):
     def test_dry_plan_and_history(self):
         repo = self.root / "project"
         repo.mkdir()
+        tick = 0
         def git(*args):
-            return subprocess.check_output(["/usr/bin/git", "-C", str(repo), *args], text=True).strip()
+            nonlocal tick
+            tick += 1
+            stamp = f"{1700000000 + tick} +0000"
+            env = dict(os.environ, GIT_AUTHOR_DATE=stamp, GIT_COMMITTER_DATE=stamp)
+            return subprocess.check_output(["/usr/bin/git", "-C", str(repo), *args], text=True, env=env).strip()
         git("init", "-q")
         git("config", "user.email", "release-test@example.invalid")
         git("config", "user.name", "Local release test")
@@ -92,18 +102,25 @@ class ReleaseTests(unittest.TestCase):
             notes = release.notes("example/cosmo-go", first, "v0.0.1", self.sha)
             self.assertIn("First Cosmo Go release", notes)
             self.assertNotIn("inherited upstream change", notes)
-            git("commit", "-q", "--allow-empty", "-m", "portable fix for next release")
-            git("tag", "v0.0.2")
-            args = self.arguments("v0.0.2", "workflow_dispatch")
-            args.commit = git("rev-parse", "HEAD")
-            with contextlib.redirect_stdout(io.StringIO()):
-                release.plan(args)
-            data = json.loads((Path(args.output) / "plan.json").read_text())
-            self.assertFalse(data["publish"])
-            self.assertIn("portable fix for next release", data["notes"])
-            self.assertNotIn("inherited upstream change", data["notes"])
-            self.assertIn(args.commit, data["notes"])
-            self.assertIn(self.sha, data["notes"])
+            previous = "v0.0.1"
+            for tag in ("v1", "v2", "v10", "vbuild/next+meta", "vbuild/(next)#%"):
+                git("commit", "-q", "--allow-empty", "-m", f"portable fix for {tag}")
+                git("tag", tag)
+                args = self.arguments(tag, "workflow_dispatch")
+                args.commit = git("rev-parse", "HEAD")
+                args.output = str(self.root / tag)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    release.plan(args)
+                data = json.loads((Path(args.output) / "plan.json").read_text())
+                self.assertFalse(data["publish"])
+                self.assertIn(f"portable fix for {tag}", data["notes"])
+                self.assertIn(f"Compare with {previous}", data["notes"])
+                self.assertIn("/compare/" + release.quote(previous, safe="") + "...", data["notes"])
+                self.assertNotIn("inherited upstream change", data["notes"])
+                self.assertIn(args.commit, data["notes"])
+                self.assertIn(self.sha, data["notes"])
+                self.assertIn("/releases/download/" + release.quote(tag, safe="") + "/go.exe", data["notes"])
+                previous = tag
 
     def publisher(self, tag="v0.0.1", corrupt=False, moved=False):
         args = self.arguments(tag)
@@ -113,12 +130,14 @@ class ReleaseTests(unittest.TestCase):
         def api(repo, route, allow_missing=False):
             self.assertEqual(repo, args.repo)
             if route.startswith("git/ref/tags/"):
+                self.assertEqual(route, "git/ref/tags/" + release.quote(tag, safe=""))
                 state["tag_checks"] += 1
                 commit = "b" * 40 if moved and state["tag_checks"] > 1 else self.commit
                 return {"object": {"type": "commit", "sha": commit}}
             if route == "releases/latest":
                 return None if state["prerelease"] else {"id": 1}
             if route.startswith("releases/tags/"):
+                self.assertEqual(route, "releases/tags/" + release.quote(tag, safe=""))
                 if not state["created"]:
                     self.assertTrue(allow_missing)
                     return None
@@ -129,6 +148,7 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(command[0], "gh")
             state["calls"].append(command)
             action = command[2]
+            self.assertEqual(command[3], tag)
             if action == "create":
                 self.assertIn("--draft", command)
                 self.assertIn("--latest=false", command)
@@ -146,7 +166,7 @@ class ReleaseTests(unittest.TestCase):
         return args, state, api, run
 
     def test_stable_and_prerelease_staged_before_publication(self):
-        for tag in ("v0.0.1", "v0.0.2-rc.1"):
+        for tag in ("v1", "v2", "v10", "vnightly", "vbuild/next+meta", "vbuild/(next)#%", "v0.0.1", "v0.0.2-rc.1"):
             args, state, api, run = self.publisher(tag)
             with patch.object(release, "api", side_effect=api), patch.object(release, "run", side_effect=run), contextlib.redirect_stdout(io.StringIO()):
                 release.publish(args)

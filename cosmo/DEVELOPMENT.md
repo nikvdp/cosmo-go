@@ -363,10 +363,11 @@ SDK on `PATH`. Both layouts honor the same explicit-architecture rule.
 
 ### Tagged builds and releases
 
-Pushing a valid Semantic Version tag such as `v0.0.1` runs
-[`build-go-exe.yml`](../.github/workflows/build-go-exe.yml). The build job runs
-the same `./cosmo/bootstrap` command as a developer. It builds `go.exe` once,
-records its SHA-256 and supplies those exact bytes to every test job.
+Pushing a tag beginning with `v`, such as `v0.0.1`, runs
+[`build-go-exe.yml`](../.github/workflows/build-go-exe.yml). There's no required
+version format. The build job runs the same `./cosmo/bootstrap` command as
+a developer. It builds `go.exe` once, records its SHA-256 and supplies those
+exact bytes to every test job.
 
 The hosted checks run on Windows amd64, Linux amd64/arm64 and macOS
 Intel/Apple Silicon. Each compiler downloads a pinned public Go dependency
@@ -383,13 +384,13 @@ write repository contents. It uploads the tested, raw `go.exe`, not a ZIP or
 a rebuilt executable; its SHA-256 is displayed in the release notes. The upload
 is checked while the release is still a draft, then the release becomes public
 and its download is checked again against the tested SHA-256. Stable tags such
-as `v0.0.1` become the latest release; prereleases such as `v0.0.2-rc.1` do not.
-Invalid version tags cannot publish.
+as `v0.0.1` and `v0.0.2` become the latest release; a tag with a hyphen before
+any `+` metadata, such as `v0.0.2-rc.1`, is a prerelease and does not.
 
 To validate a revision without publishing, open **Actions → Build and release
 go.exe → Run workflow** and select the branch or tag. This `workflow_dispatch` path
 runs the full build, native checks and dry-run release preparation. It never
-publishes, even when run on a valid version tag. No release credentials are
+publishes, even when run on a `v` tag. No release credentials are
 needed by the build or smoke jobs.
 
 The run summary, compiler artifact's `SOURCE.txt` and release notes identify
