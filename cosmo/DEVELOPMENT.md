@@ -363,11 +363,10 @@ SDK on `PATH`. Both layouts honor the same explicit-architecture rule.
 
 ### Tagged builds and releases
 
-Pushing a tag beginning with `v`, such as `v0.0.1`, runs
-[`build-go-exe.yml`](../.github/workflows/build-go-exe.yml). There's no required
-version format. The build job runs the same `./cosmo/bootstrap` command as
-a developer. It builds `go.exe` once, records its SHA-256 and supplies those
-exact bytes to every test job.
+Use **Actions → Build and release go.exe → Run workflow** on `master` to
+build and test a revision. Leave the mode set to `validate`. This runs
+`./cosmo/bootstrap` once, records the compiler's SHA-256, supplies those exact
+bytes to every test job and prepares release notes without publishing.
 
 The hosted checks run on Windows amd64, Linux amd64/arm64 and macOS
 Intel/Apple Silicon. Each compiler downloads a pinned public Go dependency
@@ -378,20 +377,33 @@ identical Windows-built program. Compiler and application hashes must stay
 unchanged. The helper is
 [`cosmo/tests/portable-smoke.py`](tests/portable-smoke.py).
 
-After all five native configurations and the release-preparation checks pass,
-a separate job publishes a GitHub Release. Only that job has permission to
-write repository contents. It uploads the tested, raw `go.exe`, not a ZIP or
-a rebuilt executable; its SHA-256 is displayed in the release notes. The upload
-is checked while the release is still a draft, then the release becomes public
-and its download is checked again against the tested SHA-256. Stable tags such
-as `v0.0.1` and `v0.0.2` become the latest release; a tag with a hyphen before
-any `+` metadata, such as `v0.0.2-rc.1`, is a prerelease and does not.
+To release those tested bytes, push a tag beginning with `v` at the **exact
+commit that was tested**. Tags such as `v0.0.1` and `v1` are both fine; no
+particular version format is required. The tag workflow retrieves the existing
+compiler artifact and its GitHub test evidence instead of rebuilding or
+rerunning the native tests. If no complete matching validation run or retained
+artifact exists, run validation for that commit first.
 
-To validate a revision without publishing, open **Actions → Build and release
-go.exe → Run workflow** and select the branch or tag. This `workflow_dispatch` path
-runs the full build, native checks and dry-run release preparation. It never
-publishes, even when run on a `v` tag. No release credentials are
-needed by the build or smoke jobs.
+Publication uses a separate job with permission to write repository contents.
+It uploads the tested, raw `go.exe`, not a ZIP or a rebuilt executable; its
+SHA-256 is displayed in the release notes. The upload is checked while the
+release is still a draft, then the release becomes public and its download is
+checked again. Stable tags become the latest release; a tag with a hyphen
+before any `+` metadata, such as `v0.0.2-rc.1`, is a prerelease and does not.
+
+If GitHub cannot allocate a runner, open **Run workflow** on `master`, choose
+`promote`, enter the existing `tag` and `validation_run` ID, and explicitly
+enable `allow_unavailable`. This exception requires GitHub evidence that the
+unavailable job executed no steps and failed only because a hosted runner
+could not be acquired; every other platform check must have passed. It does
+not permit overriding a failed test or an unexplained cancellation. Ordinary
+manual validation never publishes.
+
+Artifacts expire according to the repository's Actions retention settings.
+If a tested compiler artifact has expired or was deleted, validate the exact
+tagged commit again before promotion; the release workflow cannot recreate
+the old bytes from a checksum. Promotion refuses an artifact from another
+repository, workflow, source commit or run attempt.
 
 The run summary, compiler artifact's `SOURCE.txt` and release notes identify
 the executable's SHA-256 and link to the exact repository revision, its build

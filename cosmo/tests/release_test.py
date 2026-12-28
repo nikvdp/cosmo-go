@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Local release decisions and staging checks; never contacts a forge."""
 import contextlib
+import copy
 import hashlib
 import importlib.util
 import io
@@ -200,6 +201,145 @@ class ReleaseTests(unittest.TestCase):
             run.assert_not_called()
             api.assert_not_called()
             self.file.write_bytes(b"verified compiler bytes\n")
+
+
+class PromotionTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = "example/cosmo-go"
+        self.commit = "a" * 40
+        self.record = dict(id=123, run_attempt=1, workflow_id=7,
+                           repository=dict(full_name=self.repo, id=9),
+                           head_repository=dict(full_name=self.repo, id=9),
+                           event="workflow_dispatch", head_branch="master",
+                           head_sha=self.commit, path=release.promotion.WORKFLOW_PATH,
+                           status="completed", conclusion="success")
+        names = ("context", "build", *release.promotion.NATIVE_JOBS,
+                 "Validate release plan (no publication)")
+        self.jobs = []
+        for index, name in enumerate(names):
+            steps = [dict(name=step, conclusion="success") for step in
+                     ("Check original build digest", release.promotion.SMOKE_STEP,
+                      release.promotion.CROSSHOST_STEP, "Build the standalone compiler",
+                      "Record original compiler identity", "Upload go.exe")]
+            self.jobs.append(dict(id=index + 1, name=name, run_id=123, run_attempt=1,
+                                  status="completed", conclusion="success", steps=steps,
+                                  runner_id=42, runner_name="hosted",
+                                  started_at="2026-12-28T10:00:00Z",
+                                  completed_at="2026-12-28T11:00:00Z"))
+        self.artifacts = [dict(id=45, name="go.exe", expired=False,
+                               digest="sha256:" + "b" * 64,
+                               created_at="2026-12-28T10:30:00Z",
+                               expires_at="2099-01-01T00:00:00Z",
+                               workflow_run=dict(id=123, head_sha=self.commit,
+                                                 repository_id=9, head_repository_id=9,
+                                                 head_branch="master"))]
+        self.annotations = {}
+
+    def receipt(self, allow=False):
+        return release.validation_receipt(self.repo, self.commit, 7, self.record,
+                                          self.jobs, self.artifacts, self.annotations, allow)
+
+    def unavailable(self):
+        job = self.jobs[-2]
+        job.update(conclusion="cancelled", runner_id=0, runner_name="", steps=[])
+        self.annotations[str(job["id"])] = [dict(message=
+            "The job was not acquired by Runner of type hosted even after multiple attempts")]
+        self.record["conclusion"] = "failure"
+        self.jobs[-1].update(conclusion="failure", steps=[
+            dict(name="Set up job", conclusion="success"),
+            dict(name="Require every platform gate", conclusion="failure")])
+        return job
+
+    def test_exact_successful_validation_and_prior_dispatch(self):
+        receipt = self.receipt()
+        self.assertEqual((receipt["run_id"], receipt["run_attempt"], receipt["artifact_id"]),
+                         (123, 1, 45))
+        self.assertEqual(receipt["unavailable"], [])
+        self.jobs.append(dict(name="Publish verified raw go.exe", status="completed",
+                              conclusion="skipped", id=20, steps=[]))
+        self.assertEqual(self.receipt(), receipt)
+
+    def test_other_source_workflow_or_event_is_rejected(self):
+        for key, value in (("head_sha", "c" * 40), ("workflow_id", 8),
+                           ("path", "other.yml"), ("event", "push"),
+                           ("head_branch", "feature"), ("status", "in_progress"),
+                           ("repository", dict(full_name="attacker/cosmo-go")),
+                           ("head_repository", dict(full_name="attacker/cosmo-go"))):
+            with self.subTest(key=key), patch.dict(self.record, {key: value}):
+                with self.assertRaises(ValueError):
+                    self.receipt()
+
+    def test_missing_duplicate_failed_or_incomplete_checks_are_rejected(self):
+        baseline = copy.deepcopy(self.jobs)
+        for change in ("missing", "duplicate", "failed", "cancelled", "https", "crosshost", "plan"):
+            self.jobs = copy.deepcopy(baseline)
+            if change == "missing":
+                self.jobs.pop(3)
+            elif change == "duplicate":
+                self.jobs.append(copy.deepcopy(self.jobs[3]))
+            elif change in ("failed", "cancelled"):
+                self.jobs[3]["conclusion"] = "failure" if change == "failed" else change
+            elif change in ("https", "crosshost"):
+                step = release.promotion.SMOKE_STEP if change == "https" else release.promotion.CROSSHOST_STEP
+                self.jobs[3]["steps"] = [s for s in self.jobs[3]["steps"] if s["name"] != step]
+            else:
+                self.jobs[-1]["conclusion"] = "failure"
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.receipt()
+
+    def test_wrong_stale_or_ambiguous_artifact_is_rejected(self):
+        baseline = copy.deepcopy(self.artifacts)
+        for change in ("expired", "missing", "duplicate", "sha", "run", "digest", "old_attempt"):
+            self.artifacts = copy.deepcopy(baseline)
+            if change == "expired":
+                self.artifacts[0]["expired"] = True
+            elif change == "missing":
+                self.artifacts.clear()
+            elif change == "duplicate":
+                self.artifacts.append(copy.deepcopy(self.artifacts[0]))
+            elif change in ("sha", "run"):
+                self.artifacts[0]["workflow_run"]["head_sha" if change == "sha" else "id"] = "wrong"
+            elif change == "digest":
+                self.artifacts[0]["digest"] = "sha256:invalid"
+            else:
+                self.artifacts[0]["created_at"] = "2026-12-27T10:30:00Z"
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.receipt()
+
+    def test_only_explicit_zero_step_capacity_override_is_accepted(self):
+        job = self.unavailable()
+        with self.assertRaises(ValueError):
+            self.receipt()
+        self.assertEqual(self.receipt(True)["unavailable"][0]["job_id"], job["id"])
+        baseline = copy.deepcopy((self.record, self.jobs, self.annotations))
+        for change in ("steps", "runner", "unexplained", "real_failure", "other_failure", "plan"):
+            self.record, self.jobs, self.annotations = copy.deepcopy(baseline)
+            job = self.jobs[-2]
+            if change == "steps":
+                job["steps"] = [dict(name="actual test", conclusion="failure")]
+            elif change == "runner":
+                job["runner_id"] = 42
+            elif change == "unexplained":
+                self.annotations.clear()
+            elif change == "real_failure":
+                self.annotations[str(job["id"])] = [dict(message="Test assertion failed")]
+            elif change == "other_failure":
+                self.jobs[3]["conclusion"] = "failure"
+            else:
+                self.jobs[-1]["steps"].append(dict(name="Prepare exact release", conclusion="failure"))
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.receipt(True)
+
+    def test_override_cannot_skip_windows_or_two_native_runners(self):
+        self.unavailable()
+        for index in (2, 3):
+            original = copy.deepcopy(self.jobs[index])
+            job = self.jobs[index]
+            job.update(conclusion="cancelled", runner_id=0, runner_name="", steps=[])
+            self.annotations[str(job["id"])] = ["The job was not acquired by Runner of type hosted"]
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                self.receipt(True)
+            self.jobs[index] = original
 
 
 if __name__ == "__main__":

@@ -5,11 +5,19 @@ import argparse
 import hashlib
 import json
 import os
+import sys
 from pathlib import Path
 import re
 import subprocess
+from types import SimpleNamespace
 import tempfile
 from urllib.parse import quote
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).parent))
+import promotion
+
+validation_receipt = promotion.validation_receipt
 
 
 def fail(message):
@@ -141,6 +149,12 @@ def publish(args):
         fail("release notes missing")
     if data.get("gates") != {name: "success" for name in ("build", "windows", "unix")}:
         fail("release plan does not contain all successful gates")
+    publish_asset(args, data, expected)
+
+
+def publish_asset(args, data, expected):
+    if not isinstance(data.get("notes"), str) or not data["notes"]:
+        fail("release notes missing")
     check(args.file, args.sha256)
     if Path(args.file).name != "go.exe":
         fail("release asset must be named go.exe")
@@ -198,7 +212,13 @@ def main():
     chk = sub.add_parser("check")
     chk.add_argument("file")
     chk.add_argument("sha256")
-    for mode in ("plan", "publish"):
+    resolve = sub.add_parser("resolve")
+    for name in ("event", "ref", "repo", "output"):
+        resolve.add_argument(f"--{name}", required=True)
+    resolve.add_argument("--tag", default="")
+    resolve.add_argument("--run-id", default="")
+    resolve.add_argument("--allow-unavailable", action="store_true")
+    for mode in ("plan", "publish", "publish-promotion"):
         command = sub.add_parser(mode)
         for name in ("event", "ref", "repo", "commit", "sha256", "file"):
             command.add_argument(f"--{name}", required=True)
@@ -206,6 +226,9 @@ def main():
         if mode == "plan":
             for gate in ("build", "windows", "unix"):
                 command.add_argument(f"--{gate}-result", required=True)
+        elif mode == "publish-promotion":
+            command.add_argument("--run-id", default="")
+            command.add_argument("--allow-unavailable", action="store_true")
     args = parser.parse_args()
     try:
         if args.command == "context":
@@ -218,9 +241,13 @@ def main():
             check(args.file, args.sha256)
         elif args.command == "plan":
             plan(args)
+        elif args.command == "resolve":
+            promotion.resolve(SimpleNamespace(**globals()), args)
+        elif args.command == "publish-promotion":
+            promotion.publish(SimpleNamespace(**globals()), args)
         else:
             publish(args)
-    except (ValueError, OSError, KeyError, json.JSONDecodeError) as error:
+    except (ValueError, OSError, KeyError, json.JSONDecodeError, zipfile.BadZipFile) as error:
         parser.exit(1, f"release: {error}\n")
 
 

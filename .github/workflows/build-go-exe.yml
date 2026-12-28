@@ -5,6 +5,26 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Build and test, or promote a previously validated compiler
+        type: choice
+        options:
+          - validate
+          - promote
+        default: validate
+      tag:
+        description: Existing v-prefixed tag (manual promotion only)
+        type: string
+        default: ''
+      validation_run:
+        description: Validation run ID (required for runner-outage override)
+        type: string
+        default: ''
+      allow_unavailable:
+        description: Promote despite one confirmed runner acquisition failure; never a test failure
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,14 +35,13 @@ concurrency:
 
 jobs:
   context:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'validate' }}
     runs-on: ubuntu-24.04
-    outputs:
-      publish: ${{ steps.context.outputs.publish }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Validate event and exact release version
+      - name: Validate the nonpublishing build event
         id: context
         env:
           EVENT: ${{ github.event_name }}
@@ -88,6 +107,7 @@ jobs:
             dist/go.exe.sha256
             dist/SOURCE.txt
           if-no-files-found: error
+          retention-days: 90
           compression-level: 0
 
       - name: Link the compiler download
@@ -131,6 +151,7 @@ jobs:
             smoke/probe.exe
             smoke/probe.exe.sha256
           if-no-files-found: error
+          retention-days: 90
           compression-level: 0
 
   unix:
@@ -239,39 +260,102 @@ jobs:
           path: release-plan
           if-no-files-found: error
 
-  publish:
-    name: Publish verified raw go.exe
-    needs: [context, build, windows, unix, prepare-release]
-    if: ${{ github.event_name == 'push' && needs.context.outputs.publish == 'true' && needs.build.result == 'success' && needs.windows.result == 'success' && needs.unix.result == 'success' && needs.prepare-release.result == 'success' }}
+  resolve-promotion:
+    name: Select the exact tested compiler (no rebuild)
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'promote') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
-      contents: write
+      contents: read
+      actions: read
+    outputs:
+      commit: ${{ steps.resolve.outputs.commit }}
+      sha256: ${{ steps.resolve.outputs.sha256 }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      run_id: ${{ steps.resolve.outputs.run_id }}
+      artifact_id: ${{ steps.candidate.outputs.artifact-id }}
+      helper_commit: ${{ steps.helper.outputs.commit }}
     steps:
-      - uses: actions/checkout@v6
+      - name: Check out the trusted promotion helper
+        uses: actions/checkout@v6
         with:
-          ref: ${{ needs.build.outputs.commit }}
+          ref: refs/heads/master
+          fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/download-artifact@v6
-        with:
-          name: go.exe
-          path: compiler
+      - name: Record the helper revision
+        id: helper
+        run: printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/download-artifact@v6
-        with:
-          name: release-plan
-          path: release-plan
-
-      - name: Stage, verify, publish, and reverify the tested executable
+      - name: Verify the tag, validation evidence, and original artifact
+        id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           REPOSITORY: ${{ github.repository }}
-          BUILD_COMMIT: ${{ needs.build.outputs.commit }}
-          BUILD_SHA256: ${{ needs.build.outputs.sha256 }}
+          MANUAL_TAG: ${{ inputs.tag }}
+          VALIDATION_RUN: ${{ inputs.validation_run }}
+          ALLOW_UNAVAILABLE: ${{ inputs.allow_unavailable }}
         run: |
-          python3 cosmo/release.py publish --event "$EVENT" --ref "$REF" \
-            --repo "$REPOSITORY" --commit "$BUILD_COMMIT" --sha256 "$BUILD_SHA256" \
-            --file compiler/go.exe --plan release-plan/plan.json
+          set -euo pipefail
+          args=(resolve --event "$EVENT" --ref "$REF" --repo "$REPOSITORY" --output candidate)
+          if [[ -n "$MANUAL_TAG" ]]; then args+=(--tag "$MANUAL_TAG"); fi
+          if [[ -n "$VALIDATION_RUN" ]]; then args+=(--run-id "$VALIDATION_RUN"); fi
+          if [[ "$ALLOW_UNAVAILABLE" == true ]]; then args+=(--allow-unavailable); fi
+          python3 cosmo/release.py "${args[@]}"
+          cat candidate/notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain the selected compiler and verified promotion plan
+        id: candidate
+        uses: actions/upload-artifact@v6
+        with:
+          name: promotion-candidate
+          path: |
+            candidate/go.exe
+            candidate/plan.json
+            candidate/notes.md
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+
+  publish:
+    name: Publish the previously tested raw go.exe
+    needs: resolve-promotion
+    if: ${{ needs.resolve-promotion.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Use the exact trusted helper that verified the candidate
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.resolve-promotion.outputs.helper_commit }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v6
+        with:
+          artifact-ids: ${{ needs.resolve-promotion.outputs.artifact_id }}
+          path: candidate
+          merge-multiple: true
+
+      - name: Recheck the source run, stage, verify, and publish its exact executable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REPOSITORY: ${{ github.repository }}
+          BUILD_COMMIT: ${{ needs.resolve-promotion.outputs.commit }}
+          BUILD_SHA256: ${{ needs.resolve-promotion.outputs.sha256 }}
+          VALIDATION_RUN: ${{ inputs.validation_run }}
+          ALLOW_UNAVAILABLE: ${{ inputs.allow_unavailable }}
+        run: |
+          set -euo pipefail
+          args=(publish-promotion --event "$EVENT" --ref "$REF" --repo "$REPOSITORY"
+            --commit "$BUILD_COMMIT" --sha256 "$BUILD_SHA256"
+            --file candidate/go.exe --plan candidate/plan.json)
+          if [[ -n "$VALIDATION_RUN" ]]; then args+=(--run-id "$VALIDATION_RUN"); fi
+          if [[ "$ALLOW_UNAVAILABLE" == true ]]; then args+=(--allow-unavailable); fi
+          python3 cosmo/release.py "${args[@]}"
