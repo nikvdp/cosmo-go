@@ -66,6 +66,86 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: go.exe
-          path: ${{ runner.temp }}/single-file/go.exe
+          path: |
+            ${{ runner.temp }}/single-file/go.exe
+            ${{ runner.temp }}/single-file/go.exe.sha256
           if-no-files-found: error
           compression-level: 0
+
+  windows:
+    name: Native Windows amd64
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - uses: actions/download-artifact@v6
+        with:
+          name: go.exe
+          path: compiler
+
+      - name: Build and run with the portable compiler
+        run: python cosmo/tests/portable-smoke.py build compiler/go.exe amd64 smoke
+
+      - name: Upload the Windows-built executable
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-built-probe
+          path: |
+            smoke/probe.exe
+            smoke/probe.exe.sha256
+          if-no-files-found: error
+          compression-level: 0
+
+  unix:
+    name: Native ${{ matrix.runner }} (${{ matrix.arch }})
+    needs: [build, windows]
+    if: ${{ always() && needs.build.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+          - runner: macos-15-intel
+            arch: amd64
+          - runner: macos-15
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - uses: actions/download-artifact@v6
+        with:
+          name: go.exe
+          path: compiler
+
+      - name: Build and run with the portable compiler
+        run: python cosmo/tests/portable-smoke.py build compiler/go.exe ${{ matrix.arch }} smoke
+
+      - name: Download the identical Windows-built executable
+        if: ${{ needs.windows.result == 'success' }}
+        uses: actions/download-artifact@v6
+        with:
+          name: windows-built-probe
+          path: windows-built
+
+      - name: Run the identical Windows-built executable
+        if: ${{ needs.windows.result == 'success' }}
+        run: python cosmo/tests/portable-smoke.py run windows-built/probe.exe windows-built/probe.exe.sha256 ${{ matrix.arch }}
