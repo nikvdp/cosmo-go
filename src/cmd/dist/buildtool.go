@@ -148,6 +148,7 @@ var bootstrapDirs = []string{
 	"internal/goarch",
 	"internal/godebugs",
 	"internal/goexperiment",
+	"internal/goos",
 	"internal/goroot",
 	"internal/gover",
 	"internal/goversion",
