@@ -7,80 +7,119 @@ build/test surface, current compatibility work and preserved project history.
 
 ## Build the toolchain
 
-The native build and packaging recipe was tested on Linux/amd64. Native Go
-tools also built a dual-CPU program in a Linux/arm64 VM. The [portable
-compiler](#bootstrap-an-ape-toolchain) and [single-file command](#build-a-single-file-go-command)
-have separate host tests.
+The source recipes below use Linux amd64, where the native build and packaging
+path was tested. Native Go tools also built a dual-CPU application in a Linux
+arm64 VM. The [portable tools](#bootstrap-an-ape-toolchain) and
+[single-file compiler](#build-a-single-file-go-command) have separate host tests.
 
-Install Bash, Git, a native C build environment and a separate Go installation
-to bootstrap the compiler (Go 1.26 minimum; 1.27.0 is known to work). Use the
-stock [Cosmopolitan SDK 5.1.0](https://github.com/jart/cosmopolitan/releases/tag/5.1.0)
-to link applications. Keep the compiler drivers, libc, loaders and `apelink`
-from the same release.
+Start with a clean committed checkout. Install Bash, Git, curl, Python 3.9+,
+a native C compiler and the usual build tools, GNU `patch`, `unzip`, tar, gzip
+and GNU coreutils (`sha256sum` and `timeout`). The build scripts require
+`sha256sum`, not just `shasum`.
+Install a separate [Go 1.26 or newer](https://go.dev/dl/) to bootstrap the
+compiler; Go 1.27.0 is known to work. Follow Go's
+[installation instructions](https://go.dev/doc/install) if needed.
 
-From this repository's root:
+Use the stock [Cosmopolitan SDK 5.1.0 ZIP](https://github.com/jart/cosmopolitan/releases/download/5.1.0/cosmocc-5.1.0.zip)
+and [matching source](https://github.com/jart/cosmopolitan/tree/b498f8cae7e22a6532206f180765602d59eabf72).
+Keep the compiler drivers, libc, loaders and `apelink` from that release.
+From this repository's root, create a new sibling work directory, download
+the inputs and prepare a private repaired SDK:
 
 ```sh
-./cosmo/sdk-zipos /absolute/path/to/cosmocc-5.1.0 /absolute/path/to/cosmopolitan-5.1.0-source /absolute/new/private-sdk
-./cosmo/build /absolute/path/to/bootstrap-go /absolute/new/private-sdk
-export PATH="$PWD/bin:/absolute/path/to/cosmocc-5.1.0/bin:$PATH"
+bootstrap=$(env -u GOROOT GOENV=off go env GOROOT)
+work="$(dirname "$PWD")/cosmo-go-build"
+mkdir "$work"
+curl -fL https://github.com/jart/cosmopolitan/releases/download/5.1.0/cosmocc-5.1.0.zip -o "$work/cosmocc-5.1.0.zip"
+printf '%s  %s\n' 5b315854a1700760dbb9bd4b0278e924b55cbc368d233cce429c7e6d0ea2ca69 "$work/cosmocc-5.1.0.zip" | sha256sum -c -
+mkdir "$work/cosmocc-5.1.0" "$work/cosmopolitan-source"
+unzip -q "$work/cosmocc-5.1.0.zip" -d "$work/cosmocc-5.1.0"
+curl -fL https://github.com/jart/cosmopolitan/archive/b498f8cae7e22a6532206f180765602d59eabf72.tar.gz | tar -xz --strip-components=1 -C "$work/cosmopolitan-source"
+./cosmo/sdk-zipos "$work/cosmocc-5.1.0" "$work/cosmopolitan-source" "$work/private-sdk"
+./cosmo/build "$bootstrap" "$work/private-sdk"
+export PATH="$PWD/bin:$work/cosmocc-5.1.0/bin:$PATH"
+unset GOROOT
 go version
-go env GOROOT GOARCH GOENV GOFLAGS GOWORK
 ```
+
+Keep `work` set for the later recipes, or set it again to that absolute path.
+Output directories must be new and outside their input toolchains. The private
+SDK recipe verifies the pinned stock SDK assets and source files before applying
+[`zipos.patch`](zipos.patch); neither downloaded input is modified.
 
 `cosmo/build` installs the scoped Windows native-call repair as
 `pkg/include/cosmo_amd64_native.o`, runs the normal `src/make.bash` native
 compiler build, then builds `bin/go_cosmo_<GOHOSTARCH>_exec` from `misc/cosmo`.
-It produces the genuine Go binary, not a shell wrapper. Application builds
-continue to use the unchanged stock SDK on `PATH`; the linker supplies the
-distribution's repair object before the SDK archive. `GOROOT_BOOTSTRAP` can
-be used instead of the positional bootstrap path. Do not point `GOROOT` at
-another Go installation.
+The resulting compiler is `bin/go` in this checkout, not a shell wrapper.
+Directory-toolchain application builds still use the unchanged stock SDK on
+`PATH`; the linker supplies the repair object before the SDK archive.
+`GOROOT_BOOTSTRAP` can replace the positional bootstrap path. An underlying
+`src/make.bash` build alone does not install the repair object or execution helper.
 
-For the underlying upstream build directly:
+The helper lets `go run` and `go test` execute Cosmo programs locally. After
+`ENOEXEC` it uses the APE shell bootstrap. Leave `GO_COSMO_EXEC` unset unless
+intentionally using an external runner. An ARM64 host needs its own native
+tools and runner; copying an amd64 helper is not an ARM-host proof.
+
+To build an application with this directory toolchain, switch to its `main`
+package and run:
 
 ```sh
-(cd src && GOROOT_BOOTSTRAP=/absolute/path/to/bootstrap-go ./make.bash)
-arch=$(./bin/go env GOHOSTARCH)
-./bin/go build -o "bin/go_cosmo_${arch}_exec" ./misc/cosmo/go_cosmo_exec.go
+GOOS=cosmo go build -o app.com .
+./app.com
 ```
 
-The underlying build assumes the native-call repair resource has already
-been installed by `cosmo/build`; retain it when copying or packaging a GOROOT.
-
-The last command installs the helper `cmd/go` discovers for local Cosmo
-`go run` and `go test`. Its normal APE execution uses the shell bootstrap after
-`ENOEXEC`; leave `GO_COSMO_EXEC` unset unless intentionally using an external
-runner. An ARM64 host needs its own native tools and runner; copying an amd64
-helper is not an ARM-host proof.
-
-Before testing defaults, inspect exported variables and the `GOENV` file.
-An explicit or persisted `GOARCH` selects one CPU, including when equal to the
-host. Do not change a developer's persisted configuration just to run a test;
-use a private `GOENV`/home when exercising saved settings.
+The `.com` suffix is optional; without `-o`, Go chooses the ordinary output
+name. Leave `GOARCH` unset for both CPUs. An exported or persisted `GOARCH`
+selects one CPU even when equal to the host; `go env GOARCH` always prints a
+CPU and does not by itself indicate whether the build is dual-CPU. Inspect
+the process environment and `go env -changed GOARCH` when checking this.
+For regression tests, use a private `GOENV`/home rather than changing a
+developer's saved configuration.
 
 ## Package a toolchain
 
-Packaging uses Git, Python 3.9+, `sha256sum` or `shasum`, tar and gzip. Review
-the bundled SDK's license and corresponding-source obligations before redistribution.
-After building from this checkout:
+This is an optional distribution you assemble yourself, not a public binary
+download. Most users only need `go.exe`. A conventional archive keeps native
+Go tools and the stock SDK together for a particular build host.
+
+After the [native build](#build-the-toolchain), run from a clean committed
+checkout, using a new output directory outside the checkout and SDK:
 
 ```sh
-./cosmo/package /absolute/path/to/cosmocc-5.1.0 /absolute/new/output
+./cosmo/package "$work/cosmocc-5.1.0" "$work/package"
 ```
 
-The destination must not already exist. The package name comes from the compiler's
-`GOHOSTOS` and `GOHOSTARCH`, not the program's target. For example, on Linux
-amd64 it contains Go and the stock SDK under `cosmo-go-linux-amd64/`,
-plus a `.tar.gz` archive and its checksum. With that directory's `bin` on `PATH`,
-no separate SDK path is required. `README.cosmo-go.md` describes this fork;
-the archive-root `README.md` belongs to the SDK and is retained for its tools.
+Packaging uses Git, Python 3.9+, `sha256sum` or `shasum`, tar and gzip. The
+package name comes from the compiler's `GOHOSTOS` and `GOHOSTARCH`, not the
+program's target. On Linux amd64 the output is a `cosmo-go-linux-amd64/`
+directory, `cosmo-go-linux-amd64.tar.gz` and its `.sha256` file. For that
+locally generated archive, verify and install into a fresh directory:
 
-Package compiler binaries, matching source, notices and reproducible inputs.
-Do not confuse this toolchain archive with a functional test kit containing
-only already-built applications. Packaging/relocation proof is distinct from
-cross-host execution: old same-source application results are not a claim that
-newly packaged bytes were rerun on every host.
+```sh
+cd "$work/package"
+sha256sum -c cosmo-go-linux-amd64.tar.gz.sha256
+mkdir -p "$HOME/opt"
+test ! -e "$HOME/opt/cosmo-go-linux-amd64"
+tar -xzf cosmo-go-linux-amd64.tar.gz -C "$HOME/opt"
+(cd "$HOME/opt/cosmo-go-linux-amd64" && sha256sum -c SHA256SUMS)
+export PATH="$HOME/opt/cosmo-go-linux-amd64/bin:$PATH"
+unset GOROOT
+go version
+```
+
+Use the archive name matching your build host; `shasum -a 256` can replace
+`sha256sum` for these verification commands. With the extracted `bin` on
+`PATH`, no separate SDK path is required. Use `GOOS=cosmo go build` to produce
+portable programs, just as with the source-built directory toolchain.
+`README.cosmo-go.md` describes this fork; archive-root `README.md` belongs to
+the SDK and is retained for its tools.
+
+The package includes compiler binaries, matching source and notices. Review
+the bundled SDK's redistribution and corresponding-source obligations before
+sharing it. This toolchain archive is not a functional test kit of already-built
+applications: packaging/relocation checks do not transfer old cross-host results
+to newly built bytes.
 
 ## Bootstrap an APE toolchain
 
@@ -91,15 +130,13 @@ the regenerated tools build and run a dual-CPU example program. `preprofile`
 is needed for the compiler's normal PGO build; the experiment does not turn
 that optimization off.
 
-Start with a clean checkout, a stock SDK and a native Cosmo Go installation.
-The bootstrap output must be outside both inputs. The example assumes a
-separate native installation. If this checkout is your native installation,
-use `"$PWD"` as the first argument and a sibling directory for the output.
-Use that output's `stage2` path in the commands below.
+Start from the repository root after [building the native toolchain](#build-the-toolchain).
+Use the same `work` directory and stock SDK from that recipe. The output must
+be new and outside both the native installation and SDK; a directory inside
+this checkout is invalid when this checkout is the native seed.
 
 ```sh
-./cosmo/bootstrap-ape /absolute/native-cosmo-go /absolute/cosmocc-5.1.0 "$PWD/dist/ape-bootstrap"
-export PATH="$PWD/dist/ape-bootstrap/stage2/bin:/absolute/cosmocc-5.1.0/bin:$PATH"
+./cosmo/bootstrap-ape "$PWD" "$work/cosmocc-5.1.0" "$work/ape-bootstrap"
 ```
 
 The destination must be new. Every generation has a separate build cache.
@@ -127,12 +164,17 @@ and SDK inputs from a compressed ZIP. It doesn't install an SDK or invoke
 a C compiler to link programs. It uses normal Go build and module caches
 and writable temporary storage.
 
+To create it, follow [Build the toolchain](#build-the-toolchain),
+[Bootstrap an APE toolchain](#bootstrap-an-ape-toolchain), then the
+[single-file packaging recipe below](#create-the-single-file-compiler).
+
 Without a system APE loader, the shell bootstrap uses `dd` and `gzip` to
 start the bundled loader. On Apple Silicon the bootstrap instead needs `cc`
 to compile the loader if one isn't installed. On FreeBSD, mount `fdescfs`
 at `/dev/fd` so the loader can open the embedded tools.
 
-The same `go.com` built and ran dual-CPU programs with empty caches on
+The earlier single-file compiler, then named `go.com`, built and ran dual-CPU
+programs with empty caches on
 Linux amd64, a Linux arm64 VM, a FreeBSD 14.4 amd64 VM and macOS 26.7.5 on
 Apple Silicon. None needed an external Go installation or Cosmopolitan SDK.
 The FreeBSD-built program ran unchanged on both Linux CPUs. The ARM Linux
@@ -143,14 +185,20 @@ Windows cannot start `/zip` programs through Cosmopolitan's `vfork`-based
 they need into a private temporary directory once per process and remove
 it on normal exit. Source and libraries stay in the archive.
 
-The Windows launch fix built and ran dual-CPU and explicit amd64 programs
-under Wine 11 with a modified Wine server that places DLLs at Windows-like
-addresses. Some cold builds stalled waiting for a child process. Stock Wine
-also stalled during startup. Native Windows needs a retest. From `cmd.exe`,
-use a new output directory:
+Native Windows has an end-to-end application result: from `cmd.exe`, the
+single-file compiler (then named `go.com`) downloaded dependencies, built the
+unmodified `gogauth` application and ran it. The same dual-CPU application
+also ran on Intel Linux and Apple Silicon macOS. This is a user-confirmed
+application result, not a run of the full host test suite.
+
+Separately, Wine 11 built and ran dual-CPU and explicit amd64 programs with
+a modified Wine server that places DLLs at Windows-like addresses. Some cold
+builds stalled waiting for a child; stock Wine also stalled during startup.
+Wine is not native Windows evidence. To run the Windows smoke from `cmd.exe`,
+use a new output directory and the compiler's actual location:
 
 ```bat
-cosmo\tests\single-file.cmd dist\go.exe test-output
+cosmo\tests\single-file.cmd C:\absolute\path\to\go.exe test-output
 ```
 
 Certificate trust belongs to `crypto/x509`, so ordinary compiled applications
@@ -202,8 +250,11 @@ normal Go fault handling outside native calls. It then runs `fixupobj` and
 Go's own debug flags still apply to the program being built. An explicit
 external compiler or `-extld` can still require an external SDK.
 
-Only **creating** the single-file tools needs the private SDK changes in
-[`zipos.patch`](zipos.patch). The directory bootstrap does not need them.
+The private [`zipos.patch`](zipos.patch) SDK serves two purposes: its scoped
+Windows exception repair is required by directory-toolchain distributions and
+ordinary applications using native trust, while its ZIP descriptor and FreeBSD
+launch repairs let the compiler run tools from its own archive. End users of
+`go.exe` need neither an SDK nor these build steps.
 
 - Stock Cosmopolitan 5.1.0 can clear a descriptor's bookkeeping after the
   kernel has reused its number. The patch retires the old entry first.
@@ -211,20 +262,28 @@ Only **creating** the single-file tools needs the private SDK changes in
 - On FreeBSD the SDK must translate the flags for opening shared memory.
   FreeBSD also rejects that type of object as input to `fexecve`. For an
   embedded APE the patch uses the SDK's existing loader via `/dev/fd`.
+- On Windows, the patched signal and early-startup handlers let native calls
+  handle their own exceptions. A scoped bridge restores thread and stack state
+  afterward; the native-call repair is included in generated applications too.
 
-To **create the first file** on Linux, use the directory bootstrap above,
-GNU `patch`, `sha256sum`, Python 3 and the SDK's `zipcopy`.
-Use [Cosmopolitan source at `b498f8ca`](https://github.com/jart/cosmopolitan/tree/b498f8cae7e22a6532206f180765602d59eabf72)
-and the stock SDK to prepare a separate tool-creator SDK. The recipe checks
-the source files and SDK assets, then replaces three objects in each default
-libc archive in the copy. Neither input is modified. Starting from the
-`stage2` directory built above, use new output directories:
+### Create the single-file compiler
+
+To **create `go.exe` from source**, first complete [Build the toolchain](#build-the-toolchain)
+and [Bootstrap an APE toolchain](#bootstrap-an-ape-toolchain). These install the
+prerequisites and produce `"$work/private-sdk"` and `"$work/ape-bootstrap/stage2"`.
+Return to this repository's root, keep the checkout clean and committed, and run:
 
 ```sh
-./cosmo/sdk-zipos /absolute/cosmocc-5.1.0 /absolute/cosmopolitan-source "$PWD/dist/sdk-zipos"
-./cosmo/tests/zipos "$PWD/dist/sdk-zipos" "$PWD/dist/zipos-check"
-./cosmo/single-file "$PWD/dist/ape-bootstrap/stage2" /absolute/cosmocc-5.1.0 "$PWD/dist/sdk-zipos" "$PWD/dist/single-file"
+./cosmo/tests/zipos "$work/private-sdk" "$work/zipos-check"
+./cosmo/single-file "$work/ape-bootstrap/stage2" "$work/cosmocc-5.1.0" "$work/private-sdk" "$work/single-file"
+(cd "$work/single-file" && sha256sum -c go.exe.sha256)
 ```
+
+The private SDK recipe replaces five objects in each default libc archive;
+the single-file packager uses the ZIP repairs for compiler tools and includes
+the Windows native-call repair in the amd64 application archive. Its output is
+`go.exe`, `go.exe.sha256` and `go.exe.inspection.json`; the inspection requires
+valid Go images for both CPUs.
 
 `single-file` builds ten Go commands from a clean committed checkout,
 keeping the compiler's default PGO profile. The SDK notices and licenses
@@ -233,7 +292,7 @@ corresponding-source obligations for the bundled GNU tools before sharing.
 To **use** the resulting file:
 
 ```sh
-compiler="$PWD/dist/single-file/go.exe"
+compiler="$work/single-file/go.exe"
 cd /absolute/path/to/your/main-package
 unset GOROOT GOARCH COSMOPOLITAN_INIT_ZIPOS
 "$compiler" build
@@ -250,8 +309,28 @@ directory instead of attempting the unsupported `chdir` into `/zip`.
 
 The archive's `go.env` sets `GOOS=cosmo` and `GOTOOLCHAIN=local`. Normal
 environment and `go env -w` settings take precedence. Leave `GOARCH` unset
-for both CPU images. Only the single-file package has these defaults;
-the directory layout still uses the external SDK and `GOOS=cosmo`.
+for both CPU images. The single-file package supplies those target defaults;
+with a directory toolchain, select `GOOS=cosmo` yourself and keep its external
+SDK on `PATH`. Both layouts honor the same explicit-architecture rule.
+
+### Tagged builds and releases
+
+Pushing a tag beginning with `v` runs
+[`build-go-exe.yml`](../.github/workflows/build-go-exe.yml). It builds the
+native seed, portable tools and `go.exe` using the pinned inputs above, then
+uploads the compiler as an Actions artifact named `go.exe`. Download the
+artifact from that workflow run to obtain the executable; it does not create
+or attach a GitHub Release asset. Publishing the release download is a separate
+maintainer step.
+
+The workflow's hosted smoke jobs use the same uploaded compiler on Windows
+x64 and on both Intel and Arm Linux/macOS. Each builds an ordinary offline
+Go program with the default target, checks both CPU images and runs it.
+Unix hosts also run the identical Windows-built application and compare its
+hash. The helper is [`cosmo/tests/portable-smoke.py`](tests/portable-smoke.py).
+These jobs describe intended CI coverage, not a claim that a hosted run has
+passed. BSD VM results remain separate evidence; the SDK does not support
+native Windows on Arm.
 
 ### Rebuild the compiler from itself
 
@@ -266,10 +345,10 @@ GOENV=off "$compiler" run /zip/cosmo/rebuild.go "$compiler" ./next.com
 ```
 
 The included Go program rebuilds the driver and every packaged Go tool
-from the embedded sources, then attaches an updated archive. It reuses
-the bundled SDK components, including a small object with the three libc
-repairs for the Go tools only. It needs neither Python nor `zipcopy`.
-This rebuilds the Go toolchain, not GNU binutils or Cosmopolitan itself.
+from the embedded sources, then attaches an updated archive. It reuses the
+bundled SDK components, including the compiler's ZIP repairs and the Windows
+native-call repair for generated applications. It needs neither Python nor
+`zipcopy`. This rebuilds the Go toolchain, not GNU binutils or Cosmopolitan.
 
 On Linux amd64 this rebuilt all ten commands in an offline environment with
 no other Go installation, SDK or C compiler. With an empty build cache,

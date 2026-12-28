@@ -33,6 +33,9 @@ keep the change focused and include relevant tests or reproduction steps.
 State what you tested and on which hosts and CPU architectures. Cosmo Go pull
 requests are not automatically imported into Go's Gerrit review system.
 
+See the [development guide](cosmo/DEVELOPMENT.md) for source builds, tests,
+packaging and known compatibility work.
+
 Changes intended for upstream Go should follow its contribution process
 separately. This fork retains the Go project's copyright notices and, unless
 otherwise noted, the BSD-style license in [LICENSE](LICENSE).
