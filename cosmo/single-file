@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if (($# != 5)); then
-  echo 'usage: cosmo/single-file PORTABLE_GO_ROOT STOCK_SDK PRIVATE_ZIPOS_SDK NEW_OUTPUT_DIRECTORY CORRESPONDING_SOURCE_DIRECTORY' >&2
+  echo 'usage: cosmo/single-file PORTABLE_GO_ROOT STOCK_SDK PRIVATE_ZIPOS_SDK NEW_OUTPUT_DIRECTORY BUILT_DEPENDENCIES_DIRECTORY' >&2
   exit 2
 fi
 root=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -17,7 +17,7 @@ out=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$4")
 (cd "$sdk" && sha256sum -c ZIPOS-SHA256SUMS)
 cmp "$sdk/notices/application.txt" "$root/src/cmd/internal/cosmonotices/runtime.txt"
 [[ $(cat "$sdk/notices/SOURCE_TREE") = $(git -C "$root" rev-parse HEAD^{tree}) ]] || { echo 'Regenerate the private SDK notices from this source tree.' >&2; exit 1; }
-"$root/cosmo/corresponding-source" verify "$stock" "$sources"
+"$root/cosmo/dependencies" verify "$stock" "$sources" "$sdk/notices"
 mkdir -p "$out/goroot/bin" "$out/home" "$out/tmp" "$out/cache"
 git -C "$root" archive HEAD | tar -xf - -C "$out/goroot"
 git -C "$root" rev-parse HEAD >"$out/SOURCE_HEAD"
@@ -27,7 +27,7 @@ for file in src/cmd/cgo/zdefaultcc.go src/cmd/go/internal/cfg/zdefaultcc.go src/
 done
 cp -a "$seed/pkg" "$out/goroot/"
 cp "$seed/bin/go" "$out/goroot/bin/go"
-clean=(env -i "HOME=$out/home" "TMPDIR=$out/tmp" "GOCACHE=$out/cache" GOENV=off GOTOOLCHAIN=local GOTELEMETRY=off "GOROOT=$out/goroot" "PATH=$sdk/bin:/usr/bin:/bin")
+clean=(env -i "HOME=$out/home" "TMPDIR=$out/tmp" "GOCACHE=$out/cache" GOENV=off GOTOOLCHAIN=local GOTELEMETRY=off "GOMAXPROCS=${COSMO_JOBS:-2}" "GOROOT=$out/goroot" "PATH=$sdk/bin:/usr/bin:/bin")
 tools=(compile asm link export preprofile vet test2json cover gofmt go)
 for name in "${tools[@]}"; do
   echo "Building portable $name"

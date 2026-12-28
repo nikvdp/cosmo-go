@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 
 // Rebuild the Go commands in a single-file distribution, keeping its SDK
-// and source archive. Run with go.exe run /zip/cosmo/rebuild.go go.exe new.exe.
+// and dependency manifest. Run with go.exe run /zip/cosmo/rebuild.go go.exe new.exe.
 package main
 
 import (

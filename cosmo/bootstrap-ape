@@ -27,7 +27,7 @@ cp -L "$native/bin/go" "$out/seed/bin/go"
 env -u GOROOT GOENV=off GOTOOLCHAIN=local "$native/bin/go" env GOVERSION >"$out/seed/VERSION"
 sha256sum "$native/bin/go" >"$out/native-go.sha256"
 (cd "$sdk" && sha256sum -c "$root/cosmo/sdk.sha256") >"$out/sdk-verification.log"
-clean=(env -i "HOME=$out/home" "TMPDIR=$out/tmp" GOENV=off GOTOOLCHAIN=local GOTELEMETRY=off "PATH=$sdk/bin:/usr/bin:/bin")
+clean=(env -i "HOME=$out/home" "TMPDIR=$out/tmp" GOENV=off GOTOOLCHAIN=local GOTELEMETRY=off "GOMAXPROCS=${COSMO_JOBS:-2}" "PATH=$sdk/bin:/usr/bin:/bin")
 make_root() {
   local dest=$1
   mkdir -p "$dest/bin" "$dest/pkg/include" "$dest/pkg/tool/linux_amd64" "$dest/pkg/tool/linux_arm64"

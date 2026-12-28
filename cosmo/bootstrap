@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (($#)); then
+  echo 'usage: ./cosmo/bootstrap' >&2
+  exit 2
+fi
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+[[ $(uname -s) = Linux && $(uname -m) = x86_64 ]] || { echo 'Source bootstrap currently requires Linux amd64.' >&2; exit 1; }
+for tool in bash git python3 make patch unzip sha256sum cc c++ tar; do
+  command -v "$tool" >/dev/null || { echo "Install the documented build prerequisite: $tool" >&2; exit 1; }
+done
+python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else "Python 3.12 or newer is required.")'
+[[ -z $(git -C "$root" status --porcelain --untracked-files=normal) ]] || { echo 'Commit or set aside source changes before bootstrapping; this command builds the current committed checkout.' >&2; exit 1; }
+bootstrap=${GOROOT_BOOTSTRAP:-}
+if [[ -z "$bootstrap" ]]; then
+  if [[ -x /usr/local/go/bin/go ]]; then bootstrap=/usr/local/go; else bootstrap=$(env -u GOROOT GOENV=off GOTOOLCHAIN=local go env GOROOT); fi
+fi
+bootstrap=$(cd "$bootstrap" && pwd -P)
+[[ -x "$bootstrap/bin/go" && "$bootstrap" != "$root" ]] || { echo 'Supply a native Go 1.26+ installation through GOROOT_BOOTSTRAP or PATH.' >&2; exit 1; }
+jobs=${COSMO_JOBS:-2}
+[[ $jobs =~ ^[1-9][0-9]*$ ]] || { echo 'COSMO_JOBS must be a positive integer.' >&2; exit 1; }
+head=$(git -C "$root" rev-parse HEAD)
+mkdir -p "$root/dist"
+work=$root/dist/.bootstrap
+lock=$root/dist/.bootstrap-lock
+mkdir "$lock" 2>/dev/null || { echo "Another bootstrap owns $lock; remove it only after that process has stopped." >&2; exit 1; }
+printf '%s\n' "$$" >"$lock/pid"
+trap 'rm -f "$lock/pid"; rmdir "$lock"' EXIT
+if [[ -e "$work" ]]; then
+  [[ -d "$work" && ! -L "$work" && -f "$work/OWNER" && $(cat "$work/OWNER") = "$root" ]] || { echo "Refusing to replace unrecognized bootstrap work: $work" >&2; exit 1; }
+  rm -rf -- "$work"
+fi
+mkdir "$work"
+printf '%s\n' "$root" >"$work/OWNER"
+cache=${XDG_CACHE_HOME:-${HOME:?HOME must be set}/.cache}/cosmo-go/downloads
+mkdir -p "$cache" "$work/home" "$work/tmp" "$work/native-cache"
+# Native bootstrap writes generated files, so build an exact private checkout.
+git clone --quiet --shared --no-checkout "$root" "$work/project"
+git -C "$work/project" checkout --quiet --detach "$head"
+project=$work/project
+printf '\nFetching verified build inputs\n'
+"$project/cosmo/dependencies" prepare "$work/dependencies" "$cache"
+sdk=$work/dependencies/sdk
+source=$work/dependencies/source/cosmopolitan-3b5cef4ad7a0c6b5e7517491d97eaeae9565278c
+"$project/cosmo/sdk-zipos" "$sdk" "$source" "$work/private-sdk"
+printf '\nBuilding native seed\n'
+env -u GOOS -u GOARCH -u GOROOT -u GOFLAGS -u GOEXPERIMENT -u GOWORK -u CGO_ENABLED \
+  HOME="$work/home" TMPDIR="$work/tmp" GOCACHE="$work/native-cache" GOMAXPROCS="$jobs" \
+  GOENV=off GOTOOLCHAIN=local GOTELEMETRY=off \
+  "$project/cosmo/build" "$bootstrap" "$work/private-sdk"
+printf '\nBootstrapping portable Go tools\n'
+COSMO_JOBS="$jobs" "$project/cosmo/bootstrap-ape" "$project" "$sdk" "$work/portable"
+rm -rf -- "$work/portable/seed" "$work/portable/stage1" "$work/portable/cache-seed" \
+  "$work/portable/cache-self" "$work/portable/cache-app" "$work/native-cache"
+printf '\nBuilding source-backed portable linkers\n'
+"$project/cosmo/dependencies" build "$sdk" "$work/dependencies" "$jobs" "$work/private-sdk/notices"
+printf '\nPackaging standalone compiler\n'
+COSMO_JOBS="$jobs" "$project/cosmo/single-file" "$work/portable/stage2" "$sdk" "$work/private-sdk" "$work/package" "$work/dependencies"
+# Install only after the complete build and artifact checks succeed.
+for file in go.exe.sha256 go.exe.inspection.json SOURCE_MANIFEST.json; do
+  src=$work/package/$file
+  [[ $file != SOURCE_MANIFEST.json ]] || src=$work/dependencies/$file
+  cp "$src" "$root/dist/.$file.new"
+done
+cp "$work/package/go.exe" "$root/dist/.go.exe.new"
+chmod +x "$root/dist/.go.exe.new"
+for file in go.exe.sha256 go.exe.inspection.json SOURCE_MANIFEST.json; do
+  mv -f "$root/dist/.$file.new" "$root/dist/$file"
+done
+mv -f "$root/dist/.go.exe.new" "$root/dist/go.exe"
+rm -rf -- "$work"
+printf '\nBuilt %s/dist/go.exe\nVerified downloads remain in %s\n' "$root" "$cache"
