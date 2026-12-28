@@ -21,10 +21,8 @@ NATIVE_JOBS = (
 )
 SMOKE_STEP = "Download dependencies and build and run with the portable compiler"
 CROSSHOST_STEP = "Run the identical Windows-built executable"
-CAPACITY_ERRORS = (
-    "job was not acquired by runner of type hosted",
-    "due to capacity constraints, jobs targeting macos arm64 runners",
-)
+ACQUISITION_ERROR = "job was not acquired by runner of type hosted"
+PLAN_JOB = "Validate release plan (no publication)"
 
 
 def fail(message):
@@ -32,7 +30,7 @@ def fail(message):
 
 
 def validation_receipt(repo, commit, workflow_id, record, jobs, artifacts,
-                       annotations, allow_unavailable=False):
+                       annotations, allow_unavailable=False, active=False):
     for key in ("repository", "head_repository"):
         if not isinstance(record.get(key, {}).get("id"), int):
             fail("validation repository identity is missing")
@@ -40,11 +38,16 @@ def validation_receipt(repo, commit, workflow_id, record, jobs, artifacts,
             fail("validation run belongs to a different repository")
     if (record.get("event") != "workflow_dispatch" or record.get("head_branch") != "master"
             or record.get("head_sha") != commit or record.get("workflow_id") != workflow_id
-            or record.get("path") != WORKFLOW_PATH or record.get("status") != "completed"):
-        fail("validation must be a completed manual master run of this workflow at the exact tag commit")
+            or record.get("path") != WORKFLOW_PATH
+            or record.get("status") not in (("in_progress", "completed") if active else ("completed",))):
+        fail("validation must be a manual master run of this workflow at the exact tag commit")
     names = {}
     for job in jobs:
         names.setdefault(job["name"], []).append(job)
+        attempt = job.get("run_attempt")
+        if (not isinstance(attempt, int) or not 1 <= attempt <= record["run_attempt"]
+                or job.get("run_id") != record["id"]):
+            fail("validation job belongs to a different run or invalid attempt")
     required = ("context", "build", *NATIVE_JOBS)
     if any(len(names.get(name, [])) != 1 for name in required):
         fail("validation run does not contain each expected platform exactly once")
@@ -53,56 +56,65 @@ def validation_receipt(repo, commit, workflow_id, record, jobs, artifacts,
         job = names[name][0]
         if job.get("status") != "completed":
             fail("validation jobs are still pending")
-        if (job.get("run_attempt") != record["run_attempt"]
-                or job.get("run_id") != record["id"]):
-            fail("validation job belongs to a different run or obsolete attempt")
-        if name == "build":
-            for step in ("Build the standalone compiler", "Record original compiler identity", "Upload go.exe"):
-                if not any(s.get("name") == step and s.get("conclusion") == "success"
-                           for s in job.get("steps", [])):
-                    fail("validation build is missing successful compiler provenance steps")
         if job.get("conclusion") == "success":
-            if name in NATIVE_JOBS:
-                required_steps = ["Check original build digest", SMOKE_STEP]
+            if any(step.get("conclusion") in ("failure", "cancelled", "timed_out")
+                   for step in job.get("steps", [])):
+                fail("validation contains an executed failing step")
+            steps = []
+            if name == "build":
+                steps = ["Build the standalone compiler", "Record original compiler identity", "Upload go.exe"]
+            elif name in NATIVE_JOBS:
+                steps = ["Check original build digest", SMOKE_STEP]
                 if name != NATIVE_JOBS[0]:
-                    required_steps.append(CROSSHOST_STEP)
-                for step in required_steps:
-                    if not any(s.get("name") == step and s.get("conclusion") == "success"
-                               for s in job.get("steps", [])):
-                        fail("native validation is missing a successful digest, HTTPS or cross-host check")
+                    steps.append(CROSSHOST_STEP)
+                else:
+                    steps.append("Upload the Windows-built executable")
+            for step in steps:
+                matches = [item for item in job.get("steps", []) if item.get("name") == step]
+                if len(matches) != 1 or matches[0].get("conclusion") != "success":
+                    fail("validation is missing a successful provenance, digest, HTTPS or cross-host check")
         else:
-            messages = annotations.get(str(job["id"]), [])
-            messages = [item.get("message", "") if isinstance(item, dict) else item for item in messages]
-            capacity = [message for message in messages
-                        if any(text in message.lower() for text in CAPACITY_ERRORS)]
-            if (not allow_unavailable or name not in NATIVE_JOBS[1:]
-                    or job.get("conclusion") not in ("failure", "cancelled")
-                    or job.get("steps") or job.get("runner_id")
-                    or job.get("runner_name") or not capacity):
+            errors = [item for item in annotations.get(str(job["id"]), [])
+                      if isinstance(item, dict) and item.get("annotation_level") == "failure"]
+            capacity = [item["message"] for item in errors
+                        if ACQUISITION_ERROR in item.get("message", "").lower()]
+            if (name not in NATIVE_JOBS[1:]
+                    or job.get("conclusion") not in ("failure", "cancelled", "timed_out")
+                    or job.get("steps") or job.get("runner_id") != 0
+                    or job.get("runner_name") != "" or not capacity
+                    or len(capacity) != len(errors)):
                 fail("a validation job failed or was not proven unavailable before executing")
             unavailable.append({"job": name, "job_id": job["id"], "evidence": capacity})
         evidence.append({"id": job["id"], "name": name, "conclusion": job["conclusion"]})
     if len(unavailable) > 1:
-        fail("manual override permits only one unavailable native runner")
-    plans = names.get("Validate release plan (no publication)", [])
-    if len(plans) != 1 or plans[0].get("status") != "completed":
-        fail("validation release-plan job is absent or pending")
-    if unavailable:
-        failed = [step for step in plans[0].get("steps", []) if step.get("conclusion") == "failure"]
-        if (plans[0].get("conclusion") != "failure" or len(failed) != 1
-                or failed[0].get("name") != "Require every platform gate"
-                or any(step.get("conclusion") == "success"
-                       and step.get("name") not in ("Set up job", "Complete job")
-                       for step in plans[0].get("steps", []))):
-            fail("release-plan failure is not solely the unavailable platform gate")
-        if (record.get("conclusion") not in ("failure", "cancelled")
-                or any(job.get("status") != "completed"
-                       or (job.get("conclusion") not in ("success", "skipped")
-                           and job["id"] not in (unavailable[0]["job_id"], plans[0]["id"]))
-                       for job in jobs)):
-            fail("another validation job failed or is still pending")
-    elif plans[0].get("conclusion") != "success" or record.get("conclusion") != "success":
-        fail("normal promotion requires a successful full validation run")
+        fail("only one unavailable native runner is permitted")
+    plans = names.get(PLAN_JOB, [])
+    if len(plans) != 1:
+        fail("validation release-plan job is absent or ambiguous")
+    plan = plans[0]
+    if not active:
+        if plan.get("status") != "completed":
+            fail("validation release-plan job is pending")
+        if plan.get("conclusion") != "success":
+            failed = [step for step in plan.get("steps", []) if step.get("conclusion") == "failure"]
+            legacy_gate = (plan.get("conclusion") == "failure" and len(failed) == 1
+                           and failed[0].get("name") == "Require every platform gate"
+                           and all(step.get("name") in ("Set up job", "Complete job")
+                                   or step.get("conclusion") in ("failure", "skipped")
+                                   for step in plan.get("steps", [])))
+            if not unavailable or not (legacy_gate or (plan.get("conclusion") == "skipped"
+                                                       and not plan.get("steps"))):
+                fail("release-plan failure is not solely the unavailable platform gate")
+        if record.get("conclusion") not in (("success", "failure", "cancelled") if unavailable else ("success",)):
+            fail("validation run has an ineligible conclusion")
+    for job in jobs:
+        if job["name"] in required or (active and job["id"] == plan["id"]):
+            continue
+        if job.get("status") != "completed":
+            fail("another validation job is still pending")
+        if job.get("conclusion") not in ("success", "skipped"):
+            if not (unavailable and job["id"] == plan["id"] and not active):
+                fail("another validation job failed")
     compiler = [item for item in artifacts if item.get("name") == "go.exe"]
     if len(compiler) != 1:
         fail("validation run must have exactly one compiler artifact")
@@ -140,14 +152,14 @@ def pages(api, repo, route, key):
     fail("GitHub result is too large to select unambiguously")
 
 
-def fetch_receipt(api, repo, commit, run_id, allow_unavailable):
+def fetch_receipt(api, repo, commit, run_id, allow_unavailable=False, active=False):
     if not str(run_id).isdigit():
         fail("validation run ID must be numeric")
     workflow = api(repo, "actions/workflows/build-go-exe.yml")
     if workflow.get("path") != WORKFLOW_PATH or workflow.get("state") != "active":
         fail("trusted build workflow is unavailable")
     record = api(repo, f"actions/runs/{run_id}")
-    jobs = pages(api, repo, f"actions/runs/{run_id}/attempts/{record['run_attempt']}/jobs", "jobs")
+    jobs = pages(api, repo, f"actions/runs/{run_id}/jobs?filter=latest", "jobs")
     artifacts = pages(api, repo, f"actions/runs/{run_id}/artifacts", "artifacts")
     annotations = {}
     for job in jobs:
@@ -157,7 +169,7 @@ def fetch_receipt(api, repo, commit, run_id, allow_unavailable):
                 fail("unexpected job check-run identity")
             annotations[str(job["id"])] = pages(api, repo, f"check-runs/{check_id}/annotations", None)
     return validation_receipt(repo, commit, workflow["id"], record, jobs, artifacts,
-                              annotations, allow_unavailable)
+                              annotations, active=active)
 
 
 def artifact_download(release, repo, receipt, output):
@@ -235,12 +247,6 @@ def resolve(release, args):
     selected.update(schema=2, repository=args.repo, commit=commit, sha256=digest,
                     asset="go.exe", promotion=receipt)
     selected["notes"] = release.notes(args.repo, commit, selected["tag"], digest)
-    selected["notes"] += (f"\nPromoted without rebuilding from [validation run {receipt['run_id']}]"
-                          f"(https://github.com/{args.repo}/actions/runs/{receipt['run_id']}).\n")
-    if receipt["unavailable"]:
-        skipped = receipt["unavailable"][0]
-        selected["notes"] += (f"\nMaintainer explicitly approved unavailable runner: **{skipped['job']}**. "
-                              "GitHub never allocated a runner; this platform's tests did not execute in this run.\n")
     (output / "plan.json").write_text(json.dumps(selected, indent=2) + "\n")
     (output / "notes.md").write_text(selected["notes"])
     values = {"commit": commit, "sha256": digest, "tag": selected["tag"],

@@ -385,8 +385,11 @@ rerunning the native tests. If no complete matching validation run or retained
 artifact exists, run validation for that commit first.
 
 Publication uses a separate job with permission to write repository contents.
-It uploads the tested, raw `go.exe`, not a ZIP or a rebuilt executable; its
-SHA-256 is displayed in the release notes. The upload is checked while the
+It uploads the tested, raw `go.exe`, not a ZIP or a rebuilt executable. The
+release body contains the download, Quickstart and known-limitations links,
+plus the tagged `DEPENDENCIES.md` source-and-license inventory. The compiler's
+SHA-256 and validation evidence remain in the Actions summary and retained
+plan, not the reader-facing release body. The upload is checked while the
 release is still a draft, then the release becomes public and its download is
 checked again. Stable tags become the latest release; a tag with a hyphen
 before any `+` metadata, such as `v0.0.2-rc.1`, is a prerelease and does not.
@@ -405,12 +408,11 @@ tagged commit again before promotion; the release workflow cannot recreate
 the old bytes from a checksum. Promotion refuses an artifact from another
 repository, workflow, source commit or run attempt.
 
-The run summary, compiler artifact's `SOURCE.txt` and release notes identify
-the executable's SHA-256 and link to the exact repository revision, its build
-instructions and its generated `DEPENDENCIES.md`. These immutable links point
-to the source used for that binary, not the moving `master` branch. The first
-release does not turn Go's inherited history into a changelog; later releases
-summarize project changes since the preceding applicable version tag.
+The run summary and compiler artifact's `SOURCE.txt` identify the executable's
+SHA-256 and exact repository revision. Release notes link to the tagged
+`DEPENDENCIES.md`; that inventory identifies third-party sources and licenses.
+The compiler also embeds its source manifest, third-party notices and license
+texts. Release notes do not include generated commit dumps or CI reports.
 
 Users need only the executable. Developers can check out that revision and
 run the bootstrap to collect the exact upstream sources and build it themselves.

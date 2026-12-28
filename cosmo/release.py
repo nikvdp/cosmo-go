@@ -63,33 +63,17 @@ def identity(repo, commit):
 
 def notes(repo, commit, tag, digest):
     root = f"https://github.com/{repo}"
-    source = f"{root}/tree/{commit}"
-    lines = [f"# Cosmo Go {tag or 'validation build'}", "",
-             "Download **go.exe** below. The same compiler runs on Windows, Linux and macOS.",
-             "No installation or separate SDK is required.", "",
-             f"SHA-256: `{digest}`", "",
-             f"[Exact source]({source}) · "
-             f"[Build instructions]({root}/blob/{commit}/cosmo/DEVELOPMENT.md#one-command-build) · "
-             f"[Third-party sources and licenses]({root}/blob/{commit}/DEPENDENCIES.md)"]
-    if tag:
-        lines += ["", f"[Download go.exe]({root}/releases/download/{quote(tag, safe='')}/go.exe)"]
-    previous = None
-    for candidate in run("git", "tag", "--merged", commit, "--sort=-creatordate").splitlines():
-        if candidate == tag or not candidate.startswith("v"):
-            continue
-        old = run("git", "rev-parse", "--verify", f"refs/tags/{candidate}^{{commit}}")
-        if old != commit:
-            previous = candidate
-            break
-    lines += ["", "## Changes", ""]
-    if previous:
-        changes = run("git", "log", "--first-parent", "--no-merges", "-30",
-                      "--format=- %s (%h)", f"refs/tags/{previous}..{commit}")
-        lines += [changes or "No additional commits since the previous version tag.", "",
-                  f"[Compare with {previous}]({root}/compare/{quote(previous, safe='')}...{commit})"]
-    else:
-        lines += ["First Cosmo Go release. See the project documentation for the portable compiler, supported platforms and known limitations."]
-    return "\n".join(lines) + "\n"
+    revision = quote(tag or commit, safe="")
+    download = (f"{root}/releases/download/{revision}/go.exe" if tag
+                else f"{root}/actions")
+    return (f"**[Download go.exe]({download})**\n\n"
+            "The same compiler runs on Windows, Linux and macOS. No installation required.\n\n"
+            "From your Go project's directory:\n\n"
+            "```sh\n./go.exe build -o app.com .\n```\n\n"
+            "That's it. Copy `app.com` to another machine and run it.\n\n"
+            "This is an experimental release. Bug reports and feedback are very welcome!\n\n"
+            f"[Quickstart]({root}#quickstart) · [Known limitations]({root}#known-limitations) · "
+            f"[Source and dependencies]({root}/blob/{revision}/DEPENDENCIES.md)\n")
 
 
 def plan(args):

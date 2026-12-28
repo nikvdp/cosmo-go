@@ -77,51 +77,32 @@ class ReleaseTests(unittest.TestCase):
             release.plan(args)
         run.assert_not_called()
 
-    def test_dry_plan_and_history(self):
-        repo = self.root / "project"
-        repo.mkdir()
-        tick = 0
-        def git(*args):
-            nonlocal tick
-            tick += 1
-            stamp = f"{1700000000 + tick} +0000"
-            env = dict(os.environ, GIT_AUTHOR_DATE=stamp, GIT_COMMITTER_DATE=stamp)
-            return subprocess.check_output(["/usr/bin/git", "-C", str(repo), *args], text=True, env=env).strip()
-        git("init", "-q")
-        git("config", "user.email", "release-test@example.invalid")
-        git("config", "user.name", "Local release test")
-        git("commit", "-q", "--allow-empty", "-m", "inherited upstream change")
-        git("tag", "go1.27.0")
-        git("commit", "-q", "--allow-empty", "-m", "portable compiler begins")
-        git("tag", "v0.0.1")
-        first = git("rev-parse", "HEAD")
-        original = release.run
-        def local_run(*args, **kwargs):
-            self.assertEqual(args[0], "git")
-            return original("/usr/bin/git", "-C", str(repo), *args[1:], **kwargs)
-        with patch.object(release, "run", side_effect=local_run):
-            notes = release.notes("example/cosmo-go", first, "v0.0.1", self.sha)
-            self.assertIn("First Cosmo Go release", notes)
-            self.assertNotIn("inherited upstream change", notes)
-            previous = "v0.0.1"
-            for tag in ("v1", "v2", "v10", "vbuild/next+meta", "vbuild/(next)#%"):
-                git("commit", "-q", "--allow-empty", "-m", f"portable fix for {tag}")
-                git("tag", tag)
-                args = self.arguments(tag, "workflow_dispatch")
-                args.commit = git("rev-parse", "HEAD")
-                args.output = str(self.root / tag)
-                with contextlib.redirect_stdout(io.StringIO()):
-                    release.plan(args)
-                data = json.loads((Path(args.output) / "plan.json").read_text())
-                self.assertFalse(data["publish"])
-                self.assertIn(f"portable fix for {tag}", data["notes"])
-                self.assertIn(f"Compare with {previous}", data["notes"])
-                self.assertIn("/compare/" + release.quote(previous, safe="") + "...", data["notes"])
-                self.assertNotIn("inherited upstream change", data["notes"])
-                self.assertIn(args.commit, data["notes"])
-                self.assertIn(self.sha, data["notes"])
-                self.assertIn("/releases/download/" + release.quote(tag, safe="") + "/go.exe", data["notes"])
-                previous = tag
+    def test_exact_release_body_and_nonpublishing_plan(self):
+        for repo in ("nikvdp/cosmo-go", "example/fork"):
+            for tag in ("v0.0.1", "v2", "vbuild/(next)#%"):
+                root = f"https://github.com/{repo}"
+                encoded = release.quote(tag, safe="")
+                expected = (
+                    f"**[Download go.exe]({root}/releases/download/{encoded}/go.exe)**\n\n"
+                    "The same compiler runs on Windows, Linux and macOS. No installation required.\n\n"
+                    "From your Go project's directory:\n\n"
+                    "```sh\n./go.exe build -o app.com .\n```\n\n"
+                    "That's it. Copy `app.com` to another machine and run it.\n\n"
+                    "This is an experimental release. Bug reports and feedback are very welcome!\n\n"
+                    f"[Quickstart]({root}#quickstart) · "
+                    f"[Known limitations]({root}#known-limitations) · "
+                    f"[Source and dependencies]({root}/blob/{encoded}/DEPENDENCIES.md)\n")
+                with self.subTest(repo=repo, tag=tag), patch.object(release, "run") as run:
+                    self.assertEqual(release.notes(repo, self.commit, tag, self.sha), expected)
+                run.assert_not_called()
+        args = self.arguments(event="workflow_dispatch")
+        args.ref = "refs/heads/master"
+        with patch.object(release, "run", return_value=self.commit), contextlib.redirect_stdout(io.StringIO()):
+            release.plan(args)
+        data = json.loads((Path(args.output) / "plan.json").read_text())
+        self.assertFalse(data["publish"])
+        self.assertEqual((data["commit"], data["sha256"]), (self.commit, self.sha))
+        self.assertEqual((Path(args.output) / "notes.md").read_text(), data["notes"])
 
     def publisher(self, tag="v0.0.1", corrupt=False, moved=False):
         args = self.arguments(tag)
@@ -152,6 +133,8 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(command[3], tag)
             if action == "create":
                 self.assertIn("--draft", command)
+                self.assertEqual(command[command.index("--title") + 1], f"Cosmo Go {tag}")
+                self.assertNotIn("--generate-notes", command)
                 self.assertIn("--latest=false", command)
                 state["created"] = True
             elif action == "download":
