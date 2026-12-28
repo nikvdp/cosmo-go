@@ -1,35 +1,38 @@
-# Contributing to Go
+# Contributing to Cosmo Go
 
-Go is an open source project.
+Cosmo Go is a fork of the Go toolchain that targets Cosmopolitan APE
+executables. Report Cosmo Go bugs and propose changes in this repository.
 
-It is the work of hundreds of contributors. We appreciate your help!
+## Reporting issues
 
-## Before filing an issue
+For vulnerabilities, follow [SECURITY.md](SECURITY.md) instead of opening a
+public issue.
 
-If you are unsure whether you have found a bug, please consider asking in the [golang-nuts mailing
-list](https://groups.google.com/forum/#!forum/golang-nuts) or [other forums](https://golang.org/help/) first. If
-the behavior you are seeing is confirmed as a bug or issue, it can easily be re-raised in the issue tracker.
+For other issues, include:
 
-## Filing issues
+1. The Cosmo Go version (`go.com version`, or `go version` for a directory installation).
+2. The host operating system, CPU architecture and shell used to build.
+3. The exact build command and relevant environment settings (`go.com env -changed`).
+4. The operating system and CPU architecture where the executable runs or fails.
+5. A small reproducer, expected behavior and actual output.
 
-Sensitive security-related issues should be reported to [security@golang.org](mailto:security@golang.org).
-See the [security policy](https://golang.org/security) for details.
+Remove credentials, private paths and other sensitive information from reports.
+If available, include the compiler checksum or source commit. For portability
+issues, include the executable checksum and say whether it is the same file on
+each host.
 
-The recommended way to file an issue is by running `go bug`.
-Otherwise, when filing an issue, make sure to answer these five questions:
-
-1. What version of Go are you using (`go version`)?
-2. What operating system and processor architecture are you using?
-3. What did you do?
-4. What did you expect to see?
-5. What did you see instead?
-
-For change proposals, see [Proposing Changes To Go](https://go.dev/s/proposal-process).
+Do not use `go bug` to file Cosmo Go issues: it targets the upstream Go tracker.
+If an issue also reproduces with an unmodified upstream Go toolchain on a
+supported target, follow the [upstream Go contribution guidance](https://go.dev/doc/contribute)
+and link the reports when appropriate. If unsure, start here.
 
 ## Contributing code
 
-Please read the [Contribution Guidelines](https://golang.org/doc/contribute.html) before sending patches.
+Open a pull request against `master` in this repository. Explain the problem,
+keep the change focused and include relevant tests or reproduction steps.
+State what you tested and on which hosts and CPU architectures. Cosmo Go pull
+requests are not automatically imported into Go's Gerrit review system.
 
-Unless otherwise noted, the Go source files are distributed under
-the BSD-style license found in the LICENSE file.
-
+Changes intended for upstream Go should follow its contribution process
+separately. This fork retains the Go project's copyright notices and, unless
+otherwise noted, the BSD-style license in [LICENSE](LICENSE).

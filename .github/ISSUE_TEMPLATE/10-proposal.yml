@@ -1,15 +1,16 @@
-name: Proposals
-description: New external API or other notable changes
-title: "proposal: import/path: proposal title"
-labels: ["Proposal"]
+name: Cosmo Go change proposal
+description: Suggest a change to Cosmo Go's portability or toolchain
+title: "proposal: component: proposal title"
 body:
   - type: markdown
     attributes:
-      value: "Our proposal process is documented here: https://go.dev/s/proposal-process"
+      value: |
+        Use this form for changes to Cosmo Go. General Go language changes and upstream services have their own upstream processes.
+        Do not include undisclosed vulnerabilities; follow SECURITY.md in this repository.
   - type: textarea
     id: proposal-details
     attributes:
-      label: "Proposal Details"
-      description: "Please provide the details of your proposal here."
+      label: Proposal
+      description: Describe the problem, proposed behavior, affected hosts and compatibility implications.
     validations:
       required: true

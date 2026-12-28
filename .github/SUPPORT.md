@@ -1,14 +1,14 @@
-Unlike many projects on GitHub, the Go project does not use its bug tracker for general discussion or asking questions.
-We only use our bug tracker for tracking bugs and tracking proposals going through the [Proposal Process](https://go.dev/s/proposal-process).
+# Cosmo Go support
 
-For asking questions, see:
+Use this repository's issue tracker for Cosmo Go questions, portability problems
+and bug reports. Include the host operating system, CPU architecture, shell,
+compiler version and exact commands. See [CONTRIBUTING.md](../CONTRIBUTING.md)
+for reporting and contribution guidance.
 
-* [The golang-nuts mailing list](https://groups.google.com/d/forum/golang-nuts)
+For vulnerabilities, follow [SECURITY.md](../SECURITY.md); do not disclose
+details publicly.
 
-* [The Go Forum](https://forum.golangbridge.org/), a web-based forum
-
-* [Gophers Slack](https://gophers.slack.com), use the [invite app](https://invite.slack.golangbridge.org/) for access
-
-* [Stack Overflow](https://stackoverflow.com/questions/tagged/go) with questions tagged "go"
-
-* **IRC** channel #go-nuts on Libera
+For general Go questions unrelated to this fork, see the
+[upstream Go help resources](https://go.dev/help/). If a bug reproduces with an
+unmodified upstream Go toolchain on a supported target, use the upstream Go
+reporting process. If unsure whether a problem is specific to Cosmo Go, ask here.
