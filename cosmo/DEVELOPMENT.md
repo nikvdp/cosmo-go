@@ -403,9 +403,26 @@ Users need only the executable. Developers can check out that revision and
 run the bootstrap to collect the exact upstream sources and build it themselves.
 No custom source tarball, second repository or submodule is required.
 
-These checks are the workflow's intended coverage, not evidence that hosted
-jobs have already passed. BSD VM results remain separate; GitHub has no
-standard BSD runner, and the SDK does not support native Windows on Arm.
+The first hosted validation run,
+[`52299119527`](https://github.com/nikvdp/cosmo-go/actions/runs/52299119527),
+passed on all five native configurations from revision
+`05d640678e70adfa5843793dead013cb54aa0460`. The manually dispatched run took
+31 minutes 16 seconds, including a 25 minute 34 second compiler build.
+It verified the pinned HTTPS dependency and its checksums, default dual-CPU
+builds, expected runtime output and embedded licenses. Every Unix runner also
+executed the identical Windows-built program with its original SHA-256.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `go.exe` | `02d3f91d2244352528b45e5ab64247c15e83689d49148da98c4b960b279b9d60` |
+| Windows-built probe | `9e0357e58491d626a575f5515bca42d8d35858134acbfdbe2f1a5db96d6ccc68` |
+
+Release preparation passed; publication was skipped as intended for a manual
+run. This validates those compiler bytes and the smoke program, not the full
+historical application suite or a tagged release publication. BSD VM results
+remain separate; GitHub has no standard BSD runner, and the SDK does not
+support native Windows on Arm. Intel macOS HTTPS passed using the bundled
+certificate roots; this does not add native Keychain support.
 
 ### Redistribution
 

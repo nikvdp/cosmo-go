@@ -121,8 +121,15 @@ to the Go runtime so it can be translated for the host OS.
 
 ### Where does the compiler run?
 
-Most anywhere. `go.exe` has successfully built programs on Linux (amd64 and
-arm64), FreeBSD (amd64), macOS (Apple Silicon) and Windows (amd64).
+We tried the same `go.exe` on Windows (amd64), Linux (amd64 and arm64)
+and macOS (Intel and Apple Silicon). On all five machines it downloaded a
+Go module over HTTPS, verified its checksums, and built and ran a program
+that used it.
+
+Then we took the executable built on Windows and ran it on the other four
+machines. [Same file, same SHA-256, five native runners.](https://github.com/nikvdp/cosmo-go/actions/runs/52299119527)
+
+We've also built programs on FreeBSD (amd64).
 
 ### Where have the programs run?
 
@@ -138,8 +145,6 @@ below. Each program used the same executable in all eight environments.
 | OpenBSD and NetBSD | amd64 | Full-system VMs |
 | Wine 11 | amd64 | Wine on Linux, not Windows itself |
 
-A separate build-and-run test passed on native Windows (amd64).
-
 ## Known limitations
 
 - **Pure Go only for now.** General cgo support and shared libraries aren't
@@ -148,8 +153,8 @@ A separate build-and-run test passed on native Windows (amd64).
   starting the loader can require a C compiler. See the
   [host requirements](cosmo/DEVELOPMENT.md#build-a-single-file-go-command).
 - **Windows on Arm.** The current SDK supports native Windows on amd64 only.
-- **Intel Macs.** Untested so far. The current SDK can't load the Keychain
-  APIs there, so HTTPS uses bundled roots by default.
+- **Intel Macs.** HTTPS works, but the current SDK can't load the Keychain
+  APIs there. Cosmo Go uses bundled certificate roots instead.
 - **SQLite:** [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite)
   passed its tests in all eight environments listed above.
   [ncruces/go-sqlite3](https://github.com/ncruces/go-sqlite3) passed its tests
