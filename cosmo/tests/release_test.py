@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Local release decisions and staging checks; never contacts a forge."""
+import contextlib
+import hashlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+SPEC = importlib.util.spec_from_file_location("release", Path(__file__).parents[1] / "release.py")
+release = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(release)
+
+
+class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.file = self.root / "go.exe"
+        self.file.write_bytes(b"verified compiler bytes\n")
+        self.sha = hashlib.sha256(self.file.read_bytes()).hexdigest()
+        self.commit = "a" * 40
+
+    def arguments(self, tag="v0.0.1", event="push"):
+        return SimpleNamespace(event=event, ref=f"refs/tags/{tag}",
+                               repo="example/cosmo-go", commit=self.commit,
+                               sha256=self.sha, file=str(self.file),
+                               output=str(self.root / "prepared"),
+                               plan=str(self.root / "plan.json"),
+                               build_result="success", windows_result="success",
+                               unix_result="success")
+
+    def plan_data(self, args):
+        return dict(release.context(args.event, args.ref), schema=1,
+                    repository=args.repo, commit=args.commit,
+                    sha256=args.sha256, asset="go.exe", notes="Release notes\n",
+                    gates={name: "success" for name in ("build", "windows", "unix")})
+
+    def test_semver_and_manual_dispatch(self):
+        for tag in ("v0.0.1", "v1.2.3-rc.1", "v1.2.3+build.9", "v1.0.0-alpha-1"):
+            with self.subTest(tag=tag):
+                self.assertTrue(release.context("push", "refs/tags/" + tag)["publish"])
+                self.assertFalse(release.context("workflow_dispatch", "refs/tags/" + tag)["publish"])
+        for tag in ("v1", "1.2.3", "v01.2.3", "v1.02.3", "v1.2.03", "v1.2.3-01", "v1.2.3-", "v1.2.3\n", "v1.2.3;echo x"):
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                release.context("push", "refs/tags/" + tag)
+        self.assertFalse(release.context("workflow_dispatch", "refs/heads/master")["publish"])
+        self.assertTrue(release.context("push", "refs/tags/v0.0.2-rc.1")["prerelease"])
+        self.assertFalse(release.context("push", "refs/tags/v0.0.1")["prerelease"])
+        with self.assertRaises(ValueError):
+            release.context("pull_request", "refs/heads/master")
+
+    def test_failed_gate_or_digest_never_prepares(self):
+        for gate in ("build", "windows", "unix"):
+            for status in ("failure", "cancelled", "skipped", ""):
+                args = self.arguments()
+                setattr(args, gate + "_result", status)
+                with self.subTest(gate=gate, status=status), patch.object(release, "run") as run, self.assertRaises(ValueError):
+                    release.plan(args)
+                run.assert_not_called()
+                self.assertFalse(Path(args.output).exists())
+        args = self.arguments()
+        args.sha256 = "0" * 64
+        with patch.object(release, "run") as run, self.assertRaises(ValueError):
+            release.plan(args)
+        run.assert_not_called()
+
+    def test_dry_plan_and_history(self):
+        repo = self.root / "project"
+        repo.mkdir()
+        def git(*args):
+            return subprocess.check_output(["/usr/bin/git", "-C", str(repo), *args], text=True).strip()
+        git("init", "-q")
+        git("config", "user.email", "release-test@example.invalid")
+        git("config", "user.name", "Local release test")
+        git("commit", "-q", "--allow-empty", "-m", "inherited upstream change")
+        git("tag", "go1.27.0")
+        git("commit", "-q", "--allow-empty", "-m", "portable compiler begins")
+        git("tag", "v0.0.1")
+        first = git("rev-parse", "HEAD")
+        original = release.run
+        def local_run(*args, **kwargs):
+            self.assertEqual(args[0], "git")
+            return original("/usr/bin/git", "-C", str(repo), *args[1:], **kwargs)
+        with patch.object(release, "run", side_effect=local_run):
+            notes = release.notes("example/cosmo-go", first, "v0.0.1", self.sha)
+            self.assertIn("First Cosmo Go release", notes)
+            self.assertNotIn("inherited upstream change", notes)
+            git("commit", "-q", "--allow-empty", "-m", "portable fix for next release")
+            git("tag", "v0.0.2")
+            args = self.arguments("v0.0.2", "workflow_dispatch")
+            args.commit = git("rev-parse", "HEAD")
+            with contextlib.redirect_stdout(io.StringIO()):
+                release.plan(args)
+            data = json.loads((Path(args.output) / "plan.json").read_text())
+            self.assertFalse(data["publish"])
+            self.assertIn("portable fix for next release", data["notes"])
+            self.assertNotIn("inherited upstream change", data["notes"])
+            self.assertIn(args.commit, data["notes"])
+            self.assertIn(self.sha, data["notes"])
+
+    def publisher(self, tag="v0.0.1", corrupt=False, moved=False):
+        args = self.arguments(tag)
+        Path(args.plan).write_text(json.dumps(self.plan_data(args)))
+        state = {"created": False, "draft": True, "calls": [], "tag_checks": 0,
+                 "prerelease": "-" in tag.split("+", 1)[0]}
+        def api(repo, route, allow_missing=False):
+            self.assertEqual(repo, args.repo)
+            if route.startswith("git/ref/tags/"):
+                state["tag_checks"] += 1
+                commit = "b" * 40 if moved and state["tag_checks"] > 1 else self.commit
+                return {"object": {"type": "commit", "sha": commit}}
+            if route == "releases/latest":
+                return None if state["prerelease"] else {"id": 1}
+            if route.startswith("releases/tags/"):
+                if not state["created"]:
+                    self.assertTrue(allow_missing)
+                    return None
+                return {"id": 1, "draft": state["draft"], "tag_name": tag,
+                        "prerelease": state["prerelease"], "html_url": "https://example.invalid/release"}
+            raise AssertionError(route)
+        def run(*command, **kwargs):
+            self.assertEqual(command[0], "gh")
+            state["calls"].append(command)
+            action = command[2]
+            if action == "create":
+                self.assertIn("--draft", command)
+                self.assertIn("--latest=false", command)
+                state["created"] = True
+            elif action == "download":
+                destination = Path(command[command.index("--dir") + 1])
+                (destination / "go.exe").write_bytes(b"wrong" if corrupt else self.file.read_bytes())
+            elif action == "edit":
+                self.assertIn("--draft=false", command)
+                self.assertIn("--latest=false" if state["prerelease"] else "--latest=true", command)
+                state["draft"] = False
+            elif action != "upload":
+                raise AssertionError(command)
+            return ""
+        return args, state, api, run
+
+    def test_stable_and_prerelease_staged_before_publication(self):
+        for tag in ("v0.0.1", "v0.0.2-rc.1"):
+            args, state, api, run = self.publisher(tag)
+            with patch.object(release, "api", side_effect=api), patch.object(release, "run", side_effect=run), contextlib.redirect_stdout(io.StringIO()):
+                release.publish(args)
+            actions = [cmd[2] for cmd in state["calls"]]
+            self.assertLess(actions.index("download"), actions.index("edit"))
+            self.assertFalse(state["draft"])
+
+    def test_corrupt_upload_or_moved_tag_leaves_draft(self):
+        for options in ({"corrupt": True}, {"moved": True}):
+            args, state, api, run = self.publisher(**options)
+            with self.subTest(options=options), patch.object(release, "api", side_effect=api), patch.object(release, "run", side_effect=run), self.assertRaises(ValueError):
+                release.publish(args)
+            self.assertTrue(state["draft"])
+            self.assertNotIn("edit", [cmd[2] for cmd in state["calls"]])
+
+    def test_dispatch_mismatch_failed_gate_never_contacts_forge(self):
+        for change in ("dispatch", "digest", "gate", "context"):
+            args = self.arguments()
+            data = self.plan_data(args)
+            if change == "dispatch":
+                args.event = "workflow_dispatch"
+            elif change == "digest":
+                self.file.write_bytes(b"tampered")
+            elif change == "gate":
+                data["gates"]["unix"] = "skipped"
+            else:
+                data["ref"] = "refs/tags/v9.9.9"
+            Path(args.plan).write_text(json.dumps(data))
+            with self.subTest(change=change), patch.object(release, "run") as run, patch.object(release, "api") as api, self.assertRaises(ValueError):
+                release.publish(args)
+            run.assert_not_called()
+            api.assert_not_called()
+            self.file.write_bytes(b"verified compiler bytes\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

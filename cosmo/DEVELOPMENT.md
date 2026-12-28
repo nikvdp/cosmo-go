@@ -363,45 +363,56 @@ SDK on `PATH`. Both layouts honor the same explicit-architecture rule.
 
 ### Tagged builds and releases
 
-Pushing a tag beginning with `v` runs
+Pushing a valid Semantic Version tag such as `v0.0.1` runs
 [`build-go-exe.yml`](../.github/workflows/build-go-exe.yml). The build job runs
-the same `./cosmo/bootstrap` command as a developer, verifies the embedded
-linker hashes and uploads `dist/go.exe` and its checksum as an Actions
-artifact named `go.exe`. It does not create a GitHub Release or upload a
-separate source archive.
+the same `./cosmo/bootstrap` command as a developer. It builds `go.exe` once,
+records its SHA-256 and supplies those exact bytes to every test job.
 
-The run summary and the compiler artifact's `SOURCE.txt` link to the exact
-repository commit, its build instructions and its `DEPENDENCIES.md`. These
-immutable links identify the source used for that binary, rather than the
-moving `master` branch. `DEPENDENCIES.md` supplies direct, version-specific
-upstream source links, checksums and the locations of our patches and recipes.
+The hosted checks run on Windows amd64, Linux amd64/arm64 and macOS
+Intel/Apple Silicon. Each compiler downloads a pinned public Go dependency
+over HTTPS, runs `mod tidy` and `mod verify`, and builds an ordinary program
+with the default target. The checks inspect both CPU images, run the program,
+check its output and read the embedded licenses. Unix hosts also run the
+identical Windows-built program. Compiler and application hashes must stay
+unchanged. The helper is
+[`cosmo/tests/portable-smoke.py`](tests/portable-smoke.py).
 
-To publish a GitHub Release manually, attach `go.exe` and its checksum after
-the native smoke jobs pass. Next to the binary download, include these links
-with `REVISION` replaced by the full commit that produced it:
+After all five native configurations and the release-preparation checks pass,
+a separate job publishes a GitHub Release. Only that job has permission to
+write repository contents. It uploads the tested, raw `go.exe`, not a ZIP or
+a rebuilt executable; its SHA-256 is displayed in the release notes. The upload
+is checked while the release is still a draft, then the release becomes public
+and its download is checked again against the tested SHA-256. Stable tags such
+as `v0.0.1` become the latest release; prereleases such as `v0.0.2-rc.1` do not.
+Invalid version tags cannot publish.
 
-- **Source:** `https://github.com/nikvdp/cosmo-go/tree/REVISION`
-- **Build instructions:** `https://github.com/nikvdp/cosmo-go/blob/REVISION/cosmo/DEVELOPMENT.md#one-command-build`
-- **Third-party sources and licenses:** `https://github.com/nikvdp/cosmo-go/blob/REVISION/DEPENDENCIES.md`
+To validate a revision without publishing, open **Actions → Build and release
+go.exe → Run workflow** and select the branch or tag. This `workflow_dispatch` path
+runs the full build, native checks and dry-run release preparation. It never
+publishes, even when run on a valid version tag. No release credentials are
+needed by the build or smoke jobs.
+
+The run summary, compiler artifact's `SOURCE.txt` and release notes identify
+the executable's SHA-256 and link to the exact repository revision, its build
+instructions and its generated `DEPENDENCIES.md`. These immutable links point
+to the source used for that binary, not the moving `master` branch. The first
+release does not turn Go's inherited history into a changelog; later releases
+summarize project changes since the preceding applicable version tag.
 
 Users need only the executable. Developers can check out that revision and
-run the bootstrap to collect the exact sources and build it themselves.
+run the bootstrap to collect the exact upstream sources and build it themselves.
 No custom source tarball, second repository or submodule is required.
 
-The workflow's hosted smoke jobs use the same uploaded compiler on Windows
-x64 and on both Intel and Arm Linux/macOS. Each builds an ordinary offline
-Go program with the default target, checks both CPU images and runs it.
-Unix hosts also run the identical Windows-built application and compare its
-hash. The helper is [`cosmo/tests/portable-smoke.py`](tests/portable-smoke.py).
-These jobs describe intended CI coverage, not a claim that a hosted run has
-passed. BSD VM results remain separate evidence; the SDK does not support
-native Windows on Arm.
+These checks are the workflow's intended coverage, not evidence that hosted
+jobs have already passed. BSD VM results remain separate; GitHub has no
+standard BSD runner, and the SDK does not support native Windows on Arm.
 
 ### Redistribution
 
-A successful build doesn't mean the binary is ready to publish. Check these
-items **before pushing a `v*` tag to a public repository**: the workflow makes
-build artifacts available even if you never create a GitHub Release.
+A successful local build is not a release sign-off. Check these items before
+pushing a `v*` tag to a public repository: qualifying tags now publish a release
+automatically after the workflow gates pass. Public Actions artifacts also
+distribute the executable even when validation was started manually.
 
 - **Linkers.** `go.exe` contains GNU `ld` for both targets. Provide clear
   directions to the [corresponding source](https://www.gnu.org/licenses/gpl-3.0.html#section6)

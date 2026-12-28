@@ -1,17 +1,41 @@
-name: Build go.exe
+name: Build and release go.exe
 
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: go-exe-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  context:
+    runs-on: ubuntu-24.04
+    outputs:
+      publish: ${{ steps.context.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate event and exact release version
+        id: context
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: python3 cosmo/release.py context --event "$EVENT" --ref "$REF"
+
   build:
+    needs: context
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    outputs:
+      sha256: ${{ steps.identity.outputs.sha256 }}
+      commit: ${{ steps.identity.outputs.commit }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -31,11 +55,19 @@ jobs:
         shell: bash
         run: ./cosmo/bootstrap
 
+      - name: Record original compiler identity
+        id: identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'sha256=%s\n' "$(sha256sum dist/go.exe | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Record source and build instructions
         shell: bash
         env:
           REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
-          SOURCE_REVISION: ${{ github.sha }}
+          SOURCE_REVISION: ${{ steps.identity.outputs.commit }}
         run: |
           set -euo pipefail
           {
@@ -83,8 +115,13 @@ jobs:
           name: go.exe
           path: compiler
 
-      - name: Build and run with the portable compiler
-        run: python cosmo/tests/portable-smoke.py build compiler/go.exe amd64 smoke
+      - name: Check original build digest
+        env:
+          BUILD_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: python cosmo/release.py check compiler/go.exe "$env:BUILD_SHA256"
+
+      - name: Download dependencies and build and run with the portable compiler
+        run: python cosmo/tests/portable-smoke.py build-https compiler/go.exe amd64 smoke
 
       - name: Upload the Windows-built executable
         uses: actions/upload-artifact@v6
@@ -128,8 +165,15 @@ jobs:
           name: go.exe
           path: compiler
 
-      - name: Build and run with the portable compiler
-        run: python cosmo/tests/portable-smoke.py build compiler/go.exe ${{ matrix.arch }} smoke
+      - name: Check original build digest
+        env:
+          BUILD_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: python3 cosmo/release.py check compiler/go.exe "$BUILD_SHA256"
+
+      - name: Download dependencies and build and run with the portable compiler
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: python3 cosmo/tests/portable-smoke.py build-https compiler/go.exe "$ARCH" smoke
 
       - name: Download the identical Windows-built executable
         if: ${{ needs.windows.result == 'success' }}
@@ -140,4 +184,94 @@ jobs:
 
       - name: Run the identical Windows-built executable
         if: ${{ needs.windows.result == 'success' }}
-        run: python cosmo/tests/portable-smoke.py run windows-built/probe.exe windows-built/probe.exe.sha256 ${{ matrix.arch }}
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: python3 cosmo/tests/portable-smoke.py run-https windows-built/probe.exe windows-built/probe.exe.sha256 "$ARCH"
+
+  prepare-release:
+    name: Validate release plan (no publication)
+    needs: [context, build, windows, unix]
+    if: ${{ always() && needs.build.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require every platform gate
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          UNIX_RESULT: ${{ needs.unix.result }}
+        run: |
+          test "$BUILD_RESULT" = success
+          test "$WINDOWS_RESULT" = success
+          test "$UNIX_RESULT" = success
+
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v6
+        with:
+          name: go.exe
+          path: compiler
+
+      - name: Prepare exact release without credentials
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REPOSITORY: ${{ github.repository }}
+          BUILD_COMMIT: ${{ needs.build.outputs.commit }}
+          BUILD_SHA256: ${{ needs.build.outputs.sha256 }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          UNIX_RESULT: ${{ needs.unix.result }}
+        run: |
+          python3 cosmo/release.py plan --event "$EVENT" --ref "$REF" \
+            --repo "$REPOSITORY" --commit "$BUILD_COMMIT" --sha256 "$BUILD_SHA256" \
+            --file compiler/go.exe --output release-plan \
+            --build-result "$BUILD_RESULT" --windows-result "$WINDOWS_RESULT" --unix-result "$UNIX_RESULT"
+          cat release-plan/notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-plan
+          path: release-plan
+          if-no-files-found: error
+
+  publish:
+    name: Publish verified raw go.exe
+    needs: [context, build, windows, unix, prepare-release]
+    if: ${{ github.event_name == 'push' && needs.context.outputs.publish == 'true' && needs.build.result == 'success' && needs.windows.result == 'success' && needs.unix.result == 'success' && needs.prepare-release.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v6
+        with:
+          name: go.exe
+          path: compiler
+
+      - uses: actions/download-artifact@v6
+        with:
+          name: release-plan
+          path: release-plan
+
+      - name: Stage, verify, publish, and reverify the tested executable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REPOSITORY: ${{ github.repository }}
+          BUILD_COMMIT: ${{ needs.build.outputs.commit }}
+          BUILD_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          python3 cosmo/release.py publish --event "$EVENT" --ref "$REF" \
+            --repo "$REPOSITORY" --commit "$BUILD_COMMIT" --sha256 "$BUILD_SHA256" \
+            --file compiler/go.exe --plan release-plan/plan.json
