@@ -84,7 +84,7 @@ Then create a local commit (no network is needed):
   git -c user.name='Source Snapshot' -c user.email=source@invalid commit -m 'Imported source snapshot'
 The original checkout commit is recorded for reference; the recreated commit
 has a different ID, but the verified source tree and executable modes match.
-Build prerequisites are Bash, Git, Python 3.11+, make, patch, a native C/C++
+Build prerequisites are Bash, Git, Python 3.12+, make, patch, a native C/C++
 compiler and the stock Cosmopolitan 5.1.0 SDK; rebuilding Go additionally needs
 a supported bootstrap Go installation. All remain separately obtained build
 tools, not programs a user needs to run go.exe.
