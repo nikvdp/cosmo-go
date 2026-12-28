@@ -30,7 +30,7 @@ def fail(message):
 
 
 def validation_receipt(repo, commit, workflow_id, record, jobs, artifacts,
-                       annotations, allow_unavailable=False, active=False):
+                       annotations, active=False):
     for key in ("repository", "head_repository"):
         if not isinstance(record.get(key, {}).get("id"), int):
             fail("validation repository identity is missing")
@@ -57,7 +57,7 @@ def validation_receipt(repo, commit, workflow_id, record, jobs, artifacts,
         if job.get("status") != "completed":
             fail("validation jobs are still pending")
         if job.get("conclusion") == "success":
-            if any(step.get("conclusion") in ("failure", "cancelled", "timed_out")
+            if any(step.get("conclusion") not in ("success", "skipped")
                    for step in job.get("steps", [])):
                 fail("validation contains an executed failing step")
             steps = []
@@ -92,6 +92,10 @@ def validation_receipt(repo, commit, workflow_id, record, jobs, artifacts,
     if len(plans) != 1:
         fail("validation release-plan job is absent or ambiguous")
     plan = plans[0]
+    if active and (record.get("status") != "in_progress"
+                   or plan.get("status") != "in_progress"
+                   or plan.get("run_attempt") != record["run_attempt"]):
+        fail("readiness must inspect its current active release-plan job")
     if not active:
         if plan.get("status") != "completed":
             fail("validation release-plan job is pending")
@@ -105,7 +109,7 @@ def validation_receipt(repo, commit, workflow_id, record, jobs, artifacts,
             if not unavailable or not (legacy_gate or (plan.get("conclusion") == "skipped"
                                                        and not plan.get("steps"))):
                 fail("release-plan failure is not solely the unavailable platform gate")
-        if record.get("conclusion") not in (("success", "failure", "cancelled") if unavailable else ("success",)):
+        if record.get("conclusion") not in (("success", "failure", "cancelled", "timed_out") if unavailable else ("success",)):
             fail("validation run has an ineligible conclusion")
     for job in jobs:
         if job["name"] in required or (active and job["id"] == plan["id"]):
@@ -152,7 +156,7 @@ def pages(api, repo, route, key):
     fail("GitHub result is too large to select unambiguously")
 
 
-def fetch_receipt(api, repo, commit, run_id, allow_unavailable=False, active=False):
+def fetch_receipt(api, repo, commit, run_id, active=False):
     if not str(run_id).isdigit():
         fail("validation run ID must be numeric")
     workflow = api(repo, "actions/workflows/build-go-exe.yml")
@@ -209,6 +213,52 @@ def artifact_download(release, repo, receipt, output):
     return match[1]
 
 
+def readiness_summary(receipt):
+    unavailable = receipt["unavailable"]
+    if unavailable:
+        item = unavailable[0]
+        message = (f"### Release readiness: capacity-limited\n\n"
+                   f"**{item['job']} did not execute.** GitHub never allocated a runner. "
+                   "The other four native gates, including the Windows-built same-file checks, passed. "
+                   "This is not a pass for the unavailable platform.\n\n"
+                   + "\n".join(f"> {text}" for text in item["evidence"]) + "\n")
+    else:
+        message = "### Release readiness: complete\n\nAll five native platform gates passed.\n"
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
+            stream.write(message)
+    return message
+
+
+def readiness(release, args):
+    selected = release.context(args.event, args.ref)
+    if args.event != "workflow_dispatch" or args.ref != "refs/heads/master":
+        fail("readiness requires nonpublishing manual master validation")
+    release.identity(args.repo, args.commit)
+    release.check(args.file, args.sha256)
+    if release.run("git", "rev-parse", "HEAD") != args.commit:
+        fail("readiness checkout differs from the tested commit")
+    receipt = fetch_receipt(release.api, args.repo, args.commit, args.run_id, active=True)
+    with tempfile.TemporaryDirectory(prefix="cosmo-readiness-") as directory:
+        if artifact_download(release, args.repo, receipt, Path(directory)) != args.sha256:
+            fail("readiness bytes differ from the original validation artifact")
+    selected.update(schema=1, repository=args.repo, commit=args.commit, sha256=args.sha256,
+                    asset="go.exe", validation=receipt)
+    selected["notes"] = release.notes(args.repo, args.commit, "", args.sha256)
+    output = Path(args.output)
+    output.mkdir(parents=True, exist_ok=False)
+    (output / "plan.json").write_text(json.dumps(selected, indent=2) + "\n")
+    (output / "notes.md").write_text(selected["notes"])
+    (output / "readiness.md").write_text(readiness_summary(receipt))
+    values = {"ready": "true", "complete": str(not receipt["unavailable"]).lower(),
+              "unavailable": receipt["unavailable"][0]["job"] if receipt["unavailable"] else ""}
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
+            for key, value in values.items():
+                stream.write(f"{key}={value}\n")
+    print(json.dumps(values))
+
+
 def resolve(release, args):
     selected = release.context(args.event, args.ref)
     manual = args.event == "workflow_dispatch"
@@ -216,8 +266,6 @@ def resolve(release, args):
         if args.ref != "refs/heads/master" or not args.tag or not args.tag.startswith("v"):
             fail("manual promotion requires master and an explicit v-prefixed tag")
         selected.update(tag=args.tag, publish=True, prerelease="-" in args.tag.split("+", 1)[0])
-    if args.allow_unavailable and (not manual or not args.run_id):
-        fail("runner override requires deliberate manual promotion and an exact validation run")
     # Validate repository before constructing any gh API route.
     release.identity(args.repo, "0" * 40)
     commit = release.tag_commit(args.repo, selected["tag"])
@@ -235,7 +283,7 @@ def resolve(release, args):
     failures = []
     for run_id in candidates:
         try:
-            receipt = fetch_receipt(release.api, args.repo, commit, run_id, args.allow_unavailable)
+            receipt = fetch_receipt(release.api, args.repo, commit, run_id)
             break
         except ValueError as error:
             failures.append(str(error))
@@ -249,6 +297,7 @@ def resolve(release, args):
     selected["notes"] = release.notes(args.repo, commit, selected["tag"], digest)
     (output / "plan.json").write_text(json.dumps(selected, indent=2) + "\n")
     (output / "notes.md").write_text(selected["notes"])
+    readiness_summary(receipt)
     values = {"commit": commit, "sha256": digest, "tag": selected["tag"],
               "run_id": receipt["run_id"], "artifact_id": receipt["artifact_id"]}
     if os.environ.get("GITHUB_OUTPUT"):
@@ -280,14 +329,12 @@ def publish(release, args):
         if data.get(name) != value:
             fail("promotion differs from the selected compiler")
     receipt = data["promotion"]
-    if receipt.get("unavailable") and (not manual or not args.allow_unavailable
-                                      or str(args.run_id) != str(receipt["run_id"])):
-        fail("unavailable-runner override was not explicitly authorized")
-    current = fetch_receipt(release.api, args.repo, args.commit, receipt["run_id"], bool(receipt.get("unavailable")))
+    current = fetch_receipt(release.api, args.repo, args.commit, receipt["run_id"])
     if current != receipt:
         fail("validation run or source artifact changed after promotion preparation")
     with tempfile.TemporaryDirectory(prefix="cosmo-promotion-") as directory:
         digest = artifact_download(release, args.repo, current, Path(directory))
         if digest != args.sha256:
             fail("promotion bytes do not match the original validation artifact")
+    readiness_summary(current)
     release.publish_asset(args, data, expected)

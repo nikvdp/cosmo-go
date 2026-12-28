@@ -18,13 +18,9 @@ on:
         type: string
         default: ''
       validation_run:
-        description: Validation run ID (required for runner-outage override)
+        description: Existing validation run ID (optional)
         type: string
         default: ''
-      allow_unavailable:
-        description: Promote despite one confirmed runner acquisition failure; never a test failure
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -215,17 +211,11 @@ jobs:
     if: ${{ always() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
     steps:
-      - name: Require every platform gate
-        env:
-          BUILD_RESULT: ${{ needs.build.result }}
-          WINDOWS_RESULT: ${{ needs.windows.result }}
-          UNIX_RESULT: ${{ needs.unix.result }}
-        run: |
-          test "$BUILD_RESULT" = success
-          test "$WINDOWS_RESULT" = success
-          test "$UNIX_RESULT" = success
-
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.build.outputs.commit }}
@@ -237,21 +227,19 @@ jobs:
           name: go.exe
           path: compiler
 
-      - name: Prepare exact release without credentials
+      - name: Assess release readiness from actual platform evidence
+        id: readiness
         env:
+          GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           REPOSITORY: ${{ github.repository }}
           BUILD_COMMIT: ${{ needs.build.outputs.commit }}
           BUILD_SHA256: ${{ needs.build.outputs.sha256 }}
-          BUILD_RESULT: ${{ needs.build.result }}
-          WINDOWS_RESULT: ${{ needs.windows.result }}
-          UNIX_RESULT: ${{ needs.unix.result }}
         run: |
-          python3 cosmo/release.py plan --event "$EVENT" --ref "$REF" \
+          python3 cosmo/release.py readiness --event "$EVENT" --ref "$REF" \
             --repo "$REPOSITORY" --commit "$BUILD_COMMIT" --sha256 "$BUILD_SHA256" \
-            --file compiler/go.exe --output release-plan \
-            --build-result "$BUILD_RESULT" --windows-result "$WINDOWS_RESULT" --unix-result "$UNIX_RESULT"
+            --file compiler/go.exe --output release-plan --run-id "$GITHUB_RUN_ID"
           cat release-plan/notes.md >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v6
@@ -268,6 +256,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      checks: read
     outputs:
       commit: ${{ steps.resolve.outputs.commit }}
       sha256: ${{ steps.resolve.outputs.sha256 }}
@@ -296,13 +285,11 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           MANUAL_TAG: ${{ inputs.tag }}
           VALIDATION_RUN: ${{ inputs.validation_run }}
-          ALLOW_UNAVAILABLE: ${{ inputs.allow_unavailable }}
         run: |
           set -euo pipefail
           args=(resolve --event "$EVENT" --ref "$REF" --repo "$REPOSITORY" --output candidate)
           if [[ -n "$MANUAL_TAG" ]]; then args+=(--tag "$MANUAL_TAG"); fi
           if [[ -n "$VALIDATION_RUN" ]]; then args+=(--run-id "$VALIDATION_RUN"); fi
-          if [[ "$ALLOW_UNAVAILABLE" == true ]]; then args+=(--allow-unavailable); fi
           python3 cosmo/release.py "${args[@]}"
           cat candidate/notes.md >> "$GITHUB_STEP_SUMMARY"
 
@@ -328,6 +315,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      checks: read
     steps:
       - name: Use the exact trusted helper that verified the candidate
         uses: actions/checkout@v6
@@ -349,13 +337,9 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           BUILD_COMMIT: ${{ needs.resolve-promotion.outputs.commit }}
           BUILD_SHA256: ${{ needs.resolve-promotion.outputs.sha256 }}
-          VALIDATION_RUN: ${{ inputs.validation_run }}
-          ALLOW_UNAVAILABLE: ${{ inputs.allow_unavailable }}
         run: |
           set -euo pipefail
           args=(publish-promotion --event "$EVENT" --ref "$REF" --repo "$REPOSITORY"
             --commit "$BUILD_COMMIT" --sha256 "$BUILD_SHA256"
             --file candidate/go.exe --plan candidate/plan.json)
-          if [[ -n "$VALIDATION_RUN" ]]; then args+=(--run-id "$VALIDATION_RUN"); fi
-          if [[ "$ALLOW_UNAVAILABLE" == true ]]; then args+=(--allow-unavailable); fi
           python3 cosmo/release.py "${args[@]}"

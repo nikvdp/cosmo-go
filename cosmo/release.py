@@ -201,7 +201,9 @@ def main():
         resolve.add_argument(f"--{name}", required=True)
     resolve.add_argument("--tag", default="")
     resolve.add_argument("--run-id", default="")
-    resolve.add_argument("--allow-unavailable", action="store_true")
+    readiness = sub.add_parser("readiness")
+    for name in ("event", "ref", "repo", "commit", "sha256", "file", "output", "run-id"):
+        readiness.add_argument(f"--{name}", required=True)
     for mode in ("plan", "publish", "publish-promotion"):
         command = sub.add_parser(mode)
         for name in ("event", "ref", "repo", "commit", "sha256", "file"):
@@ -210,9 +212,6 @@ def main():
         if mode == "plan":
             for gate in ("build", "windows", "unix"):
                 command.add_argument(f"--{gate}-result", required=True)
-        elif mode == "publish-promotion":
-            command.add_argument("--run-id", default="")
-            command.add_argument("--allow-unavailable", action="store_true")
     args = parser.parse_args()
     try:
         if args.command == "context":
@@ -225,6 +224,8 @@ def main():
             check(args.file, args.sha256)
         elif args.command == "plan":
             plan(args)
+        elif args.command == "readiness":
+            promotion.readiness(SimpleNamespace(**globals()), args)
         elif args.command == "resolve":
             promotion.resolve(SimpleNamespace(**globals()), args)
         elif args.command == "publish-promotion":

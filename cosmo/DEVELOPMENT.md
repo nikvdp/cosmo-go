@@ -394,19 +394,25 @@ release is still a draft, then the release becomes public and its download is
 checked again. Stable tags become the latest release; a tag with a hyphen
 before any `+` metadata, such as `v0.0.2-rc.1`, is a prerelease and does not.
 
-If GitHub cannot allocate a runner, open **Run workflow** on `master`, choose
-`promote`, enter the existing `tag` and `validation_run` ID, and explicitly
-enable `allow_unavailable`. This exception requires GitHub evidence that the
-unavailable job executed no steps and failed only because a hosted runner
-could not be acquired; every other platform check must have passed. It does
-not permit overriding a failed test or an unexplained cancellation. Ordinary
-manual validation never publishes.
+One Unix runner may be unavailable only when GitHub records a runner-acquisition
+error before any job step executes. Readiness then records a warning: that
+platform was not tested in this run. Windows and the other three Unix platforms
+must pass, including execution of the identical Windows-built program. An
+ordinary cancellation, generic queue notice, missing check or actual test
+failure still blocks release. No maintainer override is required or accepted.
+The native check keeps its real outcome, so GitHub's overall check suite can
+remain red even when this narrowly evidenced release-readiness gate succeeds.
+Ordinary manual validation never publishes; `promote` explicitly selects an
+existing tag and optionally a `validation_run` ID without rebuilding.
 
 Artifacts expire according to the repository's Actions retention settings.
 If a tested compiler artifact has expired or was deleted, validate the exact
 tagged commit again before promotion; the release workflow cannot recreate
 the old bytes from a checksum. Promotion refuses an artifact from another
-repository, workflow, source commit or run attempt.
+repository, workflow or source commit, or outside the successful build's time
+window. Reruns use GitHub's latest result for each job, retaining earlier
+successful jobs while refusing to reuse an earlier acquisition failure in
+place of the latest cancellation.
 
 The run summary and compiler artifact's `SOURCE.txt` identify the executable's
 SHA-256 and exact repository revision. Release notes link to the tagged

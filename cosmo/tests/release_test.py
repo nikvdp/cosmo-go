@@ -203,7 +203,8 @@ class PromotionTests(unittest.TestCase):
             steps = [dict(name=step, conclusion="success") for step in
                      ("Check original build digest", release.promotion.SMOKE_STEP,
                       release.promotion.CROSSHOST_STEP, "Build the standalone compiler",
-                      "Record original compiler identity", "Upload go.exe")]
+                      "Record original compiler identity", "Upload go.exe",
+                      "Upload the Windows-built executable")]
             self.jobs.append(dict(id=index + 1, name=name, run_id=123, run_attempt=1,
                                   status="completed", conclusion="success", steps=steps,
                                   runner_id=42, runner_name="hosted",
@@ -218,14 +219,14 @@ class PromotionTests(unittest.TestCase):
                                                  head_branch="master"))]
         self.annotations = {}
 
-    def receipt(self, allow=False):
+    def receipt(self, active=False):
         return release.validation_receipt(self.repo, self.commit, 7, self.record,
-                                          self.jobs, self.artifacts, self.annotations, allow)
+                                          self.jobs, self.artifacts, self.annotations, active=active)
 
     def unavailable(self):
         job = self.jobs[-2]
         job.update(conclusion="cancelled", runner_id=0, runner_name="", steps=[])
-        self.annotations[str(job["id"])] = [dict(message=
+        self.annotations[str(job["id"])] = [dict(annotation_level="failure", message=
             "The job was not acquired by Runner of type hosted even after multiple attempts")]
         self.record["conclusion"] = "failure"
         self.jobs[-1].update(conclusion="failure", steps=[
@@ -239,7 +240,7 @@ class PromotionTests(unittest.TestCase):
                          (123, 1, 45))
         self.assertEqual(receipt["unavailable"], [])
         self.jobs.append(dict(name="Publish verified raw go.exe", status="completed",
-                              conclusion="skipped", id=20, steps=[]))
+                              conclusion="skipped", id=20, run_id=123, run_attempt=1, steps=[]))
         self.assertEqual(self.receipt(), receipt)
 
     def test_other_source_workflow_or_event_is_rejected(self):
@@ -289,40 +290,72 @@ class PromotionTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 self.receipt()
 
-    def test_only_explicit_zero_step_capacity_override_is_accepted(self):
+    def test_confirmed_single_zero_step_capacity_is_automatic(self):
         job = self.unavailable()
+        self.assertEqual(self.receipt()["unavailable"][0]["job_id"], job["id"])
+        baseline = copy.deepcopy((self.record, self.jobs, self.annotations))
+        for conclusion in ("success", "skipped"):
+            self.record, self.jobs, self.annotations = copy.deepcopy(baseline)
+            self.jobs[-1].update(conclusion=conclusion, steps=[])
+            self.assertEqual(len(self.receipt()["unavailable"]), 1)
+        self.record, self.jobs, self.annotations = copy.deepcopy(baseline)
+        self.record.update(status="in_progress", conclusion=None)
+        self.jobs[-1].update(status="in_progress", conclusion=None, steps=[])
+        self.assertEqual(len(self.receipt(active=True)["unavailable"]), 1)
         with self.assertRaises(ValueError):
             self.receipt()
-        self.assertEqual(self.receipt(True)["unavailable"][0]["job_id"], job["id"])
+
+    def test_capacity_never_hides_failure_or_unexplained_cancellation(self):
+        self.unavailable()
         baseline = copy.deepcopy((self.record, self.jobs, self.annotations))
-        for change in ("steps", "runner", "unexplained", "real_failure", "other_failure", "plan"):
+        for change in ("steps", "runner", "null_runner", "unexplained", "notice", "real_failure",
+                       "other_failure", "plan", "windows_upload", "crosshost", "cancelled_run"):
             self.record, self.jobs, self.annotations = copy.deepcopy(baseline)
             job = self.jobs[-2]
             if change == "steps":
                 job["steps"] = [dict(name="actual test", conclusion="failure")]
-            elif change == "runner":
-                job["runner_id"] = 42
+            elif change in ("runner", "null_runner"):
+                job["runner_id"] = 42 if change == "runner" else None
             elif change == "unexplained":
                 self.annotations.clear()
+            elif change == "notice":
+                self.annotations[str(job["id"])][0]["annotation_level"] = "notice"
             elif change == "real_failure":
-                self.annotations[str(job["id"])] = [dict(message="Test assertion failed")]
+                self.annotations[str(job["id"])].append(dict(annotation_level="failure", message="Test assertion failed"))
             elif change == "other_failure":
                 self.jobs[3]["conclusion"] = "failure"
-            else:
+            elif change == "plan":
                 self.jobs[-1]["steps"].append(dict(name="Prepare exact release", conclusion="failure"))
+            elif change == "cancelled_run":
+                self.annotations.clear()
+                self.record["conclusion"] = "cancelled"
+            else:
+                index = 2 if change == "windows_upload" else 3
+                step = "Upload the Windows-built executable" if index == 2 else release.promotion.CROSSHOST_STEP
+                self.jobs[index]["steps"] = [s for s in self.jobs[index]["steps"] if s["name"] != step]
             with self.subTest(change=change), self.assertRaises(ValueError):
-                self.receipt(True)
+                self.receipt()
 
-    def test_override_cannot_skip_windows_or_two_native_runners(self):
+    def test_capacity_cannot_skip_windows_or_two_native_runners(self):
         self.unavailable()
         for index in (2, 3):
             original = copy.deepcopy(self.jobs[index])
             job = self.jobs[index]
             job.update(conclusion="cancelled", runner_id=0, runner_name="", steps=[])
-            self.annotations[str(job["id"])] = ["The job was not acquired by Runner of type hosted"]
+            self.annotations[str(job["id"])] = [dict(annotation_level="failure",
+                message="The job was not acquired by Runner of type hosted")]
             with self.subTest(index=index), self.assertRaises(ValueError):
-                self.receipt(True)
+                self.receipt()
             self.jobs[index] = original
+
+    def test_rerun_preserves_successes_but_not_a_previous_failure(self):
+        self.record["run_attempt"] = 2
+        self.jobs[-2]["run_attempt"] = 2
+        self.assertEqual(self.receipt()["run_attempt"], 2)
+        for attempt in (0, 3):
+            self.jobs[-2]["run_attempt"] = attempt
+            with self.subTest(attempt=attempt), self.assertRaises(ValueError):
+                self.receipt()
 
 
 if __name__ == "__main__":
