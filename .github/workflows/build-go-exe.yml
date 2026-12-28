@@ -1,4 +1,4 @@
-name: Build go.com
+name: Build go.exe
 
 on:
   push:
@@ -62,10 +62,10 @@ jobs:
           ./cosmo/single-file "$RUNNER_TEMP/portable/stage2" "$RUNNER_TEMP/cosmocc" \
             "$RUNNER_TEMP/private-sdk" "$RUNNER_TEMP/single-file"
 
-      - name: Upload go.com
+      - name: Upload go.exe
         uses: actions/upload-artifact@v6
         with:
-          name: go.com
-          path: ${{ runner.temp }}/single-file/go.com
+          name: go.exe
+          path: ${{ runner.temp }}/single-file/go.exe
           if-no-files-found: error
           compression-level: 0
