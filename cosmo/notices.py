@@ -212,7 +212,7 @@ def generate(root, source, sdk, out):
                    "This does not include the separate GNU linker programs used to build applications.\n"
                    + collect_go(root, False).render() + runtime)
     compiler = (identity + "\nSINGLE-FILE COMPILER\n"
-                "Separate native tools: GNU ld/BFD, libctf and libsframe; Cosmopolitan apelink, fixupobj and APE loaders.\n"
+                "Separate native tools: GNU ld/BFD, libctf, libsframe and libiberty; Cosmopolitan apelink, fixupobj and APE loaders.\n"
                 "Includes source and tools not normally linked into user applications.\n"
                 + collect_go(root, True).render() + runtime)
     native_tools = Collection()
@@ -222,6 +222,7 @@ def generate(root, source, sdk, out):
     compiler += native_tools.render()
     gnu = root / "cosmo/licenses/gnu-linkers.txt"
     compiler += "\n" + "=" * 72 + "\n" + gnu.read_text(encoding="utf-8")
+    compiler += "\n" + "=" * 72 + "\n" + (root / "cosmo/licenses/binutils-libraries.txt").read_text(encoding="utf-8")
     compiler += "\n" + "=" * 72 + "\nSDK/LICENSE.gpl3\n\n" + (sdk / "LICENSE.gpl3").read_text(encoding="utf-8")
     out.mkdir(parents=True, exist_ok=True)
     (out / "application.txt").write_text(application, encoding="utf-8", newline="\n")
