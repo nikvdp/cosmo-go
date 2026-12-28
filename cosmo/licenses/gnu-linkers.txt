@@ -11,10 +11,11 @@ Source: GNU Binutils 2.47, SHA-256
 https://ftp.gnu.org/gnu/binutils/binutils-2.47.tar.gz
 Port/build machinery: jart/superconfigure
 https://github.com/jart/superconfigure/tree/d3b8ea81208f3985a6cae3f796e1b54cb0d5879f
-Local rebuild and source-distribution scripts accompany the corresponding source.
-The separately distributed go-source.tar.gz supplies matching source, port patches
-and build machinery. Releasing a binary requires offering that source beside it;
-printing this notice is not a substitute for providing corresponding source.
+The release's Cosmo Go repository revision contains cosmo/build-linkers, our
+build configuration and patches. DEPENDENCIES.md links to the exact upstream
+source inputs above; cosmo/dependencies retrieves and verifies them. Binary
+download directions must offer that matching source with equivalent access;
+printing this notice is not a substitute for source availability.
 
 The rebuilt linkers use Binutils' bundled zlib 1.3.1. Cosmopolitan's runtime
 zlib is a separate component covered by its source notices in this collection.

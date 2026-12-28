@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "inputs": {
+    "cosmocc-5.1.0.zip": {
+      "component": "Cosmopolitan SDK",
+      "version": "5.1.0",
+      "url": "https://github.com/jart/cosmopolitan/releases/download/5.1.0/cosmocc-5.1.0.zip",
+      "sha256": "5b315854a1700760dbb9bd4b0278e924b55cbc368d233cce429c7e6d0ea2ca69",
+      "license": "Build tools: GPL/LGPL and other component licenses; runtime: ISC and third-party permissive licenses",
+      "usage": "Bootstrap compiler, loaders and runtime archives. Stock GNU linker binaries are build tools only; go.exe ships our source-built replacements.",
+      "directory": "sdk"
+    },
+    "binutils-2.47.tar.gz": {
+      "component": "GNU Binutils",
+      "version": "2.47 (BFD date 20260726)",
+      "url": "https://mirrors.ocf.berkeley.edu/gnu/binutils/binutils-2.47.tar.gz",
+      "sha256": "15f5abd0db9cf8ea116f516a9ce12bc1cefef491ef9e50942868093d8f92a6f3",
+      "license": "GNU ld/BFD/libctf/libsframe: GPL-3.0-or-later; libiberty: LGPL and file-specific exceptions; bundled zlib 1.3.1: zlib",
+      "usage": "Full source includes every linked Binutils support library. Apply the pinned superconfigure minimal.diff, then cosmo/build-linkers builds four host/target images and two portable linkers. GMP, MPFR, MPC and isl are not used by this ld-only build.",
+      "directory": "source/binutils-2.47"
+    },
+    "superconfigure.tar.gz": {
+      "component": "Cosmopolitan Binutils port recipe",
+      "version": "z0.0.70 / d3b8ea81208f3985a6cae3f796e1b54cb0d5879f",
+      "url": "https://codeload.github.com/jart/superconfigure/tar.gz/d3b8ea81208f3985a6cae3f796e1b54cb0d5879f",
+      "sha256": "f96ca301c5cf7b3cc48607867ddbca6c1f51d11387ae6d16c70fec443c1d93cc",
+      "license": "Port patches and build recipes retain their upstream notices; patched Binutils retains its component licenses",
+      "usage": "compiler/binutils/minimal.diff is applied with fuzz=0. BUILD.mk, config-wrapper, fatten and shared machinery remain available for the original port recipe; our actual build configuration is cosmo/build-linkers.",
+      "directory": "source/superconfigure-d3b8ea81208f3985a6cae3f796e1b54cb0d5879f"
+    },
+    "cosmopolitan.tar.gz": {
+      "component": "Cosmopolitan runtime and loader source",
+      "version": "5.1.0 / 3b5cef4ad7a0c6b5e7517491d97eaeae9565278c",
+      "url": "https://codeload.github.com/jart/cosmopolitan/tar.gz/3b5cef4ad7a0c6b5e7517491d97eaeae9565278c",
+      "sha256": "c76f8a6a17ef427da56d0e348e7c4651ce9d90573300ba75a87d1c81732381bb",
+      "license": "ISC, with MIT/BSD/Apache-2.0/zlib/NCSA and other file-specific third-party notices",
+      "usage": "Complete runtime and loader source, including archive-only components. cosmo/zipos.patch and cosmo/sdk-zipos describe our five rebuilt SDK objects. cosmo/notices.py collects complete source grants and attribution.",
+      "directory": "source/cosmopolitan-3b5cef4ad7a0c6b5e7517491d97eaeae9565278c"
+    },
+    "go-crypto.tar.gz": {
+      "component": "Go certificate bundle generator and wrapper",
+      "version": "9fdfd382df7f17deb32950432791f73cc86f1ffd",
+      "url": "https://codeload.github.com/golang/crypto/tar.gz/9fdfd382df7f17deb32950432791f73cc86f1ffd",
+      "sha256": "0142358e757ff35b3f56f13de408b63aa02733e30fa438e88b6349136d8811df",
+      "license": "BSD-3-Clause for Go code; Mozilla source data has separate MPL-2.0 terms",
+      "usage": "Exact upstream generator/parser and bundle source corresponding to src/crypto/x509/internal/cosmoroots. The generator historically fetched a moving NSS URL; the pinned NSS input below reproduces all consumed certificate data.",
+      "directory": "source/crypto-9fdfd382df7f17deb32950432791f73cc86f1ffd"
+    },
+    "nss-certdata.txt": {
+      "component": "Mozilla NSS certificate data",
+      "version": "dc58fd395ea971969c2a42b8f04efadfeacc6801",
+      "url": "https://raw.githubusercontent.com/mozilla/nss/dc58fd395ea971969c2a42b8f04efadfeacc6801/lib/ckfw/builtins/certdata.txt",
+      "sha256": "7feb7e5999cbe4a2d528ecfcc851f4e21f39ed86ea3f93bc1b0c149093944b3a",
+      "license": "MPL-2.0; preserve source notices separately from the Go wrapper",
+      "usage": "Matches all 111 embedded roots and four distrust-after dates. Full terms and exact input/transform links are in src/crypto/x509/internal/cosmoroots/{NOTICE,LICENSE.mozilla}.",
+      "directory": "source/nss-certdata.txt"
+    }
+  }
+}

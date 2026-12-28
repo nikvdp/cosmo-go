@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""Fetch pinned build inputs and verify the source-built release linkers.
+
+Usage: cosmo/dependencies prepare NEW_WORK [DOWNLOAD_CACHE]
+       cosmo/dependencies build STOCK_SDK WORK JOBS NOTICE_DIRECTORY
+       cosmo/dependencies verify STOCK_SDK WORK NOTICE_DIRECTORY
+       cosmo/dependencies docs [--check]
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+import zipfile
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFINITIONS = ROOT / "cosmo/dependencies.json"
+PINS = json.loads(DEFINITIONS.read_text())["inputs"]
+LINKERS = ("amd64-ld.bfd", "arm64-ld.bfd")
+NOTICE_FILES = ("application.txt", "compiler.txt", "manifest.json")
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def encoded(value):
+    return (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
+
+
+def inputs():
+    return {name: {key: item[key] for key in ("url", "sha256")} for name, item in PINS.items()}
+
+
+def tree_digest(directory):
+    h = hashlib.sha256()
+    for path in sorted(directory.rglob("*")):
+        if path.is_symlink():
+            h.update(path.relative_to(directory).as_posix().encode() + b"\0link\0")
+            h.update(os.readlink(path).encode() + b"\n")
+        elif path.is_file():
+            h.update(path.relative_to(directory).as_posix().encode() + b"\0")
+            h.update(digest(path).encode() + b"\n")
+    return h.hexdigest()
+
+
+def sdk_check(sdk):
+    for line in (ROOT / "cosmo/sdk.sha256").read_text().splitlines():
+        expected, name = line.split(maxsplit=1)
+        require(digest(sdk / name) == expected, "Unsupported stock SDK input: " + name)
+
+
+def fetch(name, cache):
+    item = PINS[name]
+    destination = cache / name
+    if destination.exists():
+        require(digest(destination) == item["sha256"], "Cached dependency checksum mismatch: " + name)
+        return destination
+    print("Fetching " + item["url"], flush=True)
+    fd, temporary = tempfile.mkstemp(prefix=name + ".", suffix=".partial", dir=cache)
+    try:
+        with os.fdopen(fd, "wb") as target, urllib.request.urlopen(item["url"], timeout=120) as response:
+            shutil.copyfileobj(response, target)
+        require(digest(temporary) == item["sha256"], "Downloaded dependency checksum mismatch: " + name)
+        os.replace(temporary, destination)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    return destination
+
+
+def extract_tar(archive, output):
+    with tarfile.open(archive) as source:
+        source.extractall(output, filter="data")
+
+
+def extract_sdk(archive, output):
+    with zipfile.ZipFile(archive) as source:
+        for item in source.infolist():
+            name = Path(item.filename)
+            require(not name.is_absolute() and ".." not in name.parts and "\\" not in item.filename,
+                    "Unsafe SDK archive path: " + item.filename)
+    subprocess.run(["unzip", "-q", str(archive), "-d", str(output)], check=True)
+
+
+def sources_check(work):
+    prepared = json.loads((work / "PREPARED.json").read_bytes())
+    require(prepared["inputs"] == inputs(), "Dependency pins changed; prepare a new work directory.")
+    require(prepared["definitions_sha256"] == digest(DEFINITIONS), "Dependency definitions changed.")
+    for name, item in PINS.items():
+        require(digest(work / "downloads" / name) == item["sha256"], "Dependency checksum mismatch: " + name)
+        if name != "cosmocc-5.1.0.zip":
+            path = work / item["directory"]
+            actual = digest(path) if path.is_file() else tree_digest(path)
+            require(actual == prepared["sources"][name], "Prepared dependency source changed: " + name)
+    return prepared
+
+
+def prepare(work, cache):
+    require(not work.exists(), "Use a new dependency work directory.")
+    require(not work.is_relative_to(ROOT) or work.is_relative_to(ROOT / "dist"),
+            "Keep dependency outputs outside tracked source directories.")
+    require(not cache.is_relative_to(work), "Keep the download cache outside the dependency work directory.")
+    cache.mkdir(parents=True, exist_ok=True)
+    work.mkdir(parents=True)
+    (work / "downloads").mkdir()
+    (work / "source").mkdir()
+    for name, item in PINS.items():
+        archive = fetch(name, cache)
+        (work / "downloads" / name).symlink_to(archive)
+        if name == "cosmocc-5.1.0.zip":
+            extract_sdk(archive, work / "sdk")
+        elif name == "nss-certdata.txt":
+            shutil.copyfile(archive, work / item["directory"])
+        else:
+            extract_tar(archive, work / "source")
+        require((work / item["directory"]).exists(), "Dependency extraction layout changed: " + name)
+    sdk_check(work / "sdk")
+    port = work / PINS["superconfigure.tar.gz"]["directory"] / "compiler/binutils/minimal.diff"
+    subprocess.run(["patch", "--fuzz=0", "-p0", "-i", str(port)], cwd=work / "source", check=True)
+    source_hashes = {}
+    for name, item in PINS.items():
+        if name != "cosmocc-5.1.0.zip":
+            path = work / item["directory"]
+            source_hashes[name] = digest(path) if path.is_file() else tree_digest(path)
+    (work / "PREPARED.json").write_bytes(encoded({
+        "inputs": inputs(), "definitions_sha256": digest(DEFINITIONS), "sources": source_hashes,
+        "port_patch_sha256": digest(port),
+    }))
+    print("Verified SDK and sources: " + str(work), flush=True)
+
+
+def notice_check(directory):
+    for name in NOTICE_FILES:
+        path = directory / name
+        require(path.is_file() and path.stat().st_size > 0, "Missing generated notices: " + str(path))
+    require(isinstance(json.loads((directory / "manifest.json").read_bytes()), dict), "Invalid notice manifest.")
+
+
+def build(sdk, work, jobs, notices):
+    require(jobs.isdigit() and int(jobs) > 0, "JOBS must be a positive integer.")
+    notice_check(notices)
+    sdk_check(sdk)
+    prepared = sources_check(work)
+    built = work / "build"
+    source = work / PINS["binutils-2.47.tar.gz"]["directory"]
+    subprocess.run([str(ROOT / "cosmo/build-linkers"), str(sdk), str(source), str(built), jobs], check=True)
+    receipt = {
+        "source_tree_sha256": prepared["sources"]["binutils-2.47.tar.gz"],
+        "recipe_sha256": digest(ROOT / "cosmo/build-linkers"), "images": {},
+    }
+    for target in ("x86_64", "aarch64"):
+        for host in ("x86_64", "aarch64"):
+            directory = built / (target + "-" + host)
+            config = (directory / "config.status").read_text()
+            for option in ("--host=" + host + "-linux-cosmo", "--target=" + target + "-linux-cosmo", "--without-system-zlib"):
+                require(option in config, "Unexpected linker configuration: " + option)
+            receipt["images"][target + "-" + host] = {
+                "config_sha256": digest(directory / "config.status"),
+                "elf_sha256": digest(directory / "ld/ld-new"),
+            }
+    (work / "bin").mkdir()
+    for name in LINKERS:
+        shutil.copyfile(built / "bin" / name, work / "bin" / name)
+        (work / "bin" / name).chmod(0o755)
+    (work / "notices").mkdir()
+    for name in NOTICE_FILES:
+        shutil.copyfile(notices / name, work / "notices" / name)
+    manifest = {
+        "format": 2, "inputs": inputs(), "build": receipt,
+        "dependency_definitions_sha256": digest(DEFINITIONS),
+        "notices": {name: digest(work / "notices" / name) for name in NOTICE_FILES},
+        "linkers": {"cosmo/" + name: {"path": "bin/" + name, "sha256": digest(work / "bin" / name)} for name in LINKERS},
+        "recipe": "cosmo/build-linkers",
+        "project_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+    }
+    (work / "BUILD_RECEIPT.json").write_bytes(encoded(receipt))
+    (work / "SOURCE_MANIFEST.json").write_bytes(encoded(manifest))
+    verify(sdk, work, notices)
+
+
+def verify(sdk, work, notices):
+    notice_check(notices)
+    sdk_check(sdk)
+    prepared = sources_check(work)
+    manifest = json.loads((work / "SOURCE_MANIFEST.json").read_bytes())
+    require(manifest.get("format") == 2, "Unsupported dependency manifest format.")
+    require(manifest["inputs"] == inputs(), "Dependency pins changed.")
+    require(manifest["dependency_definitions_sha256"] == digest(DEFINITIONS), "Dependency definitions changed.")
+    require(manifest["recipe"] == "cosmo/build-linkers", "Unknown linker build recipe.")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    require(manifest["project_commit"] == commit, "Project commit changed since linker build; rebuild for this release.")
+    receipt = manifest["build"]
+    require(receipt == json.loads((work / "BUILD_RECEIPT.json").read_bytes()), "Build receipt changed.")
+    require(receipt["recipe_sha256"] == digest(ROOT / "cosmo/build-linkers"), "Linker build recipe changed.")
+    require(receipt["source_tree_sha256"] == prepared["sources"]["binutils-2.47.tar.gz"], "Linker source changed.")
+    for key, item in receipt["images"].items():
+        directory = work / "build" / key
+        require(digest(directory / "config.status") == item["config_sha256"], "Linker configuration changed: " + key)
+        require(digest(directory / "ld/ld-new") == item["elf_sha256"], "Linker image changed: " + key)
+    require(set(receipt["images"]) == {target + "-" + host for target in ("x86_64", "aarch64") for host in ("x86_64", "aarch64")},
+            "Missing linker build images.")
+    require(set(manifest["linkers"]) == {"cosmo/" + name for name in LINKERS}, "Unexpected linker inventory.")
+    stock_hashes = {digest(sdk / "bin" / name) for name in ("x86_64-linux-cosmo-ld.bfd", "aarch64-linux-cosmo-ld.bfd")}
+    for name in LINKERS:
+        item = manifest["linkers"]["cosmo/" + name]
+        require(item["path"] == "bin/" + name, "Unknown rebuilt linker path.")
+        require(digest(work / item["path"]) == item["sha256"], "Rebuilt linker changed: " + name)
+        require(item["sha256"] not in stock_hashes, "Stock SDK linkers are not release inputs.")
+    require(set(manifest["notices"]) == set(NOTICE_FILES), "Missing notice resources.")
+    for name, expected in manifest["notices"].items():
+        require(digest(work / "notices" / name) == expected, "Notice resource changed: " + name)
+        require(digest(notices / name) == expected, "Packaged private notices differ from linker manifest: " + name)
+    print("Verified pinned sources and both source-built GNU linkers.")
+
+
+def documentation():
+    lines = [
+        "# Build dependencies", "",
+        "Generated from [`cosmo/dependencies.json`](cosmo/dependencies.json). Do not edit this file by hand.", "",
+        "Run `./cosmo/bootstrap` to fetch these inputs, check their SHA-256 hashes, apply the patches and build `dist/go.exe`.",
+        "See the [development guide](cosmo/DEVELOPMENT.md) for build prerequisites and options.", "",
+        "## Exact upstream inputs", "",
+        "The links below identify the complete version-specific source inputs, not project homepages.",
+        "The SDK ZIP is a bootstrap tool download; its prebuilt GNU linkers are not redistributed in `go.exe`.", "",
+    ]
+    for name, item in PINS.items():
+        lines += ["### " + item["component"], "", "- Version: `" + item["version"] + "`.",
+                  "- Download: [" + name + "](" + item["url"] + ").",
+                  "- SHA-256: `" + item["sha256"] + "`.",
+                  "- License: " + item["license"] + ".", "", item["usage"], ""]
+    lines += [
+        "## Patches, build configuration and static libraries", "",
+        "- [`cosmo/build-linkers`](cosmo/build-linkers) is the actual configure/build recipe for the two GNU linkers shipped in `go.exe`.",
+        "  Each target linker contains native amd64 and arm64 host images. It builds Binutils' own zlib rather than relying on a system zlib.",
+        "  The same Binutils source includes BFD, libctf, libsframe and libiberty; their individual notices and exceptions are retained.",
+        "- The pinned superconfigure tree contains `compiler/binutils/minimal.diff`, `BUILD.mk`, `config-wrapper` and shared original build machinery.",
+        "  The fetcher applies that exact patch with `patch --fuzz=0`; source hashes and actual four-image build receipts are verified before packaging.",
+        "- [`cosmo/zipos.patch`](cosmo/zipos.patch) and [`cosmo/sdk-zipos`](cosmo/sdk-zipos) contain our runtime patches and exact five-object rebuild recipe.",
+        "- [`cosmo/notices.py`](cosmo/notices.py) and [`cosmo/binutils-notices.py`](cosmo/binutils-notices.py) produce complete mapped license notices.",
+        "  The compiler and its output contain separate notice collections; the GNU build tools are not copied into ordinary applications.",
+        "- [CA provenance](src/crypto/x509/internal/cosmoroots/NOTICE) identifies the exact source data and transformation. The Go wrapper keeps its BSD license;", 
+        "  [Mozilla's terms](src/crypto/x509/internal/cosmoroots/LICENSE.mozilla) are retained separately.", "",
+        "## Go code and other build prerequisites", "",
+        "The Go compiler/runtime sources, vendored Go modules, local changes, and their licenses are in this repository.",
+        "Primary module pins are [`src/go.mod`](src/go.mod) and [`src/cmd/go.mod`](src/cmd/go.mod), with matching vendored module inventories and checksums.",
+        "A release's exact project revision is the Git commit that produced its `go.exe`, not the moving default branch.",
+        "A native bootstrap Go installation and ordinary host build tools remain prerequisites; they are not bundled wholesale into `go.exe`.", "",
+        "## Fetching, verifying and refreshing", "",
+        "`cosmo/dependencies prepare NEW_WORK [DOWNLOAD_CACHE]` downloads the six pinned inputs into a verified reusable cache and prepares sources plus the SDK.",
+        "`cosmo/dependencies build STOCK_SDK WORK JOBS NOTICE_DIRECTORY` builds the two GNU linkers and records their actual image/source/configuration hashes.",
+        "`cosmo/dependencies verify STOCK_SDK WORK NOTICE_DIRECTORY` rejects changed sources, release commit, private notices, recipes or linker payloads before packaging.",
+        "`WORK/SOURCE_MANIFEST.json` records the exact upstream URLs, hashes, project commit, local build recipe and resulting linker hashes; it is also embedded in `go.exe`.",
+        "The local cache is useful if an upstream URL disappears, but maintainers remain responsible for keeping the matching source available beside binary download directions.", "",
+        "Change the pins and component notes in `cosmo/dependencies.json`, then regenerate this file with:", "",
+        "```sh", "python3 cosmo/dependencies docs > DEPENDENCIES.md", "python3 cosmo/dependencies docs --check", "```", "",
+        "CI rejects stale generated documentation. Keep source URLs immutable, verify new checksums and update the related patches/license collection before releasing.",
+        "This inventory describes the toolchain inputs; it does not certify arbitrary application dependencies or make their licenses identical to the toolchain's.", "",
+    ]
+    return "\n".join(lines)
+
+
+def main():
+    args = sys.argv[1:]
+    if args and args[0] == "docs":
+        require(args in (["docs"], ["docs", "--check"]), "Unexpected documentation arguments.")
+        text = documentation()
+        if len(args) == 2:
+            require((ROOT / "DEPENDENCIES.md").read_text() == text, "DEPENDENCIES.md is stale; run python3 cosmo/dependencies docs > DEPENDENCIES.md")
+        else:
+            print(text, end="")
+        return
+    require(args and args[0] in {"prepare", "build", "verify"}, __doc__)
+    require((ROOT / "DEPENDENCIES.md").read_text() == documentation(), "DEPENDENCIES.md is stale.")
+    command = args[0]
+    if command == "prepare":
+        require(len(args) in {2, 3}, __doc__)
+        default_cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "cosmo-go/downloads"
+        prepare(Path(args[1]).resolve(), Path(args[2]).resolve() if len(args) == 3 else default_cache.resolve())
+    elif command == "build":
+        require(len(args) == 5, __doc__)
+        build(Path(args[1]).resolve(), Path(args[2]).resolve(), args[3], Path(args[4]).resolve())
+    else:
+        require(len(args) == 4, __doc__)
+        verify(Path(args[1]).resolve(), Path(args[2]).resolve(), Path(args[3]).resolve())
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))
