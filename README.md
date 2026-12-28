@@ -4,13 +4,13 @@
 
 # Cosmo Go
 
-Cosmo Go lets you compile a Go program once and run the same executable on
-Windows, Linux, macOS and BSD. You can build it on an Intel PC, copy it to
-an Apple Silicon Mac and run it there without changing a line of Go.
+Cosmo Go is a port of Go to [Cosmopolitan Libc](https://github.com/jart/cosmopolitan).
+It lets you compile an ordinary Go program into a single executable that
+runs natively on Windows, Linux, macOS and BSD.
 
-The compiler is portable, too. `go.exe` is the whole Go toolchain in one
-file. Despite the name, it runs on Windows, Linux and macOS. You don't need
-to install Go, a C compiler or the Cosmopolitan SDK.
+For example, you can build [Caddy](https://github.com/caddyserver/caddy) on
+an amd64 Linux box, copy the **exact same executable** to an Apple Silicon
+Mac and serve a website with it. That file runs on FreeBSD, too.
 
 **Just want to build portable Go executables? [Grab the magic single-file Go compiler.](https://github.com/nikvdp/cosmo-go/releases/latest/download/go.exe)**
 
@@ -18,6 +18,10 @@ The download link will go live with the first release. Until then, you can
 [build `go.exe` from source](cosmo/DEVELOPMENT.md#build-a-single-file-go-command).
 
 ## Quickstart
+
+The compiler is portable, too. `go.exe` is the whole Go toolchain in one
+file. Despite the name, it runs on Windows, Linux and macOS. You don't need
+to install Go, a C compiler or the Cosmopolitan SDK.
 
 Put `go.exe` one directory above your pure-Go program's `main` package. From the
 package directory, run:
@@ -40,23 +44,20 @@ you need to copy over. Leave the compiler behind.
 
 ## How it works
 
-Cosmo Go is a port of Go to [Cosmopolitan Libc](https://github.com/jart/cosmopolitan).
-With the [directory toolchain](#use-the-prebuilt-toolchain), you can also
-build a portable executable with:
+The trick is [Justine Tunney](https://justine.lol/)'s
+[Actually Portable Executable](https://justine.lol/ape/) (APE) format.
+Cosmo Go puts two native builds of your program in one file, one for amd64
+and one for arm64. At startup, the APE loader picks the one for your CPU.
+[Cosmopolitan](https://github.com/jart/cosmopolitan) handles the differences
+between operating systems.
+
+Cosmo Go adds `cosmo` as a target to Go's compiler, linker, runtime and
+standard library. `go.exe` selects it by default. With the
+[directory toolchain](#use-the-prebuilt-toolchain), you select it like this:
 
 ```sh
 GOOS=cosmo go build
 ```
-
-For example, you can build [Caddy](https://github.com/caddyserver/caddy) on
-an amd64 Linux box, copy the **exact same executable** to an Apple Silicon
-Mac and serve a website with it. That file runs on FreeBSD, too.
-
-This is possible thanks to [Justine Tunney](https://justine.lol/)'s brilliant
-work on [Cosmopolitan](https://github.com/jart/cosmopolitan) and the
-[Actually Portable Executable](https://justine.lol/ape/) (APE) format.
-Cosmo Go teaches Go's compiler, linker, runtime and standard library how to
-take advantage of both.
 
 ## How well does it work?
 
