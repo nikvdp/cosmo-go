@@ -58,6 +58,7 @@ var bootstrapDirs = []string{
 	"cmd/go/internal/gover",
 	"cmd/go/internal/help",
 	"cmd/go/internal/imports",
+	"cmd/go/internal/license",
 	"cmd/go/internal/list",
 	"cmd/go/internal/load",
 	"cmd/go/internal/lockedfile",
@@ -92,6 +93,7 @@ var bootstrapDirs = []string{
 	"cmd/internal/bio",
 	"cmd/internal/buildid",
 	"cmd/internal/codesign",
+	"cmd/internal/cosmonotices",
 	"cmd/internal/dwarf",
 	"cmd/internal/edit",
 	"cmd/internal/gcprog",
@@ -417,6 +419,9 @@ func isUnneededSSARewriteFile(srcFile, goArch string) (archCaps string, unneeded
 }
 
 func bootstrapRewriteFile(srcFile string) string {
+	if strings.HasSuffix(srcFile, ".txt") {
+		return readfile(srcFile)
+	}
 	// During bootstrap, generate dummy rewrite files for
 	// irrelevant architectures. We only need to build a bootstrap
 	// binary that works for the current gohostarch.

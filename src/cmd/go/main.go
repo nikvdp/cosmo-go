@@ -27,6 +27,7 @@ import (
 	"cmd/go/internal/fmtcmd"
 	"cmd/go/internal/generate"
 	"cmd/go/internal/help"
+	"cmd/go/internal/license"
 	"cmd/go/internal/list"
 	"cmd/go/internal/modcmd"
 	"cmd/go/internal/modfetch"
@@ -59,6 +60,7 @@ func init() {
 		generate.CmdGenerate,
 		modget.CmdGet,
 		work.CmdInstall,
+		license.CmdLicense,
 		list.CmdList,
 		modcmd.CmdMod,
 		run.CmdRun,
@@ -97,6 +99,13 @@ var counterErrorsGOPATHEntryRelative = counter.New("go/errors:gopath-entry-relat
 
 func main() {
 	log.SetFlags(0)
+	if len(os.Args) > 1 && os.Args[1] == "license" {
+		if err := license.Run(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintf(os.Stderr, "go license: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 	telemetry.MaybeChild() // Run in child mode if this is the telemetry sidecar child process.
 	cmdIsGoTelemetryOff := cmdIsGoTelemetryOff()
 	if !cmdIsGoTelemetryOff {

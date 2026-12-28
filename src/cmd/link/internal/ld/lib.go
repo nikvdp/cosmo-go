@@ -2417,6 +2417,10 @@ func (ctxt *Link) hostlink() {
 
 func (ctxt *Link) finishCosmo(outfile string) {
 	ctxt.apelink(outfile, *flagOutfile)
+	if err := addCosmoNotices(*flagOutfile); err != nil {
+		mayberemoveoutfile()
+		Exitf("%s: embedding Cosmopolitan notices failed: %v", os.Args[0], err)
+	}
 	if *FlagSplitDWARF {
 		debugOut := *flagOutfile + ".dbg"
 		if err := os.Remove(debugOut); err != nil && !os.IsNotExist(err) {

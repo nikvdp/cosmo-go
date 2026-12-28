@@ -23,6 +23,7 @@
 //	generate    generate Go files by processing source
 //	get         add dependencies to current module and install them
 //	install     compile and install packages and dependencies
+//	license     print embedded compiler or program license notices
 //	list        list packages or modules
 //	mod         module maintenance
 //	run         compile and run Go program
@@ -836,6 +837,19 @@
 // For more about specifying packages, see 'go help packages'.
 //
 // See also: go build, go get, go clean.
+//
+// # Print embedded compiler or program license notices
+//
+// Usage:
+//
+//	go license [file]
+//
+// License prints the complete notices embedded in the running compiler.
+// With a file argument, it reads that file's embedded notices without executing it.
+//
+// License works offline, independently of the current module, GOROOT, SDK,
+// and toolchain selection. Older executables may not contain these notices.
+// The baseline notices do not cover an application's own dependencies.
 //
 // # List packages or modules
 //
