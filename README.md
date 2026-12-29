@@ -97,7 +97,7 @@ remove it with `./go.exe env -u GOARCH`.
 
 ## How it works
 
-The trick is [Justine Tunney](https://justine.lol/)'s
+The trick is [Justin Tunney](https://justine.lol/)'s
 [Actually Portable Executable](https://justine.lol/ape/) (APE) format.
 Go already knows how to compile for amd64 and arm64. Cosmo Go builds your
 program for both, then uses Cosmopolitan's `apelink` to put the two versions
